@@ -1,0 +1,26 @@
+# Local MySQL for development. Separate from the Stocks Monitoring System's database.
+#   npm run db:up      start (creates the alaeh_finance database on first run)
+#   npm run db:down    stop (data stays in the volume)
+# The password comes from DB_PASSWORD in the root .env (see .env.example).
+services:
+  db:
+    image: mysql:8.4
+    container_name: alaeh-finance-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the root .env}
+      MYSQL_DATABASE: alaeh_finance
+      TZ: Asia/Manila
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    ports:
+      - "127.0.0.1:3307:3306" # localhost only; 3306 is left for other MySQL servers
+    volumes:
+      - alaeh_finance_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  alaeh_finance_data:

@@ -1,0 +1,84 @@
+import { z } from "zod";
+
+/** "1,234.50" -> "1234.50". Whole pesos or up to two decimals; never negative. */
+const amount = z
+  .string()
+  .trim()
+  .transform((v) => v.replace(/,/g, ""))
+  .pipe(z.string().regex(/^(\d{1,10}(\.\d{1,2})?)?$/, "Amount must be a positive number with at most 2 decimals"))
+  .transform((v) => (v === "" ? "0" : v));
+
+const text = (max: number) => z.string().trim().max(max);
+const time = z.union([z.literal(""), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Time must be HH:mm")]);
+
+export const expenseLine = z.object({
+  /** Present for a line already saved: lets the server keep its Pending/Done state. */
+  id: z.number().int().positive().optional(),
+  /** Who requested the money. */
+  name: text(255),
+  category: z.enum(["GAS", "SUPPLIES", "FARE", "FOOD", "ALLOWANCE", "OTHER"]),
+  receiptNo: text(60).default(""),
+  amount,
+});
+
+export const incomeLine = z.object({
+  /** Who remitted the money. */
+  name: text(255),
+  area: text(80).default(""),
+  vehicle: text(80).default(""),
+  paymentType: z.enum(["CASH", "GCASH", "BANK", "CREDIT"]),
+  ref: text(60).default(""),
+  amount,
+});
+
+export const saveBody = z.object({
+  branch: text(80).default(""),
+  timeStart: time.default(""),
+  timeEnd: time.default(""),
+  otApproved: z.boolean().default(false),
+  otApprovedBy: text(80).default(""),
+  allowance: amount.default("0"),
+  remarks: text(2000).default(""),
+  expenses: z.array(expenseLine).max(300),
+  incomes: z.array(incomeLine).max(300),
+});
+export type SaveBody = z.infer<typeof saveBody>;
+
+export const settleBody = z.object({
+  done: z.boolean(),
+  /** Why it is going back to Pending. */
+  reason: z.string().trim().max(1000).default(""),
+  /** Sukli: how much of the money the person gave back. */
+  returned: amount.default("0"),
+  /** Required when nothing was returned. */
+  note: text(191).default(""),
+});
+/** A real calendar day: "2026-02-31" matches the pattern but would silently roll over to March 3. */
+export const isRealDate = (s: string) => {
+  const d = new Date(`${s}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
+export const createBody = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD").refine(isRealDate, "That date does not exist."),
+});
+export const reasonBody = z.object({ reason: z.string().trim().min(3, "Please give a reason").max(1000) });
+export const loginBody = z.object({ username: z.string().trim().min(1).max(60), password: z.string().min(1).max(200) });
+
+const isBlank = (l: { name: string; amount: string }) => l.name === "" && Number(l.amount) === 0;
+
+/** Empty lines are scratch rows on the sheet; they are not saved. */
+export function dropBlankLines(b: SaveBody): SaveBody {
+  return { ...b, expenses: b.expenses.filter((l) => !isBlank(l)), incomes: b.incomes.filter((l) => !isBlank(l)) };
+}
+
+/** What must be true before a sheet can be handed to the admin. Returns human-readable problems. */
+export function publishProblems(b: SaveBody): string[] {
+  const p: string[] = [];
+  if (b.expenses.length === 0 && b.incomes.length === 0) p.push("The sheet is empty.");
+  const noName = (ls: { name: string }[]) => ls.filter((l) => l.name === "").length;
+  if (noName(b.expenses)) p.push(`${noName(b.expenses)} expense line(s) have an amount but no name.`);
+  if (noName(b.incomes)) p.push(`${noName(b.incomes)} sales line(s) have an amount but no name.`);
+  if (b.otApproved && !b.otApprovedBy) p.push("OT is marked approved but nobody is named.");
+  if (!b.timeStart || !b.timeEnd) p.push("Time start and time end are required.");
+  return p;
+}

@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE `ExpenseLine` MODIFY `category` ENUM('GAS', 'SUPPLIES', 'FARE', 'FOOD', 'ALLOWANCE', 'OTHER') NOT NULL DEFAULT 'OTHER';

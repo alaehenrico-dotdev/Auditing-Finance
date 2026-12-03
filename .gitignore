@@ -1,0 +1,59 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+coverage/
+*.tsbuildinfo
+client/vite.config.js
+client/vite.config.d.ts
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Secrets: only *.example templates are committed
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets/
+
+# Database dumps and backups (may contain financial data)
+*.sql
+*.sql.gz
+*.dump
+backups/
+
+# Generated exports (reports are data, not source)
+exports/
+*.xlsx
+*.csv
+
+# Personal notes, not part of the system
+DAILY_REPORT.md
+
+# Prisma migrations are source (the *.sql rule above is for dumps)
+!server/prisma/migrations/**/*.sql
+
+# Test runner output
+.vitest/

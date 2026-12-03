@@ -1,0 +1,16 @@
+import type { Prisma } from "@prisma/client";
+
+export type AuditAction = "CREATE" | "SAVE" | "SETTLE" | "UNSETTLE" | "PUBLISH" | "APPROVE" | "RETURN" | "REOPEN";
+
+/** Always written inside the same transaction as the change it describes. The table is append-only. */
+export function audit(
+  tx: Prisma.TransactionClient,
+  userId: number,
+  action: AuditAction,
+  reportId: number,
+  detail?: unknown,
+) {
+  return tx.auditLog.create({
+    data: { userId, action, entity: "Report", entityId: reportId, detail: detail === undefined ? null : JSON.stringify(detail) },
+  });
+}

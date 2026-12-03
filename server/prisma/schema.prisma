@@ -1,0 +1,163 @@
+// Ala Eh Food Products - Daily Finance Report
+// Digital version of the handwritten FINANCE REPORT sheet.
+// Money is always Decimal(12,2), never floating point.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ENCODER // fills in and publishes the daily sheet
+  ADMIN // reviews published sheets: approves or returns them; never edits lines
+}
+
+enum ReportStatus {
+  DRAFT // encoder is filling it in
+  PUBLISHED // handed to the admin; locked for the encoder
+  APPROVED // admin signed off; final and read-only
+  RETURNED // admin sent it back with a reason; encoder fixes and republishes
+}
+
+enum ExpenseStatus {
+  PENDING // money released; the person has not remitted yet
+  DONE // the person has remitted; the line is frozen
+}
+
+enum PaymentType {
+  CASH
+  GCASH
+  BANK
+  CREDIT // utang - recorded, not physically remitted
+}
+
+enum ExpenseCategory {
+  GAS
+  SUPPLIES
+  FARE
+  FOOD
+  ALLOWANCE // money released to staff as their allowance
+  OTHER
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  name         String
+  username     String   @unique
+  passwordHash String
+  role         Role     @default(ENCODER)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  prepared Report[]      @relation("PreparedBy")
+  settled  ExpenseLine[] @relation("SettledBy")
+  approved Report[]      @relation("ApprovedBy")
+  returned Report[]      @relation("ReturnedBy")
+  audits   AuditLog[]
+}
+
+model Report {
+  /// Also the printed sheet number, so a missing or swapped sheet is detectable.
+  id         Int          @id @default(autoincrement())
+  /// One sheet per day for the whole company.
+  reportDate DateTime     @unique @db.Date
+  branch     String?
+  status     ReportStatus @default(DRAFT)
+
+  timeStart    String? @db.VarChar(5) // "HH:mm"
+  timeEnd      String? @db.VarChar(5)
+  otApproved   Boolean @default(false)
+  otApprovedBy String?
+
+  allowance Decimal @default(0) @db.Decimal(12, 2) // starting cash
+  remarks   String? @db.Text
+
+  // Computed on the server and stored; the client never supplies these.
+  totalBenta    Decimal @default(0) @db.Decimal(12, 2) // every sale
+  cashBenta     Decimal @default(0) @db.Decimal(12, 2) // sales paid in cash
+  nonCashBenta  Decimal @default(0) @db.Decimal(12, 2) // GCash + bank + utang
+  totalGastos   Decimal @default(0) @db.Decimal(12, 2) // every expense, gas included
+  moneyRemit    Decimal @default(0) @db.Decimal(12, 2) // allowance + cashBenta - totalGastos + totalRemitted (expected)
+  totalRemitted Decimal @default(0) @db.Decimal(12, 2) // sukli: change the people returned (sum of ExpenseLine.returnedAmount)
+
+  preparedById Int
+  publishedAt  DateTime?
+  approvedById Int?
+  approvedAt   DateTime?
+  returnedById Int?
+  returnedAt   DateTime?
+  /// Why the admin returned (or reopened) it. Required whenever status is RETURNED.
+  returnReason String?   @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  preparedBy User  @relation("PreparedBy", fields: [preparedById], references: [id])
+  approvedBy User? @relation("ApprovedBy", fields: [approvedById], references: [id])
+  returnedBy User? @relation("ReturnedBy", fields: [returnedById], references: [id])
+
+  expenses ExpenseLine[]
+  incomes  IncomeLine[]
+
+  @@index([status])
+}
+
+model ExpenseLine {
+  id             Int             @id @default(autoincrement())
+  reportId       Int
+  lineNo         Int
+  /// Who requested the money.
+  name           String
+  category       ExpenseCategory @default(OTHER)
+  receiptNo      String?
+  amount         Decimal         @db.Decimal(12, 2)
+  status         ExpenseStatus   @default(PENDING)
+  settledAt      DateTime?
+  settledById    Int?
+  /// Sukli: the part of `amount` the person gave back when marked Done.
+  returnedAmount Decimal         @default(0) @db.Decimal(12, 2)
+  /// Required when nothing was returned.
+  returnNote     String?
+  settledBy      User?           @relation("SettledBy", fields: [settledById], references: [id])
+  report         Report          @relation(fields: [reportId], references: [id], onDelete: Restrict)
+
+  @@unique([reportId, lineNo])
+  @@index([status])
+}
+
+model IncomeLine {
+  id          Int         @id @default(autoincrement())
+  reportId    Int
+  lineNo      Int
+  /// Who remitted the money.
+  name        String
+  /// Where the money came from.
+  area        String?
+  /// The vehicle (route) that remitted it.
+  vehicle     String?
+  paymentType PaymentType @default(CASH)
+  ref         String?
+  amount      Decimal     @db.Decimal(12, 2)
+  report      Report      @relation(fields: [reportId], references: [id], onDelete: Restrict)
+
+  @@unique([reportId, lineNo])
+}
+
+/// Append-only: rows are never updated or deleted by the app.
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  action    String   @db.VarChar(40) // CREATE, SAVE, PUBLISH, APPROVE, RETURN, REOPEN
+  entity    String   @db.VarChar(40)
+  entityId  Int
+  detail    String?  @db.Text // JSON: what changed
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}

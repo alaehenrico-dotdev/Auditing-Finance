@@ -1,0 +1,106 @@
+export type Role = "ENCODER" | "ADMIN";
+export type Status = "DRAFT" | "PUBLISHED" | "APPROVED" | "RETURNED";
+export type PaymentType = "CASH" | "GCASH" | "BANK" | "CREDIT";
+export type ExpenseCategory = "GAS" | "SUPPLIES" | "FARE" | "FOOD" | "ALLOWANCE" | "OTHER";
+
+export interface User { id: number; name: string; username: string; role: Role }
+
+export type ExpenseStatus = "PENDING" | "DONE";
+type Person = { id: number; name: string } | null;
+
+/** One expense: money released to `name`. Pending until they remit, then Done. */
+export interface ExpenseLine {
+  /** Set once the line has been saved. Used to keep its Pending/Done state when the sheet is saved again. */
+  id?: number;
+  name: string;
+  category: ExpenseCategory;
+  receiptNo: string;
+  amount: string;
+  status: ExpenseStatus;
+  /** Sukli: how much of `amount` came back when the line was marked Done. */
+  returnedAmount: string;
+  returnNote: string;
+  settledAt: string | null;
+  settledBy: Person;
+}
+/** One sale / money in. `name` is who remitted it. */
+export interface IncomeLine { name: string; area: string; vehicle: string; paymentType: PaymentType; ref: string; amount: string }
+
+/** The part of an expense the browser sends: status is changed only through the settle call. */
+export type ExpenseInput = Pick<ExpenseLine, "id" | "name" | "category" | "receiptNo" | "amount">;
+
+/** What the browser sends when saving. Totals are never sent: the server computes them. */
+export interface SavePayload {
+  branch: string;
+  timeStart: string;
+  timeEnd: string;
+  otApproved: boolean;
+  otApprovedBy: string;
+  allowance: string;
+  remarks: string;
+  expenses: ExpenseInput[];
+  incomes: IncomeLine[];
+}
+
+export interface Totals { totalBenta: string; cashBenta: string; nonCashBenta: string; totalGastos: string; moneyRemit: string; totalRemitted: string }
+/** What the encoder says when marking an expense Done or putting it back. */
+export interface SettleInput { done: boolean; reason?: string; returned?: string; note?: string }
+
+export interface ReportDto extends Omit<SavePayload, "expenses"> {
+  expenses: ExpenseLine[];
+  id: number;
+  /** Sheet number shown to people (the Nth sheet made), not the database id. */
+  no: number;
+  reportDate: string;
+  status: Status;
+  totals: Totals;
+  preparedBy: { id: number; name: string };
+  publishedAt: string | null;
+  approvedBy: Person;
+  approvedAt: string | null;
+  returnedBy: Person;
+  returnedAt: string | null;
+  returnReason: string;
+  updatedAt: string;
+}
+
+export interface ReportSummary {
+  id: number;
+  /** Sheet number shown to people (the Nth sheet made), not the database id. */
+  no: number;
+  reportDate: string;
+  status: Status;
+  totals: Totals;
+  preparedBy: { id: number; name: string };
+  publishedAt: string | null;
+  approvedBy: Person;
+  approvedAt: string | null;
+  returnReason: string;
+  updatedAt: string;
+}
+
+export interface AuditEvent { id: number; action: string; by: string; at: string; detail: Record<string, unknown> | null }
+
+/** An expense still waiting for the person to remit, as listed across all sheets. */
+export interface PendingExpense {
+  id: number;
+  reportId: number;
+  reportDate: string;
+  reportStatus: Status;
+  lineNo: number;
+  name: string;
+  category: ExpenseCategory;
+  receiptNo: string;
+  amount: string;
+}
+
+/** One page of the sheet list. `returned` (encoder) names every sheet the admin sent back, whatever the page. */
+export interface ReportPage {
+  reports: ReportSummary[];
+  total: number;
+  /** Money Remit of the approved sheets across the whole filtered list (not just this page). */
+  approvedRemit: string;
+  returned: { id: number; reportDate: string }[];
+}
+
+export interface PendingPage { lines: PendingExpense[]; total: number; totalAmount: string }

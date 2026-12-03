@@ -1,0 +1,43 @@
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider, useAuth } from "./auth";
+import { DialogProvider } from "./Dialogs";
+import { ToastProvider } from "./Toaster";
+import { AdminHome } from "./pages/AdminHome";
+import { EncoderHome } from "./pages/EncoderHome";
+import { Login } from "./pages/Login";
+import { Shell } from "./pages/Shell";
+import { SheetPage } from "./pages/SheetPage";
+
+/** "/" sends each person to their own home. */
+function Home() {
+  const { user, loading } = useAuth();
+  if (loading) return <p className="center-note">Loading…</p>;
+  if (!user) return <Navigate to="/login" replace />;
+  return <Navigate to={user.role === "ADMIN" ? "/admin" : "/reports"} replace />;
+}
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <ToastProvider>
+        <DialogProvider>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/" element={<Home />} />
+          <Route element={<Shell role="ENCODER" />}>
+            <Route path="/reports" element={<EncoderHome />} />
+            <Route path="/reports/:id" element={<SheetPage />} />
+          </Route>
+          <Route element={<Shell role="ADMIN" />}>
+            <Route path="/admin" element={<AdminHome />} />
+            <Route path="/admin/reports/:id" element={<SheetPage />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+        </DialogProvider>
+        </ToastProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}

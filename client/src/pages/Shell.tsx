@@ -1,0 +1,32 @@
+import { Link, Navigate, Outlet } from "react-router-dom";
+import { Icon } from "../Icon";
+import { ThemeToggle } from "../ThemeToggle";
+import { useDialog } from "../Dialogs";
+import { useAuth } from "../auth";
+import type { Role } from "../types";
+
+/** Signed-in frame. `role` keeps an encoder out of the admin pages and the other way round. */
+export function Shell({ role }: { role: Role }) {
+  const { user, loading, logout } = useAuth();
+  const dialog = useDialog();
+  if (loading) return <p className="center-note">Loading…</p>;
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.role !== role) return <Navigate to="/" replace />;
+
+  return (
+    <>
+      <header className="shell-bar no-print">
+        <Link to="/" className="fr-brand">
+          <img src="/alaeh-logo.png" alt="" />
+          <span>Auditing & Finance System</span>
+        </Link>
+        <div className="shell-user">
+          <span>{user.name} <em>({user.role === "ADMIN" ? "Admin" : "Encoder"})</em></span>
+          <ThemeToggle />
+          <button className="ghost" onClick={async () => { if (await dialog.confirm({ title: "Sign out?", message: "Anything not yet saved stays on this device and comes back when you sign in again.", confirmLabel: "Sign out", icon: "logout" })) logout(); }}><Icon name="logout" />Sign out</button>
+        </div>
+      </header>
+      <Outlet />
+    </>
+  );
+}

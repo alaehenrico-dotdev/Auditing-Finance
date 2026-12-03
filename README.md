@@ -1,0 +1,40 @@
+# Auditing & Finance System
+
+Web version of the handwritten daily FINANCE REPORT sheet, built for full transparency:
+every figure is computed on the server, every change is logged, and signed-off reports are locked.
+
+**Stack:** React 18 + Vite + TypeScript (client) / Express + Prisma + MySQL (server), as an npm workspaces
+monorepo with the same conventions as the Stocks Monitoring System.
+
+## Setup
+
+```bash
+npm install --legacy-peer-deps
+cp .env.example server/.env      # then set DATABASE_URL (a MySQL database you create) and JWT_SECRET
+npm run db:migrate               # creates the schema
+SEED_ADMIN_PASSWORD=... SEED_ENCODER_PASSWORD=... npm run seed   # users "admin" and "encoder"
+npm run dev                      # API :4100, client :5174
+```
+
+## Who does what
+
+| Role | Can |
+|---|---|
+| **Encoder** | Open the day's sheet, save drafts, publish to the admin. Fixes a sheet the admin returned. |
+| **Admin** | Sees published sheets only. Approves, or returns with a reason. Can reopen an approved sheet with a reason. Never edits lines, and cannot approve a sheet they prepared. |
+
+Lifecycle: `DRAFT -> PUBLISHED -> APPROVED`; the admin can send `PUBLISHED` or `APPROVED` back to `RETURNED`,
+and the encoder republishes. One sheet per date. Every step is written to the append-only audit log.
+
+## Core formula (`server/src/lib/reportMath.ts`)
+
+```
+Total Benta = every sale;  Cash Benta = sales paid in cash (GCash / bank / utang are recorded, not remitted)
+Money Remit = Allowance + Cash Benta - Total Gastos      (gas is an expense category, so it is inside Gastos)
+```
+
+## Layout
+
+- `server/` Express API and Prisma schema (`prisma/schema.prisma`)
+- `client/` React app
+- `docs/` design notes

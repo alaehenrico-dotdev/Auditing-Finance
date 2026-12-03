@@ -1,0 +1,195 @@
+import { useCallback, useEffect, useState } from "react";
+import { Icon } from "../Icon";
+import { Link, useParams } from "react-router-dom";
+import { ApiError, NetworkError, api } from "../api";
+import { useAuth } from "../auth";
+import { useToast } from "../Toaster";
+import { useDialog } from "../Dialogs";
+import { FinanceReport, type AutosaveReply } from "../FinanceReport";
+import { recallReport, rememberReport } from "../lib/draftStore";
+import type { AuditEvent, ExpenseLine, ReportDto, SavePayload, SettleInput } from "../types";
+
+const ACTION_LABEL: Record<string, string> = {
+  CREATE: "Sheet opened", SAVE: "Saved", SETTLE: "Expense marked Done", UNSETTLE: "Expense put back to Pending", PUBLISH: "Published to admin", APPROVE: "Approved", RETURN: "Returned to encoder", REOPEN: "Reopened after approval",
+};
+
+function History({ id, version, onClose }: { id: number; version: string; onClose: () => void }) {
+  const [events, setEvents] = useState<AuditEvent[]>([]);
+  useEffect(() => {
+    api.audit(id).then((r) => setEvents(r.events)).catch(() => setEvents([]));
+  }, [id, version]);
+  // Saves are routine noise; the sign-off trail is what an auditor reads.
+  const trail = events.filter((e) => e.action !== "SAVE");
+  return (
+    <div className="drawer-back no-print" onClick={onClose}>
+    <section className="card history drawer" role="dialog" aria-label="History" onClick={(e) => e.stopPropagation()}>
+      <div className="drawer-head"><h2>History</h2><button className="ghost dark" onClick={onClose}><Icon name="x" />Close</button></div>
+      {trail.length === 0 ? <p className="empty">No activity yet.</p> : (
+        <ol>
+          {trail.map((e) => (
+            <li key={e.id}>
+              <strong>{ACTION_LABEL[e.action] ?? e.action}</strong> by {e.by}
+              <span className="muted"> · {new Date(e.at).toLocaleString("en-PH")}</span>
+              {typeof e.detail?.name === "string" && <div className="muted small">{e.detail.name}{typeof e.detail.amount === "string" ? ` · ₱${e.detail.amount}` : ""}</div>}
+              {typeof e.detail?.reason === "string" && <div className="reason">“{e.detail.reason}”</div>}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+    </div>
+  );
+}
+
+function ReviewBar({ report, busy, run }: { report: ReportDto; busy: boolean; run: (fn: () => Promise<ReportDto>) => void }) {
+  const { user } = useAuth();
+  const dialog = useDialog();
+  const [reason, setReason] = useState("");
+  const own = user?.id === report.preparedBy.id;
+
+  if (report.status === "PUBLISHED") {
+    return (
+      <section className="card review no-print">
+        <h2>Review</h2>
+        {own && <p className="form-error">You prepared this sheet, so someone else has to approve it.</p>}
+        <label className="field">
+          <span>Reason (required to send it back)</span>
+          <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+        <div className="review-actions">
+          <button disabled={busy || own} onClick={async () => { if (await dialog.confirm({ title: "Approve this sheet?", message: "It becomes final. To change it later you must reopen it with a reason.", confirmLabel: "Approve", icon: "approve" })) run(() => api.approve(report.id).then((r) => r.report)); }}><Icon name="approve" />Approve</button>
+          <button className="danger" disabled={busy || reason.trim().length < 3} onClick={() => run(() => api.sendBack(report.id, reason).then((r) => r.report))}><Icon name="back" />Return to encoder</button>
+        </div>
+      </section>
+    );
+  }
+  if (report.status === "APPROVED") {
+    return (
+      <section className="card review no-print">
+        <h2>Approved</h2>
+        <p className="muted small">This sheet is final. To correct it, reopen it with a reason; the change is recorded in the history.</p>
+        <label className="field">
+          <span>Reason for reopening</span>
+          <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+        <div className="review-actions">
+          <button className="danger" disabled={busy || reason.trim().length < 3} onClick={() => run(() => api.reopen(report.id, reason).then((r) => r.report))}><Icon name="reopen" />Reopen</button>
+        </div>
+      </section>
+    );
+  }
+  return null;
+}
+
+export function SheetPage() {
+  const { id } = useParams();
+  const { user } = useAuth();
+  const toast = useToast();
+  const [report, setReport] = useState<ReportDto | null>(null);
+  const [error, setError] = useState("");
+  const [problems, setProblems] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  // True when the sheet on screen is the copy kept on this device because the server could not be reached.
+  const [offlineCopy, setOfflineCopy] = useState(false);
+
+  const isAdmin = user?.role === "ADMIN";
+  const base = isAdmin ? "/admin" : "/reports";
+
+  useEffect(() => {
+    setReport(null);
+    const uid = user?.id ?? 0;
+    api.get(Number(id))
+      .then((r) => { setReport(r.report); setOfflineCopy(false); rememberReport(uid, r.report); })
+      .catch((e: Error) => {
+        // No connection: open the last copy kept on this device, so work can carry on.
+        const copy = e instanceof NetworkError ? recallReport(uid, Number(id)) : null;
+        if (copy) { setReport(copy); setOfflineCopy(true); } else setError(e.message);
+      });
+  }, [id, user?.id]);
+
+  const guarded = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | null> => {
+    setBusy(true);
+    try {
+      return await fn();
+    } catch (e) {
+      if (e instanceof ApiError && e.problems.length) setProblems(e.problems);
+      toast.error(e instanceof Error ? e.message : "Something went wrong.");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }, [toast]);
+
+  /** Background save: quiet, and tells the sheet whether the server was reachable. */
+  const onAutosave = async (payload: SavePayload): Promise<AutosaveReply> => {
+    if (!report) return { ok: false, message: "The sheet has not loaded." };
+    try {
+      const r = await api.save(report.id, payload);
+      setReport(r.report);
+      setOfflineCopy(false);
+      rememberReport(user?.id ?? 0, r.report);
+      return { ok: true, report: r.report };
+    } catch (e) {
+      if (e instanceof NetworkError) return { ok: false, offline: true };
+      return { ok: false, message: e instanceof Error ? e.message : "Could not save." };
+    }
+  };
+
+  const onPublish = async (p: SavePayload): Promise<ReportDto | null> => {
+    if (!report) return null;
+    const r = await guarded(async () => {
+      await api.save(report.id, p);
+      return api.publish(report.id);
+    });
+    if (!r) return null;
+    setProblems([]);
+    setReport(r.report);
+    toast.ok("Published. The admin can now review it.");
+    return r.report;
+  };
+
+  // Marking Done only flips one line's status, so it works on locked sheets too.
+  const onSettle = isAdmin
+    ? undefined
+    : async (lineId: number, input: SettleInput): Promise<ExpenseLine | null> => {
+        if (!report) return null;
+        const r = await guarded(() => api.settle(report.id, lineId, input));
+        if (!r) return null;
+        // Sukli changes the expected Money Remit, so take the server's refreshed totals too.
+        api.get(report.id).then((fresh) => setReport(fresh.report)).catch(() => {});
+        toast.ok(input.done ? "Marked Done." : "Put back to Pending.");
+        return r.line;
+      };
+
+  const review = async (fn: () => Promise<ReportDto>) => {
+    const r = await guarded(fn);
+    if (r) setReport(r);
+  };
+
+  if (error && !report) return <main className="page"><p className="form-error">{error}</p><Link to={base} className="back"><Icon name="back" />Back</Link></main>;
+  if (!report) return <p className="center-note">Loading…</p>;
+
+  const editable = !isAdmin && (report.status === "DRAFT" || report.status === "RETURNED");
+
+  return (
+    <main className="page sheet-page">
+      {offlineCopy && <div className="banner returned no-print" role="status">You are offline. This is the last copy saved on this device; what you type is kept here and saves by itself when the connection is back.</div>}
+      {isAdmin && <ReviewBar report={report} busy={busy} run={review} />}
+      {/* Remount only when the lifecycle changes, so typing is never interrupted by a save. */}
+      <FinanceReport
+        key={`${report.id}-${report.status}-${report.returnedAt ?? ""}`}
+        report={report}
+        readOnly={!editable}
+        busy={busy}
+        problems={problems}
+        onAutosave={onAutosave}
+        onPublish={onPublish}
+        onSettle={onSettle}
+        onHistory={() => setShowHistory(true)}
+        back={<Link to={base} className="back"><Icon name="back" />Back to list</Link>}
+      />
+      {showHistory && <History id={report.id} version={`${report.status}-${report.updatedAt}`} onClose={() => setShowHistory(false)} />}
+    </main>
+  );
+}

@@ -1,0 +1,46 @@
+import { defineConfig, type Plugin } from "vite";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import react from "@vitejs/plugin-react";
+
+/// After the build, list every built file inside sw.js so the whole app (lazy chunks too) works offline.
+function pwaPrecachePlugin(): Plugin {
+  let outDir = "dist";
+  const walk = (dir: string): string[] =>
+    readdirSync(dir).flatMap((f) => {
+      const full = join(dir, f);
+      return statSync(full).isDirectory() ? walk(full) : [full];
+    });
+  return {
+    name: "pwa-precache",
+    apply: "build",
+    configResolved(config) {
+      outDir = join(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      const files = walk(outDir)
+        .map((f) => "/" + relative(outDir, f).split("\\").join("/"))
+        .filter((f) => f !== "/sw.js" && !f.endsWith(".map"))
+        .sort();
+      const version = createHash("sha1").update(files.join(",")).digest("hex").slice(0, 10);
+      const swPath = join(outDir, "sw.js");
+      const sw = readFileSync(swPath, "utf8").replace("__SW_VERSION__", version).replace("self.__PRECACHE__ || []", JSON.stringify(files));
+      writeFileSync(swPath, sw);
+    },
+  };
+}
+
+// Ports differ from the Monitoring System (5173/4000) so both can run together.
+export default defineConfig({
+  plugins: [react(), pwaPrecachePlugin()],
+  server: {
+    port: 5174,
+    strictPort: true,
+    host: "localhost",
+    proxy: {
+      "/health": { target: "http://127.0.0.1:4100", changeOrigin: true },
+      "/api": { target: "http://127.0.0.1:4100", changeOrigin: true },
+    },
+  },
+});
