@@ -12,3 +12,12 @@ gzip -t "$OUT"
 [ "$(gunzip -c "$OUT" | grep -c 'CREATE TABLE')" -ge 5 ] || { echo "backup looks incomplete: $OUT" >&2; exit 1; }
 chmod 600 "$OUT"
 find backups -name '*-nightly.sql.gz' -mtime +30 -delete
+
+# Receipt files (the database only holds their records). Same retention as the database dumps.
+if [ -n "${UPLOAD_DIR:-}" ] && [ -d "$UPLOAD_DIR" ]; then
+  UP="backups/$(date +%F-%H%M)-uploads.tar.gz"
+  tar -czf "$UP" -C "$UPLOAD_DIR" .
+  gzip -t "$UP"
+  chmod 600 "$UP"
+  find backups -name '*-uploads.tar.gz' -mtime +30 -delete
+fi

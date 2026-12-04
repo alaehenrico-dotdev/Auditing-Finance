@@ -1,0 +1,124 @@
+import { useCallback, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { api } from "../api";
+import { Icon } from "../Icon";
+import { Pager } from "../Pager";
+import { usePagedList } from "../hooks/usePagedList";
+import { formatPeso, toCents } from "../lib/money";
+import "../slips.css";
+import { longDate } from "./ReportTable";
+
+const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" });
+
+/**
+ * Approval slips. The encoder generates a numbered batch (8 to an A4 sheet) and prints it; the numbers are saved,
+ * so a slip number typed when marking an expense Done can be matched against this record. The admin sees the same
+ * list, read only.
+ */
+export function Slips({ canGenerate }: { canGenerate: boolean }) {
+  const nav = useNavigate();
+  const [sheets, setSheets] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const fetchBatches = useCallback((offset: number, limit: number) => api.batches(offset, limit), []);
+  const batches = usePagedList(fetchBatches, 10);
+
+  const [filter, setFilter] = useState<"open" | "used" | "all">("open");
+  const fetchSlips = useCallback((offset: number, limit: number) => api.slips(filter, offset, limit), [filter]);
+  const slips = usePagedList(fetchSlips, 10);
+
+  const generate = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const { batch } = await api.createBatch(sheets * 8);
+      nav(`/slips/print/${batch.id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not generate the slips.");
+      setBusy(false);
+    }
+  };
+
+  const base = canGenerate ? "/reports" : "/admin/reports";
+
+  return (
+    <main className="page">
+      <Link to="/" className="back"><Icon name="back" />Back</Link>
+
+      {canGenerate && (
+        <section className="card">
+          <h2>Generate approval slips</h2>
+          <p className="muted small">Each slip gets its own number, saved here. They print 8 to an A4 sheet; cut along the dashed lines.</p>
+          <div className="open-row">
+            <label className="field">
+              <span>How many sheets</span>
+              <select value={sheets} onChange={(e) => setSheets(Number(e.target.value))} aria-label="Sheets">
+                {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} sheet{n > 1 ? "s" : ""} ({n * 8} slips)</option>)}
+              </select>
+            </label>
+            <button onClick={generate} disabled={busy}><Icon name="print" />{busy ? "Generating…" : "Generate and print"}</button>
+          </div>
+          {error && <p className="form-error" role="alert">{error}</p>}
+        </section>
+      )}
+
+      <section className="card">
+        <h2>Print runs</h2>
+        {batches.error && <p className="form-error" role="alert">{batches.error}</p>}
+        {batches.data === null ? <p className="empty">Loading…</p> : batches.data.batches.length === 0 ? <p className="empty">No slips generated yet.</p> : (
+          <div className="scroll">
+            <table className="list">
+              <thead><tr><th>Generated</th><th>By</th><th>Numbers</th><th className="num">Used</th><th /></tr></thead>
+              <tbody>
+                {batches.data.batches.map((b) => (
+                  <tr key={b.id}>
+                    <td>{when(b.createdAt)}</td>
+                    <td>{b.createdBy.name}</td>
+                    <td>{b.from} to {b.to} <small>({b.count})</small></td>
+                    <td className="num">{b.used} / {b.count}</td>
+                    <td className="num"><Link className="mini link" to={`/slips/print/${b.id}`}><Icon name="print" />Reprint</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <Pager page={batches.page} pageSize={batches.pageSize} total={batches.total} loading={batches.loading} onPage={batches.goToPage} onPageSize={batches.setPageSize} label="Print runs pages" />
+      </section>
+
+      <section className="card">
+        <h2>Slips</h2>
+        <div className="open-row">
+          <label className="field">
+            <span>Show</span>
+            <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} aria-label="Slip filter">
+              <option value="open">Unused</option>
+              <option value="used">Used</option>
+              <option value="all">All</option>
+            </select>
+          </label>
+        </div>
+        {slips.error && <p className="form-error" role="alert">{slips.error}</p>}
+        {slips.data === null ? <p className="empty">Loading…</p> : slips.data.slips.length === 0 ? <p className="empty">Nothing here.</p> : (
+          <div className="scroll">
+            <table className="list">
+              <thead><tr><th>Slip</th><th>Status</th><th>Used for</th><th className="num">Amount</th></tr></thead>
+              <tbody>
+                {slips.data.slips.map((s) => (
+                  <tr key={s.id}>
+                    <td><strong>{s.number}</strong></td>
+                    <td><span className={`chip ${s.used ? "approved" : "published"}`}>{s.used ? "Used" : "Unused"}</span></td>
+                    <td>{s.usedFor ? <><Link to={`${base}/${s.usedFor.reportId}`}>{longDate(s.usedFor.reportDate)}</Link> · {s.usedFor.name}</> : s.used ? "On a sheet you cannot see" : ""}</td>
+                    <td className="num">{s.usedFor ? `₱ ${formatPeso(toCents(s.usedFor.amount))}` : ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <Pager page={slips.page} pageSize={slips.pageSize} total={slips.total} loading={slips.loading} onPage={slips.goToPage} onPageSize={slips.setPageSize} label="Slips pages" />
+      </section>
+    </main>
+  );
+}

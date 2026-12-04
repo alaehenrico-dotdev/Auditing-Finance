@@ -22,7 +22,14 @@ export interface ExpenseLine {
   returnNote: string;
   settledAt: string | null;
   settledBy: Person;
+  /** The approval slip the money was released against (set when the line is Done). */
+  slip?: SlipRef | null;
+  /** Receipt photos/PDFs attached when the line was marked Done. */
+  proofs?: ProofRef[];
 }
+
+export interface SlipRef { id: number; number: string }
+export interface ProofRef { id: number; name: string; mime: string; size: number }
 /** One sale / money in. `name` is who remitted it. */
 export interface IncomeLine { name: string; area: string; vehicle: string; paymentType: PaymentType; ref: string; amount: string }
 
@@ -44,7 +51,16 @@ export interface SavePayload {
 
 export interface Totals { totalBenta: string; cashBenta: string; nonCashBenta: string; totalGastos: string; moneyRemit: string; totalRemitted: string }
 /** What the encoder says when marking an expense Done or putting it back. */
-export interface SettleInput { done: boolean; reason?: string; returned?: string; note?: string }
+export interface SettleInput {
+  done: boolean;
+  reason?: string;
+  returned?: string;
+  note?: string;
+  /** Slip number from the printed approval slip (required when done). */
+  slip?: string;
+  /** Receipt photos or PDFs (at least one is needed when done and none are attached yet). */
+  files?: File[];
+}
 
 export interface ReportDto extends Omit<SavePayload, "expenses"> {
   expenses: ExpenseLine[];
@@ -104,3 +120,14 @@ export interface ReportPage {
 }
 
 export interface PendingPage { lines: PendingExpense[]; total: number; totalAmount: string }
+
+export interface SlipRow extends SlipRef {
+  batchId: number;
+  createdAt: string;
+  used: boolean;
+  usedFor: { reportId: number; reportDate: string; name: string; amount: string; settledAt: string | null } | null;
+}
+export interface SlipPage { slips: SlipRow[]; total: number }
+export interface BatchRow { id: number; count: number; createdAt: string; createdBy: { id: number; name: string }; from: string; to: string; used: number }
+export interface BatchPage { batches: BatchRow[]; total: number }
+export interface BatchDetail { id: number; count: number; createdAt: string; createdBy?: string; slips: { id: number; number: string }[] }

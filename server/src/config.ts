@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { resolve } from "node:path";
 
 function required(name: string): string {
   const v = process.env[name];
@@ -13,7 +14,16 @@ function strongSecret(name: string): string {
   return v;
 }
 
+/** Receipt files. Must live outside the release folder in production, or the next deploy would leave them behind. */
+function uploadDir(): string {
+  const v = process.env.UPLOAD_DIR;
+  if (v) return resolve(v);
+  if (process.env.NODE_ENV === "production") throw new Error("Missing required environment variable: UPLOAD_DIR (an absolute path outside the release folder, e.g. /var/www/AlaEhFinance/shared/uploads)");
+  return resolve(process.cwd(), "uploads");
+}
+
 export const config = {
+  uploadDir: uploadDir(),
   port: Number(process.env.PORT ?? 4100),
   corsOrigin: process.env.CORS_ORIGIN ?? "http://localhost:5174",
   jwtSecret: strongSecret("JWT_SECRET"),

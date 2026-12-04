@@ -5,10 +5,14 @@ import { audit } from "../lib/audit.js";
 import { computeReport } from "../lib/reportMath.js";
 import { expenseDto, reportInclude, toDto, toSummary } from "../lib/reportDto.js";
 import { LineError, planExpenseSave } from "../lib/lineDiff.js";
+import { displayName, sniffProof, type ProofKind } from "../lib/proofFile.js";
+import { removeFiles, writeProof } from "../lib/proofStore.js";
+import { formatSlip, parseSlipNumber } from "../lib/slipNumber.js";
 import { createBody, dropBlankLines, publishProblems, reasonBody, saveBody, settleBody, type SaveBody } from "../lib/schemas.js";
 import { canApprove, canEdit, canPublish, canReopen, canReturn, type Check } from "../lib/workflow.js";
 import { requireAuth, requireRole, wrap } from "../middleware/auth.js";
 import { requirePasswordChanged } from "../middleware/passwordGate.js";
+import { proofUpload } from "../middleware/upload.js";
 
 export const reportsRouter = Router();
 reportsRouter.use(requireAuth, requirePasswordChanged);
@@ -53,6 +57,9 @@ async function loadVisible(req: Request, res: Response) {
 async function applySave(tx: Prisma.TransactionClient, reportId: number, b: SaveBody) {
   const existing = await tx.expenseLine.findMany({ where: { reportId } });
   const plan = planExpenseSave(existing, b.expenses);
+  if (plan.deleteIds.length && (await tx.proofFile.count({ where: { expenseLineId: { in: plan.deleteIds } } })) > 0) {
+    throw new LineError("A line with attached receipts cannot be removed.");
+  }
   await tx.expenseLine.deleteMany({ where: { id: { in: plan.deleteIds } } });
   // Park the survivors out of the way first: lineNo is unique per sheet, so renumbering
   // them one by one could otherwise collide with a line that has not moved yet.
@@ -173,7 +180,8 @@ reportsRouter.get("/pending/expenses", wrap(async (req, res) => {
  * from saving: the remittance usually arrives after the sheet is published or approved, and it
  * must not require editing the sheet. It only flips the status, and every flip is logged.
  */
-reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), wrap(async (req, res) => {
+reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proofUpload, wrap(async (req, res) => {
+  const files = (req.files as Express.Multer.File[] | undefined) ?? [];
   const r = await loadVisible(req, res);
   if (!r) return;
   const lineId = Number(req.params.lineId);
@@ -182,36 +190,80 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), wrap(
   const body = settleBody.safeParse(req.body);
   if (!body.success) return fail(res, 400, body.error.issues[0].message);
   const { done, reason, returned, note } = body.data;
-  if (done && Number(returned) > Number(line.amount)) return fail(res, 400, `The returned sukli cannot be more than the ${line.amount.toFixed(2)} given.`);
-  if (done && Number(returned) === 0 && note.length < 3) return fail(res, 400, "Nothing was returned, so please add a note saying why.");
+  if (done && new Prisma.Decimal(returned).gt(line.amount)) return fail(res, 400, `The returned sukli cannot be more than the ${line.amount.toFixed(2)} given.`);
+  if (done && new Prisma.Decimal(returned).isZero() && note.length < 3) return fail(res, 400, "Nothing was returned, so please add a note saying why.");
   if ((line.status === "DONE") === done) return fail(res, 409, done ? "This line is already marked Done." : "This line is already Pending.");
   if (!done && reason.length < 3) return fail(res, 400, "Please give a reason for putting it back to Pending.");
+  if (!done && files.length) return fail(res, 400, "Receipts can only be attached when marking an expense done.");
 
+  // Marking Done needs the approval slip the money was released against and at least one receipt.
+  let slipId: number | null = null;
+  const kinds: ProofKind[] = [];
+  if (done) {
+    slipId = parseSlipNumber(body.data.slip);
+    if (slipId === null) return fail(res, 400, "Enter the number printed on the approval slip, for example SL-000123.");
+    const slip = await prisma.slip.findUnique({ where: { id: slipId }, include: { expense: { select: { id: true } } } });
+    if (!slip) return fail(res, 400, `Slip ${formatSlip(slipId)} does not exist.`);
+    if (slip.expense) return fail(res, 409, `Slip ${formatSlip(slipId)} was already used for another expense.`);
+    for (const f of files) {
+      const k = sniffProof(f.buffer);
+      if (!k) return fail(res, 400, `"${displayName(f.originalname)}" is not a photo or PDF. Attach a JPG, PNG, WebP or PDF.`);
+      kinds.push(k);
+    }
+    if (line.proofs.length + files.length < 1) return fail(res, 400, "Attach a photo or PDF of the receipt (where the money was spent).");
+  }
+
+  // Files are written first and removed again if the database step fails, so a failed save leaves nothing behind.
+  const written: string[] = [];
   try {
+    const stored: { storedName: string; sha256: string; file: Express.Multer.File; kind: ProofKind }[] = [];
+    for (const [i, file] of files.entries()) {
+      const w = await writeProof(file.buffer, kinds[i]);
+      written.push(w.storedName);
+      stored.push({ ...w, file, kind: kinds[i] });
+    }
     const updated = await prisma.$transaction(async (tx) => {
       // The status in the filter means a double click (or two tabs) can only settle it once.
       const n = await tx.expenseLine.updateMany({
         where: { id: line.id, status: line.status },
         data: done
-          ? { status: "DONE", settledAt: new Date(), settledById: req.user!.id, returnedAmount: returned, returnNote: note || null }
-          : { status: "PENDING", settledAt: null, settledById: null, returnedAmount: 0, returnNote: null },
+          ? { status: "DONE", settledAt: new Date(), settledById: req.user!.id, returnedAmount: returned, returnNote: note || null, slipId }
+          : { status: "PENDING", settledAt: null, settledById: null, returnedAmount: 0, returnNote: null, slipId: null },
       });
       if (n.count !== 1) throw new LineError("Someone else just changed this line. Reload.");
+      for (const p of stored) {
+        await tx.proofFile.create({
+          data: {
+            expenseLineId: line.id, originalName: displayName(p.file.originalname), storedName: p.storedName,
+            mime: p.kind.mime, size: p.file.size, sha256: p.sha256, uploadedById: req.user!.id,
+          },
+        });
+      }
       await audit(tx, req.user!.id, done ? "SETTLE" : "UNSETTLE", r.id, {
         lineNo: line.lineNo, name: line.name, amount: line.amount.toFixed(2),
-        ...(done ? { returned: new Prisma.Decimal(returned).toFixed(2), note } : { reason }),
+        ...(done
+          ? { returned: new Prisma.Decimal(returned).toFixed(2), note, slip: formatSlip(slipId!), receipts: line.proofs.length + stored.length }
+          : { reason, slipReleased: line.slipId ? formatSlip(line.slipId) : null }),
       });
       // Sukli is part of the expected Money Remit, so the sheet's stored figures follow it.
       const sukli = (await tx.expenseLine.aggregate({ where: { reportId: r.id }, _sum: { returnedAmount: true } }))._sum.returnedAmount ?? new Prisma.Decimal(0);
+      // Read the sheet's own figures now, not the copy loaded before the transaction: a save may have landed in between.
+      const live = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { allowance: true, cashBenta: true, totalGastos: true } });
       await tx.report.update({
         where: { id: r.id },
-        data: { totalRemitted: sukli, moneyRemit: r.allowance.plus(r.cashBenta).minus(r.totalGastos).plus(sukli) },
+        data: { totalRemitted: sukli, moneyRemit: live.allowance.plus(live.cashBenta).minus(live.totalGastos).plus(sukli) },
       });
-      return tx.expenseLine.findUniqueOrThrow({ where: { id: line.id }, include: { settledBy: { select: { id: true, name: true } } } });
+      return tx.expenseLine.findUniqueOrThrow({
+        where: { id: line.id },
+        include: { settledBy: { select: { id: true, name: true } }, slip: true, proofs: { orderBy: { id: "asc" } } },
+      });
     });
     res.json({ line: expenseDto(updated) });
   } catch (e) {
+    await removeFiles(written);
     if (e instanceof LineError) return fail(res, e.status, e.message);
+    // The slip is unique per expense: if two people claim it at the same moment, the second one lands here.
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return fail(res, 409, "That slip was just used for another expense. Choose a different slip.");
     throw e;
   }
 }));

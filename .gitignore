@@ -53,12 +53,25 @@ exports/
 *.md
 !README.md
 
-# AI assistant files
+# AI assistant files, never published
 .claude/
+.claude*/
 CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.cursor/
+.cursorrules
+.aider*
+.windsurf/
+.continue/
+.github/copilot-instructions.md
 
 # Prisma migrations are source (the *.sql rule above is for dumps)
 !server/prisma/migrations/**/*.sql
 
 # Test runner output
 .vitest/
+
+# Receipt uploads (financial records, never in git)
+uploads/
+server/uploads/

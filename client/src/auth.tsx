@@ -66,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const changePassword = useCallback(async (current: string, next: string) => {
     const r = await api.changePassword(current, next);
+    setToken(r.token);
     localStorage.setItem(USER_KEY, JSON.stringify(r.user));
     setUser(r.user);
   }, []);

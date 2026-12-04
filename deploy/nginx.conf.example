@@ -10,7 +10,7 @@ server {
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options nosniff always;
     server_tokens off;
-    client_max_body_size 1m;
+    client_max_body_size 16m; # receipts: up to 3 files of 5 MB
 
     root /var/www/AlaEhFinance/current/client/dist;
     index index.html;

@@ -45,21 +45,23 @@ enum ExpenseCategory {
 }
 
 model User {
-  id           Int      @id @default(autoincrement())
-  name         String
-  username     String   @unique
-  passwordHash String
-  role         Role     @default(ENCODER)
-  active       Boolean  @default(true)
+  id                 Int      @id @default(autoincrement())
+  name               String
+  username           String   @unique
+  passwordHash       String
+  role               Role     @default(ENCODER)
+  active             Boolean  @default(true)
   /// Set for accounts created with a temporary password; cleared when the person chooses their own.
-  mustChangePassword Boolean @default(false)
-  createdAt    DateTime @default(now())
+  mustChangePassword Boolean  @default(false)
+  createdAt          DateTime @default(now())
 
-  prepared Report[]      @relation("PreparedBy")
-  settled  ExpenseLine[] @relation("SettledBy")
-  approved Report[]      @relation("ApprovedBy")
-  returned Report[]      @relation("ReturnedBy")
-  audits   AuditLog[]
+  prepared    Report[]      @relation("PreparedBy")
+  settled     ExpenseLine[] @relation("SettledBy")
+  approved    Report[]      @relation("ApprovedBy")
+  returned    Report[]      @relation("ReturnedBy")
+  audits      AuditLog[]
+  slipBatches SlipBatch[]   @relation("SlipBatchCreator")
+  proofs      ProofFile[]   @relation("ProofUploader")
 }
 
 model Report {
@@ -124,6 +126,10 @@ model ExpenseLine {
   returnedAmount Decimal         @default(0) @db.Decimal(12, 2)
   /// Required when nothing was returned.
   returnNote     String?
+  /// The approval slip this money was released against; set when marked Done, freed again on Undo. A slip is used once.
+  slipId         Int?            @unique
+  slip           Slip?           @relation(fields: [slipId], references: [id], onDelete: Restrict)
+  proofs         ProofFile[]
   settledBy      User?           @relation("SettledBy", fields: [settledById], references: [id])
   report         Report          @relation(fields: [reportId], references: [id], onDelete: Restrict)
 
@@ -162,4 +168,43 @@ model AuditLog {
 
   @@index([entity, entityId])
   @@index([createdAt])
+}
+
+/// One print run of approval slips (8 per A4 sheet). Never deleted.
+model SlipBatch {
+  id          Int      @id @default(autoincrement())
+  count       Int
+  createdById Int
+  createdAt   DateTime @default(now())
+  createdBy   User     @relation("SlipBatchCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  slips       Slip[]
+}
+
+/// A numbered approval slip. The number is the id, printed as SL-000123. It counts as used when an ExpenseLine references it.
+model Slip {
+  id        Int          @id @default(autoincrement())
+  batchId   Int
+  createdAt DateTime     @default(now())
+  batch     SlipBatch    @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  expense   ExpenseLine?
+
+  @@index([batchId])
+}
+
+/// A photo or PDF of the receipt for an expense. The bytes live on disk (UPLOAD_DIR); this row is the record. Never deleted.
+model ProofFile {
+  id            Int         @id @default(autoincrement())
+  expenseLineId Int
+  originalName  String      @db.VarChar(191)
+  /// Random name on disk. Never derived from the upload's own filename.
+  storedName    String      @unique @db.VarChar(80)
+  mime          String      @db.VarChar(40)
+  size          Int
+  sha256        String      @db.VarChar(64)
+  uploadedById  Int
+  createdAt     DateTime    @default(now())
+  expenseLine   ExpenseLine @relation(fields: [expenseLineId], references: [id], onDelete: Restrict)
+  uploadedBy    User        @relation("ProofUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([expenseLineId])
 }

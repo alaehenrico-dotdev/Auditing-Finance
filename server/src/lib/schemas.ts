@@ -44,8 +44,13 @@ export const saveBody = z.object({
 });
 export type SaveBody = z.infer<typeof saveBody>;
 
+/** A flag that arrives as JSON (true) or as a multipart text field ("true"). */
+const flag = z.union([z.boolean(), z.enum(["true", "false"]).transform((v) => v === "true")]);
+
 export const settleBody = z.object({
-  done: z.boolean(),
+  done: flag,
+  /** The approval slip number the money was released against (required when marking Done). */
+  slip: z.string().trim().max(20).default(""),
   /** Why it is going back to Pending. */
   reason: z.string().trim().max(1000).default(""),
   /** Sukli: how much of the money the person gave back. */

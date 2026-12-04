@@ -32,7 +32,7 @@ export function ChangePassword() {
   return (
     <div className="login-wrap">
       <form className="card login" onSubmit={submit}>
-        <img src="/alaeh-logo.png" alt="Ala Eh Food Products" />
+        <img src="/alaeh-logo.png" alt="Ala Eh Product Ventures" />
         <h1>Choose your password</h1>
         <p className="muted">Hi {user?.name}. You signed in with a temporary password. Set your own to continue.</p>
         <label className="field">

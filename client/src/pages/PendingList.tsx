@@ -31,12 +31,12 @@ export function PendingList({ base, canSettle }: { base: string; canSettle: bool
   const lines = list.data?.lines ?? null;
 
   const [settling, setSettling] = useState<PendingExpense | null>(null);
-  const done = async (l: PendingExpense, returned: string, note: string) => {
+  const done = async (l: PendingExpense, returned: string, note: string, slip: string, files: File[]) => {
     setSettling(null);
     setBusyId(l.id);
     setError("");
     try {
-      await api.settle(l.reportId, l.id, { done: true, returned, note });
+      await api.settle(l.reportId, l.id, { done: true, returned, note, slip, files });
       list.reload();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not mark it done.");
@@ -51,7 +51,7 @@ export function PendingList({ base, canSettle }: { base: string; canSettle: bool
     <section className="card">
       <h2>Pending expenses <small>waiting for the person to remit</small></h2>
       {(error || list.error) && <p className="form-error" role="alert">{error || list.error}</p>}
-      {settling && <SettleDialog name={settling.name} amount={settling.amount} onCancel={() => setSettling(null)} onConfirm={(r, n) => done(settling, r, n)} />}
+      {settling && <SettleDialog name={settling.name} amount={settling.amount} onCancel={() => setSettling(null)} defaultSlip={settling.receiptNo} onConfirm={(r, n, s, f) => done(settling, r, n, s, f)} />}
       {lines === null ? (
         <p className="empty">Loading…</p>
       ) : lines.length === 0 ? (
@@ -62,7 +62,7 @@ export function PendingList({ base, canSettle }: { base: string; canSettle: bool
           <div className="scroll">
             <table className="list">
               <thead>
-                <tr><th>Name</th><th>Category</th><th>Given on</th><th>Waiting</th><th className="num">Amount</th><th /></tr>
+                <tr><th>Name</th><th>Category</th><th>Given on</th><th className="num">Amount</th><th /></tr>
               </thead>
               <tbody>
                 {lines.map((l) => {
@@ -71,8 +71,10 @@ export function PendingList({ base, canSettle }: { base: string; canSettle: bool
                     <tr key={l.id}>
                       <td><strong>{l.name}</strong></td>
                       <td>{CATEGORY_LABEL[l.category] ?? l.category}</td>
-                      <td><Link to={`${base}/${l.reportId}`}>{longDate(l.reportDate)}</Link></td>
-                      <td className={age >= 3 ? "overdue" : ""}>{age === 0 ? "today" : `${age} day${age === 1 ? "" : "s"}`}</td>
+                      <td>
+                        <Link to={`${base}/${l.reportId}`}>{longDate(l.reportDate)}</Link>
+                        {age > 0 && <small className={`waiting ${age >= 3 ? "overdue" : ""}`}> · waiting {age} day{age === 1 ? "" : "s"}</small>}
+                      </td>
                       <td className="num">₱ {formatPeso(toCents(l.amount))}</td>
                       <td className="num">
                         {canSettle && <button className="mini" disabled={busyId === l.id} onClick={() => setSettling(l)}><Icon name="check" />Mark done</button>}

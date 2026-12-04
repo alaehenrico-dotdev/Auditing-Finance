@@ -1,4 +1,4 @@
-import type { AuditEvent, ExpenseLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage } from "./types";
+import type { AuditEvent, BatchDetail, BatchPage, ExpenseLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage } from "./types";
 
 const KEY = "finance.token";
 
@@ -25,14 +25,15 @@ export class NetworkError extends ApiError {
   }
 }
 
+/** JSON by default; a FormData body (receipt uploads) is sent as multipart and the browser sets the boundary itself. */
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const token = getToken();
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
       method,
-      headers: { ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers: { ...(body !== undefined && !(body instanceof FormData) ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     });
   } catch {
     throw new NetworkError();
@@ -50,7 +51,7 @@ export const api = {
   login: (username: string, password: string) => request<{ token: string; user: User }>("POST", "/auth/login", { username, password }),
   me: () => request<{ user: User }>("GET", "/auth/me"),
   changePassword: (currentPassword: string, newPassword: string) =>
-    request<{ user: User }>("POST", "/auth/change-password", { currentPassword, newPassword }),
+    request<{ token: string; user: User }>("POST", "/auth/change-password", { currentPassword, newPassword }),
   list: (o: { status?: string; offset?: number; limit?: number } = {}) => {
     const q = new URLSearchParams();
     if (o.status) q.set("status", o.status);
@@ -66,7 +67,30 @@ export const api = {
   sendBack: (id: number, reason: string) => request<{ report: ReportDto }>("POST", `/reports/${id}/return`, { reason }),
   reopen: (id: number, reason: string) => request<{ report: ReportDto }>("POST", `/reports/${id}/reopen`, { reason }),
   pending: (offset = 0, limit = 10) => request<PendingPage>("GET", `/reports/pending/expenses?offset=${offset}&limit=${limit}`),
-  settle: (reportId: number, lineId: number, input: SettleInput) =>
-    request<{ line: ExpenseLine }>("POST", `/reports/${reportId}/expenses/${lineId}/settle`, { reason: "", returned: "0", note: "", ...input }),
+  settle: (reportId: number, lineId: number, input: SettleInput) => {
+    const path = `/reports/${reportId}/expenses/${lineId}/settle`;
+    if (!input.done) return request<{ line: ExpenseLine }>("POST", path, { done: false, reason: input.reason ?? "" });
+    // Marking Done carries the receipt files, so it goes as a form.
+    const form = new FormData();
+    form.set("done", "true");
+    form.set("returned", input.returned ?? "0");
+    form.set("note", input.note ?? "");
+    form.set("slip", input.slip ?? "");
+    for (const f of input.files ?? []) form.append("proofs", f);
+    return request<{ line: ExpenseLine }>("POST", path, form);
+  },
+  slips: (status: "open" | "used" | "all", offset = 0, limit = 50) => request<SlipPage>("GET", `/slips?status=${status}&offset=${offset}&limit=${limit}`),
+  availableSlips: () => request<{ ids: number[] }>("GET", "/slips/available"),
+  batches: (offset = 0, limit = 10) => request<BatchPage>("GET", `/slips/batches?offset=${offset}&limit=${limit}`),
+  batch: (id: number) => request<{ batch: BatchDetail }>("GET", `/slips/batches/${id}`),
+  createBatch: (count: number) => request<{ batch: BatchDetail }>("POST", "/slips/batches", { count }),
   audit: (id: number) => request<{ events: AuditEvent[] }>("GET", `/reports/${id}/audit`),
 };
+
+/** Fetches a receipt as a blob. The file is behind login, so it is requested with the token. */
+export async function fetchProof(id: number): Promise<Blob> {
+  const token = getToken();
+  const res = await fetch(`/api/proofs/${id}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) throw new Error(res.status === 404 ? "That receipt is not available." : "Could not open the receipt.");
+  return res.blob();
+}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 import {
   EXPENSE_CATEGORIES,
   PAYMENT_TYPES,
@@ -8,6 +8,14 @@ import {
   toCents,
   cleanAmount,
 } from "./lib/money";
+import { ReceiptButtons, Receipts } from "./Receipts";
+import { SlipInput } from "./SlipInput";
+import { Pager } from "./Pager";
+import { RowPeek } from "./RowPeek";
+import { TimeField } from "./TimeField";
+import { useLocalPage } from "./hooks/useLocalPage";
+import { useAvailableSlips } from "./hooks/useAvailableSlips";
+import { parseSlip } from "./lib/slips";
 import { SettleDialog } from "./SettleDialog";
 import { useDialog } from "./Dialogs";
 import { useAuth } from "./auth";
@@ -21,7 +29,7 @@ const PAYMENT_LABEL: Record<PaymentType, string> = { CASH: "Cash", GCASH: "GCash
 const CATEGORY_LABEL: Record<ExpenseCategory, string> = { GAS: "Gas", SUPPLIES: "Supplies", FARE: "Fare", FOOD: "Food", ALLOWANCE: "Allowance", OTHER: "Other" };
 
 /** A new expense always starts Pending: the money is out until the person remits. */
-const newExpense = (): ExpenseLine => ({ name: "", category: "OTHER", receiptNo: "", amount: "", status: "PENDING", returnedAmount: "0.00", returnNote: "", settledAt: null, settledBy: null });
+const newExpense = (): ExpenseLine => ({ name: "", category: "OTHER", receiptNo: "", amount: "", status: "PENDING", returnedAmount: "0.00", returnNote: "", settledAt: null, settledBy: null, slip: null, proofs: [] });
 const newIncome = (): IncomeLine => ({ name: "", area: "", vehicle: "", paymentType: "CASH", ref: "", amount: "" });
 
 /** A saved "0.00" would look like data; show it as an empty cell instead. */
@@ -98,6 +106,7 @@ const isBlankLine = (e: { name: string; amount: string }) => e.name.trim() === "
 export function FinanceReport({ report, readOnly, busy, problems, onAutosave, onPublish, onSettle, onHistory, back }: Props) {
   const { user } = useAuth();
   const dialog = useDialog();
+  const slips = useAvailableSlips(!readOnly);
   const uid = user?.id ?? 0;
   // Anything typed earlier and never confirmed by the server (tab closed, no internet) comes back.
   const [found] = useState(() => (readOnly ? null : loadDraft(uid, report.id)));
@@ -185,11 +194,17 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     document.querySelector<HTMLElement>(`[aria-label="${pendingFocus.current}"]`)?.focus();
     pendingFocus.current = null;
   });
+  const expPage = useLocalPage(expenses.length);
+  const incPage = useLocalPage(incomes.length);
+  const doneLines = expenses.filter((l) => l.status === "DONE");
+  const remPage = useLocalPage(doneLines.length);
   const addExpense = () => {
+    expPage.goLast();
     pendingFocus.current = `Expense ${expenses.length + 1} name`;
     setExpenses((p) => [...p, newExpense()]);
   };
   const addIncome = () => {
+    incPage.goLast();
     pendingFocus.current = `Sale ${incomes.length + 1} name`;
     setIncomes((p) => [...p, newIncome()]);
   };
@@ -210,7 +225,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
 
   const expNoName = expenses.filter((r) => toCents(r.amount) !== 0 && !r.name.trim()).length;
   const incNoName = incomes.filter((r) => toCents(r.amount) !== 0 && !r.name.trim()).length;
-  const expNoReceipt = expenses.filter((r) => toCents(r.amount) !== 0 && !r.receiptNo.trim()).length;
+  const expNoSlip = expenses.filter((r) => toCents(r.amount) !== 0 && !r.receiptNo.trim()).length;
   const expLines = expenses.filter((r) => toCents(r.amount) !== 0).length;
 
   const issues: string[] = [];
@@ -244,7 +259,8 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     if (!line.id || !onSettle) return;
     setSettling(null);
     const updated = await onSettle(line.id, input);
-    if (updated) setExpenses((prev) => prev.map((r) => (r.id === updated.id ? { ...r, status: updated.status, returnedAmount: updated.returnedAmount, returnNote: updated.returnNote, settledAt: updated.settledAt, settledBy: updated.settledBy } : r)));
+    slips.reload(); // a slip was just used or freed
+    if (updated) setExpenses((prev) => prev.map((r) => (r.id === updated.id ? { ...r, status: updated.status, returnedAmount: updated.returnedAmount, returnNote: updated.returnNote, settledAt: updated.settledAt, settledBy: updated.settledBy, slip: updated.slip, proofs: updated.proofs } : r)));
   };
   /** Done opens the sukli dialog; putting a line back needs a reason. */
   const settle = async (i: number, done: boolean) => {
@@ -257,7 +273,9 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     });
     if (reason) void apply(line, { done: false, reason });
   };
-  const doneLines = expenses.filter((l) => l.status === "DONE");
+  /** Slips already typed on the other lines of this sheet: not offered again, and flagged if typed twice. */
+  const takenBy = (i: number): ReadonlySet<number> =>
+    new Set(expenses.flatMap((e, j) => { const n = j === i ? null : parseSlip(e.receiptNo); return n === null ? [] : [n]; }));
 
   const allProblems = problems.length ? problems : issues;
 
@@ -270,12 +288,12 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
           <section className={`checks compact ${allProblems.length === 0 ? "ok" : ""}`} aria-live="polite">
             <strong>Checks</strong>
             {allProblems.length === 0 ? <span>Nothing missing. Ready to publish.</span> : <ul>{allProblems.map((m) => <li key={m}>{m}</li>)}</ul>}
-            {expNoReceipt > 0 && <span className="note">{expNoReceipt} of {expLines} expense line(s) have no OR / receipt number.</span>}
+            {expNoSlip > 0 && <span className="note">{expNoSlip} of {expLines} expense line(s) have no slip number.</span>}
           </section>
         )}
       </div>
       {settling !== null && onSettle && (
-        <SettleDialog name={expenses[settling].name} amount={expenses[settling].amount} busy={busy} onCancel={() => setSettling(null)} onConfirm={(returned, note) => apply(expenses[settling], { done: true, returned, note })} />
+        <SettleDialog name={expenses[settling].name} amount={expenses[settling].amount} busy={busy} onCancel={() => setSettling(null)} defaultSlip={expenses[settling].receiptNo} proofCount={expenses[settling].proofs?.length ?? 0} onConfirm={(returned, note, slip, files) => apply(expenses[settling], { done: true, returned, note, slip, files })} />
       )}
 
       <div className="fr-actionbar no-print">
@@ -298,7 +316,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
           {!readOnly && (
             <>
               <button className="ghost dark" disabled={busy || !dirty || auto.state === "saving"} onClick={() => void auto.flush()}><Icon name="save" />Save now</button>
-              <button disabled={busy} onClick={publish}><Icon name="send" />Publish to admin</button>
+              <button disabled={busy} onClick={publish}><Icon name="send" />Submit</button>
             </>
           )}
         </div>
@@ -319,19 +337,20 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       )}
 
       <div className="fr-sheet">
+      <RowPeek />
         {/* ---------- Header ---------- */}
         <section className="card head">
           <div className="print-title">
             <img src="/alaeh-logo.png" alt="" />
-            <h1>FINANCE REPORT</h1>
+            <div><small className="company">Ala Eh Product Ventures</small><h1>FINANCE REPORT</h1></div>
           </div>
           <div className="head-grid">
             <Field label="Prepared by"><input value={report.preparedBy.name} readOnly tabIndex={-1} /></Field>
             <Field label="Branch / Shift"><input value={branch} disabled={readOnly} onChange={(e) => setBranch(e.target.value)} /></Field>
             <Field label="Date"><input value={longDate(report.reportDate)} readOnly tabIndex={-1} /></Field>
             <Field label="Day"><input value={day} readOnly tabIndex={-1} /></Field>
-            <Field label="Time start"><input type="time" value={timeStart} disabled={readOnly} onChange={(e) => setTimeStart(e.target.value)} /></Field>
-            <Field label="Time end"><input type="time" value={timeEnd} disabled={readOnly} onChange={(e) => setTimeEnd(e.target.value)} /></Field>
+            <Field label="Time start" icon="login"><TimeField label="Time start" value={timeStart} disabled={readOnly} onChange={setTimeStart} /></Field>
+            <Field label="Time end" icon="logout"><TimeField label="Time end" value={timeEnd} disabled={readOnly} onChange={setTimeEnd} /></Field>
             <Field label="OT approved">
               <select value={otApproved ? "yes" : "no"} disabled={readOnly} onChange={(e) => setOtApproved(e.target.value === "yes")}>
                 <option value="no">No</option>
@@ -355,14 +374,16 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
                 <col className="c-no" /><col /><col className="c-cat" /><col className="c-ref" /><col className="c-amt" /><col className="c-status" /><col className="c-x" />
               </colgroup>
               <thead>
-                <tr><th className="ctr">#</th><th>Name</th><th>Category</th><th title="Official receipt / receipt number">OR #</th><th className="num">Amount</th><th className="ctr">Status</th><th className="no-print" /></tr>
+                <tr><th className="ctr">#</th><th>Name</th><th>Category</th><th title="Approval slip number, for example SL-000123">Slip #</th><th className="num">Amount</th><th className="ctr">Status</th><th className="no-print" /></tr>
               </thead>
               <tbody>
-                {expenses.map((r, i) => {
+                {expenses.slice(expPage.start, expPage.end).map((r, j) => {
+                  const i = expPage.start + j;
                   const warn = toCents(r.amount) !== 0 && !r.name.trim();
                   const locked = readOnly || r.status === "DONE";
                   return (
-                    <tr key={r.id ?? `new-${i}`} className={`${warn ? "warn" : ""} ${r.status === "DONE" ? "settled" : ""}`}>
+                    <tr key={r.id ?? `new-${i}`} className={`${warn ? "warn" : ""} ${r.status === "DONE" ? "settled" : toCents(r.amount) !== 0 ? "awaiting" : ""}`}
+                      title={r.status === "DONE" ? (r.settledAt ? `Done. Remitted; marked done by ${r.settledBy?.name ?? "?"} on ${new Date(r.settledAt).toLocaleString("en-PH")}` : "Done") : toCents(r.amount) !== 0 ? "Pending: waiting for the person to remit" : undefined}>
                       <td className="no">{i + 1}</td>
                       <td><input value={r.name} disabled={locked} onChange={(e) => patch(setExpenses, i, { name: e.target.value })} aria-label={`Expense ${i + 1} name`} /></td>
                       <td>
@@ -370,20 +391,16 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
                           {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
                         </select>
                       </td>
-                      <td><input value={r.receiptNo} disabled={locked} onChange={(e) => patch(setExpenses, i, { receiptNo: e.target.value })} aria-label={`Expense ${i + 1} receipt number`} /></td>
+                      <td><SlipInput value={r.status === "DONE" && r.slip ? r.slip.number : r.receiptNo} disabled={locked} available={slips.available} taken={takenBy(i)} label={`Expense ${i + 1} slip number`} onChange={(v) => patch(setExpenses, i, { receiptNo: v })} /></td>
                       <td><input className="num" inputMode="decimal" value={r.amount} disabled={locked} onChange={(e) => patch(setExpenses, i, { amount: cleanAmount(e.target.value) })} aria-label={`Expense ${i + 1} amount`} onKeyDown={enterAdds(i === expenses.length - 1, r.amount, addExpense)} /></td>
                       <td className="status-cell">
-                        <span
-                          className={`chip ${r.status === "DONE" ? "approved" : "published"}`}
-                          title={r.status === "DONE" && r.settledAt ? `Remitted. Marked done by ${r.settledBy?.name ?? "?"} on ${new Date(r.settledAt).toLocaleString("en-PH")}` : "Waiting for the person to remit"}
-                        >
-                          {r.status === "DONE" ? "Done" : "Pending"}
-                        </span>
+                        <span className="sr-only">{r.status === "DONE" ? "Done" : "Pending"}</span>
+                        {r.status === "DONE" && <Receipts line={r} />}
                         {onSettle && r.status === "PENDING" && toCents(r.amount) !== 0 && (
-                          <button className="mini no-print" disabled={busy || dirty || !r.id} title={!r.id || dirty ? "Saving first…" : "They have remitted"} onClick={() => settle(i, true)} aria-label={`Mark expense ${i + 1} done`}><Icon name="check" />Mark done</button>
+                          <button className="mini no-print" disabled={busy || dirty || !r.id} title={!r.id || dirty ? "Saving first…" : "They have remitted"} onClick={() => settle(i, true)} aria-label={`Mark expense ${i + 1} done`}><Icon name="check" /><span className="btn-text">Mark done</span></button>
                         )}
                         {onSettle && r.id && r.status === "DONE" && (
-                          <button className="mini link no-print" disabled={busy} onClick={() => settle(i, false)} aria-label={`Put expense ${i + 1} back to pending`}><Icon name="undo" />Undo</button>
+                          <button className="mini link no-print" disabled={busy} onClick={() => settle(i, false)} title="Put back to pending" aria-label={`Put expense ${i + 1} back to pending`}><Icon name="undo" /><span className="btn-text">Undo</span></button>
                         )}
                       </td>
                       <td className="x no-print">{!locked && <button className="rm" title="Remove line" aria-label={`Remove expense ${i + 1}`} onClick={() => removeRow(setExpenses, expenses, newExpense, i)}><Icon name="x" /></button>}</td>
@@ -396,6 +413,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
               </tfoot>
             </table>
           </div>
+          <Pager page={expPage.page} pageSize={expPage.pageSize} total={expenses.length} onPage={expPage.goToPage} onPageSize={expPage.setPageSize} />
           <div className="ledger-foot no-print">
             {!readOnly ? <button className="ghost" onClick={addExpense}><Icon name="plus" />Add expense</button> : <span />}
             <span>{expenses.length} line(s){pendingCount > 0 ? ` · ${pendingCount} pending` : ""}</span>
@@ -414,7 +432,8 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
                 <tr><th className="ctr">#</th><th>Name</th><th>Area</th><th>Vehicle</th><th>Payment</th><th title="Reference number (GCash, bank, etc.)">Ref #</th><th className="num">Amount</th><th className="no-print" /></tr>
               </thead>
               <tbody>
-                {incomes.map((r, i) => {
+                {incomes.slice(incPage.start, incPage.end).map((r, j) => {
+                  const i = incPage.start + j;
                   const warn = toCents(r.amount) !== 0 && !r.name.trim();
                   return (
                     <tr key={i} className={`${warn ? "warn" : ""} ${r.paymentType !== "CASH" ? "noncash" : ""}`}>
@@ -439,6 +458,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
               </tfoot>
             </table>
           </div>
+          <Pager page={incPage.page} pageSize={incPage.pageSize} total={incomes.length} onPage={incPage.goToPage} onPageSize={incPage.setPageSize} />
           <div className="ledger-foot no-print">
             {!readOnly ? <button className="ghost" onClick={addIncome}><Icon name="plus" />Add sale</button> : <span />}
             <span>{incomes.length} line(s)</span>
@@ -450,39 +470,41 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
         {/* ---------- Remitted + Summary ---------- */}
         <div className="bottom">
           <div className="bottom-left">
-          <section className="card">
+          <section className="card remitted-card">
             <h2>Remitted <small>sukli returned from Nagastos</small></h2>
             <div className="scroll">
               <table className="ledger remitted">
-                <colgroup><col className="c-no" /><col /><col className="c-ref" /><col className="c-remarks" /><col className="c-amt" /></colgroup>
+                <colgroup><col className="c-no" /><col /><col className="c-ref" /><col className="c-remarks" /><col className="c-ref" /><col className="c-amt" /></colgroup>
                 <thead>
-                  <tr><th className="ctr">#</th><th>Name</th><th title="Official receipt / receipt number">OR #</th><th>Remarks</th><th className="num">Amount</th></tr>
+                  <tr><th className="ctr">#</th><th>Name</th><th title="Approval slip number, for example SL-000123">Slip #</th><th>Remarks</th><th>Receipt</th><th className="num">Amount</th></tr>
                 </thead>
                 <tbody>
                   {doneLines.length === 0 ? (
-                    <tr><td colSpan={5} className="empty-row">Nothing returned yet. A person appears here when their Nagastos line is marked Done.</td></tr>
-                  ) : doneLines.map((l, i) => (
+                    <tr><td colSpan={6} className="empty-row">Nothing returned yet. A person appears here when their Nagastos line is marked Done.</td></tr>
+                  ) : doneLines.slice(remPage.start, remPage.end).map((l, j) => { const i = remPage.start + j; return (
                     <tr key={l.id}>
                       <td className="ctr">{i + 1}</td>
                       <td>{l.name}</td>
-                      <td>{l.receiptNo}</td>
+                      <td>{l.slip?.number ?? l.receiptNo}</td>
                       <td>{l.returnNote}</td>
+                      <td><ReceiptButtons proofs={l.proofs ?? []} /></td>
                       <td className="num ro">{toCents(l.returnedAmount) === 0 ? "-" : formatPeso(toCents(l.returnedAmount))}</td>
                     </tr>
-                  ))}
+                  ); })}
                 </tbody>
                 <tfoot>
-                  <tr><td colSpan={4}>Total sukli</td><td className="num">{money(t.totalRemitted)}</td></tr>
+                  <tr><td colSpan={5}>Total sukli</td><td className="num">{money(t.totalRemitted)}</td></tr>
                 </tfoot>
               </table>
             </div>
+            <Pager page={remPage.page} pageSize={remPage.pageSize} total={doneLines.length} onPage={remPage.goToPage} onPageSize={remPage.setPageSize} />
           </section>
           <section className="card signoff">
           <Sign label="Prepared by" name={report.preparedBy.name} />
           <Sign label="Approved by" name={report.approvedBy?.name ?? ""} note={report.approvedAt ? new Date(report.approvedAt).toLocaleString("en-PH") : ""} />
           </section>
           </div>
-          <section className="card">
+          <section className="card cash-card">
             <h2>Cash summary</h2>
             <dl className="sum">
               <div><dt>Allowance (starting cash)</dt><dd>
@@ -509,10 +531,10 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, icon, children }: { label: string; icon?: IconName; children: React.ReactNode }) {
   return (
-    <label className="field">
-      <span>{label}</span>
+    <label className={icon ? "field field-icon" : "field"} title={icon ? label : undefined}>
+      {icon ? <span><Icon name={icon} size={15} /><span className="field-text">{label}</span></span> : <span>{label}</span>}
       {children}
     </label>
   );

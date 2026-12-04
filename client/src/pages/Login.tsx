@@ -28,8 +28,9 @@ export function Login() {
   return (
     <div className="login-wrap">
       <form className="card login" onSubmit={submit}>
-        <img src="/alaeh-logo.png" alt="Ala Eh Food Products" />
-        <h1>Auditing & Finance System</h1>
+        <img src="/alaeh-logo.png" alt="Ala Eh Product Ventures" />
+        <h1>Ala Eh Product Ventures</h1>
+        <p className="muted login-sub">Auditing & Finance System</p>
         <label className="field">
           <span>Username</span>
           <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus />

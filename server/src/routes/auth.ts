@@ -10,17 +10,25 @@ export const authRouter = Router();
 
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false, message: { error: "Too many attempts. Try again later." } });
 
+// Guessing one account's password from many addresses is slowed down too.
+const byUsername = rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 10, skipSuccessfulRequests: true, standardHeaders: false, legacyHeaders: false,
+  keyGenerator: (req) => `u:${String((req.body as { username?: unknown } | undefined)?.username ?? "").trim().toLowerCase().slice(0, 60)}`,
+  validate: { keyGeneratorIpFallback: false },
+  message: { error: "Too many attempts. Try again later." },
+});
+
 // Compared against when the username does not exist, so response time doesn't reveal valid usernames.
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 12);
 
-authRouter.post("/login", limiter, wrap(async (req, res) => {
+authRouter.post("/login", limiter, byUsername, wrap(async (req, res) => {
   const body = loginBody.safeParse(req.body);
   if (!body.success) return void res.status(400).json({ error: "Enter your username and password." });
   const user = await prisma.user.findUnique({ where: { username: body.data.username } });
   const ok = await bcrypt.compare(body.data.password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !user.active || !ok) return void res.status(401).json({ error: "Wrong username or password." });
   const u = { id: user.id, name: user.name, username: user.username, role: user.role, mustChangePassword: user.mustChangePassword };
-  res.json({ token: signToken(u), user: u });
+  res.json({ token: signToken(u, user.passwordHash), user: u });
 }));
 
 authRouter.get("/me", requireAuth, (req, res) => {
@@ -47,5 +55,7 @@ authRouter.post("/change-password", requireAuth, changeLimiter, wrap(async (req,
     // Append-only trail of who changed a password and when. The password itself is never logged.
     await tx.auditLog.create({ data: { userId: user.id, action: "PASSWORD_CHANGE", entity: "User", entityId: user.id, detail: null } });
   });
-  res.json({ user: { ...me, mustChangePassword: false } });
+  // The old token no longer matches the new password, so this person gets a fresh one and stays signed in.
+  const next = { ...me, mustChangePassword: false };
+  res.json({ token: signToken(next, passwordHash), user: next });
 }));

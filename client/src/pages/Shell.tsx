@@ -18,12 +18,13 @@ export function Shell({ role }: { role: Role }) {
       <header className="shell-bar no-print">
         <Link to="/" className="fr-brand">
           <img src="/alaeh-logo.png" alt="" />
-          <span>Auditing & Finance System</span>
+          <span title="Auditing & Finance System">Ala Eh Product Ventures</span>
         </Link>
         <div className="shell-user">
+          <Link to={user.role === "ADMIN" ? "/admin/slips" : "/slips"} className="ghost-link">Slips</Link>
           <span>{user.name} <em>({user.role === "ADMIN" ? "Admin" : "Encoder"})</em></span>
           <ThemeToggle />
-          <button className="ghost" onClick={async () => { if (await dialog.confirm({ title: "Sign out?", message: "Anything not yet saved stays on this device and comes back when you sign in again.", confirmLabel: "Sign out", icon: "logout" })) logout(); }}><Icon name="logout" />Sign out</button>
+          <button className="ghost signout" onClick={async () => { if (await dialog.confirm({ title: "Sign out?", message: "Anything not yet saved stays on this device and comes back when you sign in again.", confirmLabel: "Sign out", icon: "logout" })) logout(); }}><Icon name="logout" />Sign out</button>
         </div>
       </header>
       <Outlet />

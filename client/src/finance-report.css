@@ -119,8 +119,9 @@ input.inline:focus { background: var(--focus); outline: 2px solid var(--gold); }
 
 /* Remove-line button */
 td.x { text-align: center; }
-button.rm { padding: 0; width: 24px; height: 24px; line-height: 1; border-radius: 50%; border: 0; background: transparent; color: var(--muted); font-weight: 400; opacity: 0; }
-tr:hover button.rm, button.rm:focus { opacity: 1; }
+button.rm { padding: 0; width: 24px; height: 24px; line-height: 1; border-radius: 50%; border: 0; background: transparent; color: var(--muted); font-weight: 400; }
+/* Row remove buttons appear on hover only where there is a hover; on touch they are always visible. */
+@media (hover: hover) { table button.rm { opacity: 0; } table tr:hover button.rm, table button.rm:focus-visible { opacity: 1; } }
 button.rm:hover { background: #fde8e8; color: var(--red); }
 
 
@@ -193,7 +194,7 @@ table.ledger.wider { min-width: 900px; }
 .status-cell .chip { margin-right: 6px; }
 button.mini { padding: 2px 8px; font-size: 12px; border-radius: 5px; }
 button.mini.link { background: transparent; border: 0; color: var(--muted); font-weight: 500; text-decoration: underline; padding: 2px 4px; }
-tr.settled td { background: #f4faf5; }
+tr.settled td { background: #fff4c2; }
 tr.settled.warn td { background: var(--warn-bg); }
 td.pending-sum { white-space: nowrap; text-align: right; font-weight: 600; font-size: 12px; color: #7a5a00; padding: 8px; }
 .pending-total { margin: 0 0 8px; }
@@ -284,7 +285,6 @@ td.num > a { justify-content: flex-end; }
 .bottom-left { display: grid; gap: 16px; align-content: start; min-width: 0; }
 
 /* ---------- Mark-done dialog and Remitted card ---------- */
-.drawer-back.center { justify-content: center; align-items: center; }
 .dialog { width: min(420px, 92vw); margin: 0; display: grid; gap: 10px; }
 .dialog h2 { margin: 0; }
 table.ledger .empty-row { color: var(--muted); font-style: italic; padding: 14px 10px; }
@@ -499,7 +499,7 @@ button.theme-toggle { padding: 6px 9px; }
   :root[data-theme="dark"] table.ledger input:focus, :root[data-theme="dark"] table.ledger select:focus { background: #2b2610; }
   :root[data-theme="dark"] table.list th { background: transparent; }
   :root[data-theme="dark"] table.list td, :root[data-theme="dark"] table.list th { border-color: var(--line); }
-  :root[data-theme="dark"] tr.settled td { background: #1b2a1e; }
+  :root[data-theme="dark"] tr.settled td { background: #3a3212; }
   :root[data-theme="dark"] tr.warn td, :root[data-theme="dark"] tr.settled.warn td { background: #34201f; }
   :root[data-theme="dark"] tr.noncash td { background: #1c2430; }
   :root[data-theme="dark"] td.pending-sum, :root[data-theme="dark"] .unsaved, :root[data-theme="dark"] .checks .note, :root[data-theme="dark"] .checks.compact .note { color: #e0b84a; }
@@ -625,7 +625,7 @@ img { max-width: 100%; }
   table.ledger tbody tr.warn, table.ledger tbody tr.settled, table.ledger tbody tr.noncash { background: transparent; }
   table.ledger tbody tr.warn td, table.ledger tbody tr.settled td, table.ledger tbody tr.noncash td { background: transparent; }
   table.ledger tbody tr.warn { box-shadow: inset 3px 0 0 var(--red); padding-left: 8px; }
-  table.ledger tbody tr.settled { box-shadow: inset 3px 0 0 var(--green); padding-left: 8px; }
+  table.ledger tbody tr.settled { box-shadow: none; }
   table.ledger tbody td { display: block; border: 0; height: auto; padding: 0; min-width: 0; }
   table.ledger tbody td::before { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
   table.ledger tbody td:nth-child(1)::before, table.ledger tbody td.x::before, table.ledger tbody td.empty-row::before { content: none; }

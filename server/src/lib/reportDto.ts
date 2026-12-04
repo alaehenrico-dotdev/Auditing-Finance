@@ -1,7 +1,8 @@
 import type { Prisma } from "@prisma/client";
+import { formatSlip } from "./slipNumber.js";
 
 export const reportInclude = {
-  expenses: { orderBy: { lineNo: "asc" }, include: { settledBy: { select: { id: true, name: true } } } },
+  expenses: { orderBy: { lineNo: "asc" }, include: { settledBy: { select: { id: true, name: true } }, slip: true, proofs: { orderBy: { id: "asc" } } } },
   incomes: { orderBy: { lineNo: "asc" } },
   preparedBy: { select: { id: true, name: true } },
   approvedBy: { select: { id: true, name: true } },
@@ -26,6 +27,8 @@ export function expenseDto(l: FullReport["expenses"][number]) {
     returnNote: l.returnNote ?? "",
     settledAt: iso(l.settledAt),
     settledBy: l.settledBy,
+    slip: l.slip ? { id: l.slip.id, number: formatSlip(l.slip.id) } : null,
+    proofs: l.proofs.map((p) => ({ id: p.id, name: p.originalName, mime: p.mime, size: p.size })),
   };
 }
 
