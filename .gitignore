@@ -49,8 +49,13 @@ exports/
 *.xlsx
 *.csv
 
-# Personal notes, not part of the system
-DAILY_REPORT.md
+# Documentation and notes stay local (deploy guides hold server details). README.md is the only one published.
+*.md
+!README.md
+
+# AI assistant files
+.claude/
+CLAUDE.md
 
 # Prisma migrations are source (the *.sql rule above is for dumps)
 !server/prisma/migrations/**/*.sql

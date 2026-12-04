@@ -7,6 +7,8 @@ interface AuthState {
   /** True until we know whether a stored session is still valid. */
   loading: boolean;
   login: (username: string, password: string) => Promise<void>;
+  /** Replaces the password; clears the first-login requirement when it succeeds. */
+  changePassword: (current: string, next: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -62,7 +64,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(r.user);
   }, []);
 
-  return <Ctx.Provider value={{ user, loading, login, logout }}>{children}</Ctx.Provider>;
+  const changePassword = useCallback(async (current: string, next: string) => {
+    const r = await api.changePassword(current, next);
+    localStorage.setItem(USER_KEY, JSON.stringify(r.user));
+    setUser(r.user);
+  }, []);
+
+  return <Ctx.Provider value={{ user, loading, login, logout, changePassword }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth(): AuthState {

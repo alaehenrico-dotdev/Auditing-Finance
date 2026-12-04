@@ -62,6 +62,7 @@ export const createBody = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD").refine(isRealDate, "That date does not exist."),
 });
 export const reasonBody = z.object({ reason: z.string().trim().min(3, "Please give a reason").max(1000) });
+export const changePasswordBody = z.object({ currentPassword: z.string().min(1).max(200), newPassword: z.string().max(200) });
 export const loginBody = z.object({ username: z.string().trim().min(1).max(60), password: z.string().min(1).max(200) });
 
 const isBlank = (l: { name: string; amount: string }) => l.name === "" && Number(l.amount) === 0;

@@ -3,7 +3,7 @@ export type Status = "DRAFT" | "PUBLISHED" | "APPROVED" | "RETURNED";
 export type PaymentType = "CASH" | "GCASH" | "BANK" | "CREDIT";
 export type ExpenseCategory = "GAS" | "SUPPLIES" | "FARE" | "FOOD" | "ALLOWANCE" | "OTHER";
 
-export interface User { id: number; name: string; username: string; role: Role }
+export interface User { id: number; name: string; username: string; role: Role; mustChangePassword?: boolean }
 
 export type ExpenseStatus = "PENDING" | "DONE";
 type Person = { id: number; name: string } | null;

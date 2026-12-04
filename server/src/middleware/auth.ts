@@ -4,7 +4,7 @@ import { config } from "../config.js";
 import { prisma } from "../db.js";
 import type { Role } from "../lib/workflow.js";
 
-export interface AuthUser { id: number; name: string; username: string; role: Role }
+export interface AuthUser { id: number; name: string; username: string; role: Role; mustChangePassword: boolean }
 
 declare module "express-serve-static-core" {
   interface Request { user?: AuthUser }
@@ -23,7 +23,7 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
     const payload = jwt.verify(token, config.jwtSecret, { algorithms: ["HS256"] }) as { sub: string };
     const user = await prisma.user.findUnique({ where: { id: Number(payload.sub) } });
     if (!user || !user.active) return void res.status(401).json({ error: "Account is not active." });
-    req.user = { id: user.id, name: user.name, username: user.username, role: user.role };
+    req.user = { id: user.id, name: user.name, username: user.username, role: user.role, mustChangePassword: user.mustChangePassword };
     next();
   } catch {
     res.status(401).json({ error: "Session expired. Please sign in again." });

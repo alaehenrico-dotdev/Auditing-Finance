@@ -51,6 +51,8 @@ model User {
   passwordHash String
   role         Role     @default(ENCODER)
   active       Boolean  @default(true)
+  /// Set for accounts created with a temporary password; cleared when the person chooses their own.
+  mustChangePassword Boolean @default(false)
   createdAt    DateTime @default(now())
 
   prepared Report[]      @relation("PreparedBy")

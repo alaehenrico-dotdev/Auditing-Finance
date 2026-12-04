@@ -49,6 +49,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const api = {
   login: (username: string, password: string) => request<{ token: string; user: User }>("POST", "/auth/login", { username, password }),
   me: () => request<{ user: User }>("GET", "/auth/me"),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ user: User }>("POST", "/auth/change-password", { currentPassword, newPassword }),
   list: (o: { status?: string; offset?: number; limit?: number } = {}) => {
     const q = new URLSearchParams();
     if (o.status) q.set("status", o.status);

@@ -4,6 +4,7 @@ import { DialogProvider } from "./Dialogs";
 import { ToastProvider } from "./Toaster";
 import { AdminHome } from "./pages/AdminHome";
 import { EncoderHome } from "./pages/EncoderHome";
+import { ChangePassword } from "./pages/ChangePassword";
 import { Login } from "./pages/Login";
 import { Shell } from "./pages/Shell";
 import { SheetPage } from "./pages/SheetPage";
@@ -16,12 +17,11 @@ function Home() {
   return <Navigate to={user.role === "ADMIN" ? "/admin" : "/reports"} replace />;
 }
 
-export function App() {
+/** A person on a temporary password sees only the change-password screen until they set their own. */
+function AppRoutes() {
+  const { user } = useAuth();
+  if (user?.mustChangePassword) return <ChangePassword />;
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <ToastProvider>
-        <DialogProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/" element={<Home />} />
@@ -35,6 +35,16 @@ export function App() {
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+  );
+}
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <ToastProvider>
+        <DialogProvider>
+        <AppRoutes />
         </DialogProvider>
         </ToastProvider>
       </AuthProvider>

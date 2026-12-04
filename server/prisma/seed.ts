@@ -16,7 +16,7 @@ async function ensure(username: string, name: string, role: "ADMIN" | "ENCODER",
   await prisma.user.upsert({
     where: { username },
     update: {},
-    create: { username, name, role, passwordHash: await bcrypt.hash(password, 12) },
+    create: { username, name, role, passwordHash: await bcrypt.hash(password, 12), mustChangePassword: true },
   });
   console.log(`Ready: ${username} (${role})`);
 }

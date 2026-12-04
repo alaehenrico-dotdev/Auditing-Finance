@@ -8,9 +8,10 @@ import { LineError, planExpenseSave } from "../lib/lineDiff.js";
 import { createBody, dropBlankLines, publishProblems, reasonBody, saveBody, settleBody, type SaveBody } from "../lib/schemas.js";
 import { canApprove, canEdit, canPublish, canReopen, canReturn, type Check } from "../lib/workflow.js";
 import { requireAuth, requireRole, wrap } from "../middleware/auth.js";
+import { requirePasswordChanged } from "../middleware/passwordGate.js";
 
 export const reportsRouter = Router();
-reportsRouter.use(requireAuth);
+reportsRouter.use(requireAuth, requirePasswordChanged);
 
 const toDate = (s: string) => new Date(`${s}T00:00:00.000Z`);
 const fail = (res: Response, status: number, error: string, extra?: object) => void res.status(status).json({ error, ...extra });
