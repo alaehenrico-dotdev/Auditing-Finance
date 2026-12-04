@@ -14,7 +14,9 @@ export XDG_RUNTIME_DIR="/run/user/$(id -u)" # lets `systemctl --user` work from 
 [ "$(stat -c %a shared/.env)" = "600" ] || { echo "shared/.env must be chmod 600"; exit 1; }
 
 REL="releases/$ID"
-PREV="$(readlink -f current 2>/dev/null || true)"
+PREV=""
+# readlink -f echoes its argument even when the path does not exist, so test for a real symlink first.
+if [ -L current ] && [ -d "$(readlink -f current)" ]; then PREV="$(readlink -f current)"; fi
 mkdir -p releases "$REL"
 tar -xzf "incoming/$ID.tgz" -C "$REL"
 
