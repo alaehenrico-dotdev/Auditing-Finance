@@ -56,6 +56,10 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           APP_DIR: ${{ vars.VPS_APP_DIR || '/var/www/AlaEhFinance' }}
         run: |
+          # Secrets pasted into GitHub often carry a trailing newline, which ssh rejects as an invalid hostname.
+          HOST="$(printf '%s' "$HOST" | tr -d '[:space:]')"
+          VPS_USER="$(printf '%s' "$VPS_USER" | tr -d '[:space:]')"
+          PORT="$(printf '%s' "$PORT" | tr -d '[:space:]')"
           OPTS="-i $HOME/.ssh/id_deploy -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes"
           ssh $OPTS -p "$PORT" "$VPS_USER@$HOST" "mkdir -p '$APP_DIR/incoming'"
           scp $OPTS -P "$PORT" release.tgz "$VPS_USER@$HOST:$APP_DIR/incoming/$SHA.tgz"
