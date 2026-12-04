@@ -37,7 +37,8 @@ export function SettleDialog({ name, amount, busy, proofCount = 0, defaultSlip =
   const [touched, setTouched] = useState(false);
   const { available } = useAvailableSlips();
 
-  const previews = useMemo(() => files.map((f) => (f.type.startsWith("image/") ? URL.createObjectURL(f) : null)), [files]);
+  // Only an image the browser itself reports gets a thumbnail, and only a blob: URL made here is ever used as its source.
+  const previews = useMemo(() => files.map((f) => (["image/jpeg", "image/png", "image/webp"].includes(f.type) ? URL.createObjectURL(f) : null)), [files]);
   useEffect(() => () => previews.forEach((u) => u && URL.revokeObjectURL(u)), [previews]);
 
   const given = toCents(amount);
@@ -102,7 +103,7 @@ export function SettleDialog({ name, amount, busy, proofCount = 0, defaultSlip =
             <ul className="proof-list">
               {files.map((f, i) => (
                 <li key={`${f.name}-${i}`}>
-                  {previews[i] ? <img src={previews[i]!} alt="" /> : <Icon name="file" />}
+                  {previews[i]?.startsWith("blob:") ? <img src={previews[i]!} alt="" /> : <Icon name="file" />}
                   <span>{f.name} <em>{kb(f.size)}</em></span>
                   <button type="button" className="rm" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}><Icon name="x" /></button>
                 </li>

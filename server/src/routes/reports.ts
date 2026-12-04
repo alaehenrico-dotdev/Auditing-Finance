@@ -181,10 +181,12 @@ reportsRouter.get("/pending/expenses", wrap(async (req, res) => {
  * must not require editing the sheet. It only flips the status, and every flip is logged.
  */
 reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proofUpload, wrap(async (req, res) => {
-  const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+  // multer fills req.files with an array for .array(); anything else is treated as no files rather than trusted.
+  const files: Express.Multer.File[] = Array.isArray(req.files) ? req.files : [];
   const r = await loadVisible(req, res);
   if (!r) return;
   const lineId = Number(req.params.lineId);
+  if (!Number.isInteger(lineId) || lineId < 1) return fail(res, 400, "Bad expense line id.");
   const line = r.expenses.find((l) => l.id === lineId);
   if (!line) return fail(res, 404, "Expense line not found on this sheet.");
   const body = settleBody.safeParse(req.body);
