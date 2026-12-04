@@ -1,0 +1,62 @@
+name: Deploy
+
+# Runs only after CI succeeded on main. The "production" environment in GitHub can
+# additionally require a manual approval (Settings -> Environments -> production).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          DATABASE_URL: mysql://ci:ci@127.0.0.1:3306/ci
+      - name: Package release
+        run: |
+          tar -czf release.tgz package.json package-lock.json .nvmrc \
+            server/package.json server/dist server/prisma \
+            client/package.json client/dist deploy/deploy.sh
+      - name: Configure SSH (host key is pinned, never trust-on-first-use)
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Upload and activate
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          APP_DIR: ${{ vars.VPS_APP_DIR || '/var/www/AlaEhFinance' }}
+        run: |
+          OPTS="-i $HOME/.ssh/id_deploy -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes"
+          ssh $OPTS -p "$PORT" "$VPS_USER@$HOST" "mkdir -p '$APP_DIR/incoming'"
+          scp $OPTS -P "$PORT" release.tgz "$VPS_USER@$HOST:$APP_DIR/incoming/$SHA.tgz"
+          ssh $OPTS -p "$PORT" "$VPS_USER@$HOST" "cd '$APP_DIR' && tar -xzf incoming/$SHA.tgz -O deploy/deploy.sh > deploy.sh && chmod 700 deploy.sh && ./deploy.sh $SHA"

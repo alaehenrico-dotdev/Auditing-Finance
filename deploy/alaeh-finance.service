@@ -1,0 +1,18 @@
+# Install as ~/.config/systemd/user/AlaEhFinance.service (as the deploy user, no root needed)
+[Unit]
+Description=Ala Eh Auditing & Finance API
+After=network-online.target
+
+[Service]
+WorkingDirectory=/var/www/AlaEhFinance/current/server
+EnvironmentFile=/var/www/AlaEhFinance/shared/.env
+ExecStart=/usr/bin/node dist/server.js
+Restart=on-failure
+RestartSec=3
+Environment=NODE_ENV=production
+NoNewPrivileges=true
+PrivateTmp=true
+MemoryMax=512M
+
+[Install]
+WantedBy=default.target
