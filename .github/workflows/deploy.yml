@@ -36,6 +36,9 @@ jobs:
       - run: npm run build
         env:
           DATABASE_URL: mysql://ci:ci@127.0.0.1:3306/ci
+          # "Mark done" is parked. To bring it back in production set the repo variable VITE_ENABLE_SETTLE=true
+          # (Settings -> Variables) AND ENABLE_SETTLE=true in shared/.env on the server. Unset means off.
+          VITE_ENABLE_SETTLE: ${{ vars.VITE_ENABLE_SETTLE }}
       - name: Package release
         run: |
           tar -czf release.tgz package.json package-lock.json .nvmrc \

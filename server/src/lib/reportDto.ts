@@ -3,7 +3,7 @@ import { formatSlip } from "./slipNumber.js";
 
 export const reportInclude = {
   expenses: { orderBy: { lineNo: "asc" }, include: { settledBy: { select: { id: true, name: true } }, slip: true, proofs: { orderBy: { id: "asc" } } } },
-  incomes: { orderBy: { lineNo: "asc" } },
+  incomes: { orderBy: { lineNo: "asc" }, include: { proofs: { orderBy: { id: "asc" } } } },
   preparedBy: { select: { id: true, name: true } },
   approvedBy: { select: { id: true, name: true } },
   returnedBy: { select: { id: true, name: true } },
@@ -15,9 +15,10 @@ const money = (d: Prisma.Decimal) => d.toFixed(2);
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
-export function expenseDto(l: FullReport["expenses"][number]) {
+export function expenseDto(l: FullReport["expenses"][number], sheetDate: Date) {
   return {
     id: l.id,
+    date: day(l.lineDate ?? sheetDate),
     name: l.name,
     category: l.category,
     receiptNo: l.receiptNo ?? "",
@@ -28,6 +29,20 @@ export function expenseDto(l: FullReport["expenses"][number]) {
     settledAt: iso(l.settledAt),
     settledBy: l.settledBy,
     slip: l.slip ? { id: l.slip.id, number: formatSlip(l.slip.id) } : null,
+    proofs: l.proofs.map((p) => ({ id: p.id, name: p.originalName, mime: p.mime, size: p.size })),
+  };
+}
+
+export function incomeDto(l: FullReport["incomes"][number], sheetDate: Date) {
+  return {
+    id: l.id,
+    date: day(l.lineDate ?? sheetDate),
+    name: l.name,
+    area: l.area ?? "",
+    vehicle: l.vehicle ?? "",
+    paymentType: l.paymentType,
+    ref: l.ref ?? "",
+    amount: money(l.amount),
     proofs: l.proofs.map((p) => ({ id: p.id, name: p.originalName, mime: p.mime, size: p.size })),
   };
 }
@@ -53,15 +68,8 @@ export function toDto(r: FullReport) {
       moneyRemit: money(r.moneyRemit),
       totalRemitted: money(r.totalRemitted),
     },
-    expenses: r.expenses.map(expenseDto),
-    incomes: r.incomes.map((l) => ({
-      name: l.name,
-      area: l.area ?? "",
-      vehicle: l.vehicle ?? "",
-      paymentType: l.paymentType,
-      ref: l.ref ?? "",
-      amount: money(l.amount),
-    })),
+    expenses: r.expenses.map((l) => expenseDto(l, r.reportDate)),
+    incomes: r.incomes.map((l) => incomeDto(l, r.reportDate)),
     preparedBy: r.preparedBy,
     publishedAt: iso(r.publishedAt),
     approvedBy: r.approvedBy,

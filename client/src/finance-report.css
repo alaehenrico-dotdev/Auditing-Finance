@@ -702,3 +702,267 @@ img { max-width: 100%; }
 @media screen and (max-width: 700px) {
   .fr-actions { width: 100%; }
 }
+
+/* ---------- Settings button + dialog ---------- */
+.shell-bar button.settings-btn { padding: 6px 8px; }
+.settings-box { width: min(480px, 100%); }
+.settings-group { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+.settings-group legend { padding: 0; margin-bottom: 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+.settings-row { grid-template-columns: 1fr auto; align-items: center; }
+.layout-choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.layout-choice.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+.layout-choice input { margin-top: 3px; }
+.layout-choice span { display: grid; gap: 2px; }
+.layout-choice small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.settings-row .theme-toggle { color: var(--ink); }
+
+/* ---------- Cards layout (Settings > Sheet layout > Cards) ---------- */
+.cards-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.cards-layout > * { min-width: 0; }
+@media (min-width: 1100px) {
+  .cards-layout {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "input remitted remitted" "input cash history" "sign cash history";
+  }
+  .cards-layout > .input-card { grid-area: input; }
+  .cards-layout > .cards-remitted { grid-area: remitted; }
+  .cards-layout > .cards-cash { grid-area: cash; }
+  .cards-layout > .history-card { grid-area: history; }
+  .cards-layout > .cards-sign { grid-area: sign; }
+}
+.input-card { display: grid; gap: 12px; }
+.input-card > [role="tabpanel"] > .card { border: 0; padding: 0; background: transparent; }
+.input-card .is-off { display: none; }
+.input-tabs { display: flex; gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; }
+.input-tabs button { flex: 1; justify-content: center; background: transparent; color: var(--ink); border-color: transparent; font-weight: 600; }
+.input-tabs button:hover:not(.on) { background: rgba(0, 0, 0, .04); }
+.input-tabs button.on { background: var(--gold); border-color: var(--gold); color: #1a1a1a; }
+.input-tabs .count { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: rgba(0, 0, 0, .12); }
+.cards-remitted .scroll { max-height: 300px; overflow: auto; }
+.cards-remitted > .card, .cards-cash > .card, .cards-sign > .card { margin: 0; }
+.history-card { display: grid; gap: 10px; align-content: start; }
+.history-card h2 { margin: 0; }
+.history-card ol { margin: 0; padding-left: 18px; display: grid; gap: 8px; max-height: 340px; overflow: auto; }
+.history-card li { display: grid; }
+.history-card button { justify-self: start; }
+:root[data-theme="dark"] .input-tabs button:hover:not(.on) { background: rgba(255, 255, 255, .06); }
+@media print {
+  .cards-layout { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .input-card .is-off { display: block; }
+  .input-card > [role="tabpanel"] + [role="tabpanel"] { margin-top: 8px; }
+}
+
+/* ---------- Cards layout: lines styled like the approval slip ---------- */
+.slip-list-card { display: grid; gap: 10px; }
+.slip-list-card > h2 { margin: 0; }
+.req-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.req-slip { display: grid; gap: 7px; align-content: start; padding: 10px 12px; background: var(--card); border: 1px solid var(--ink); border-radius: 4px; box-shadow: 0 1px 0 var(--line); }
+.req-slip header { display: flex; align-items: center; gap: 8px; border-bottom: 2px solid var(--ink); padding-bottom: 6px; }
+.req-slip header img { width: 28px; height: 28px; object-fit: contain; }
+.req-slip header > div:nth-child(2) { display: grid; flex: 1; min-width: 0; }
+.req-slip header strong { font-size: 13px; letter-spacing: .4px; }
+.req-slip header small { font-size: 10px; color: var(--muted); }
+.req-slip .slip-no { text-align: right; font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
+.req-slip .slip-no small { display: block; font-size: 9px; font-weight: 600; }
+.req-line { display: flex; align-items: flex-end; gap: 8px; }
+.req-line > span:first-child { white-space: nowrap; font-size: 12px; color: var(--ink); min-width: 62px; }
+.req-line input, .req-line select, .req-line .slip-input { flex: 1; min-width: 0; }
+.req-line input, .req-line select { border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; background: transparent; padding: 3px 2px; height: 26px; box-shadow: none; }
+.req-line input:focus, .req-line select:focus { background: var(--focus); outline: none; }
+.req-line .slip-input input { width: 100%; }
+.req-line input.num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.req-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; min-height: 30px; }
+.req-actions { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
+.req-slip.settled { border-style: solid; opacity: .92; }
+.req-slip.awaiting { border-left: 4px solid var(--gold); }
+.req-slip.warn, .req-slip.noncash.warn { background: var(--warn-bg); }
+.req-slip.noncash { border-left: 4px solid #4c8df6; }
+.req-total { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 8px 4px 0; border-top: 2px solid var(--ink); font-weight: 700; }
+.req-total strong { margin-left: auto; font-variant-numeric: tabular-nums; }
+@media print { .req-grid { grid-template-columns: repeat(2, 1fr); } .req-slip { break-inside: avoid; } }
+
+/* One slip at a time: OK moves to the next card */
+.req-grid { grid-template-columns: minmax(0, 1fr); }
+.req-slip { max-width: 460px; width: 100%; }
+.req-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; font-size: 12px; }
+.req-nav .muted { flex: 1; text-align: center; }
+.req-nav .req-ok { margin-left: auto; min-width: 72px; justify-content: center; font-weight: 700; }
+@media print { .req-grid { grid-template-columns: repeat(2, 1fr); } .req-slip { max-width: none; } }
+
+/* The slip's own "No." box holds the slip number: editable, with the unused numbers suggested */
+.req-slip header .slip-no { flex: none; width: 128px; }
+.req-slip .slip-no .slip-input { display: block; }
+.req-slip .slip-no .slip-input input { width: 100%; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; background: transparent; box-shadow: none; padding: 2px 20px 2px 0; height: 26px; text-align: right; font-weight: 800; font-size: 15px; letter-spacing: .4px; font-variant-numeric: tabular-nums; }
+.req-slip .slip-no .slip-input input::placeholder { font-weight: 500; color: var(--muted); font-size: 12px; }
+.req-slip .slip-no .slip-input input:focus { background: var(--focus); outline: none; }
+.req-locked { margin: 2px 0 0; font-size: 11px; line-height: 1.4; color: var(--muted); }
+
+/* ---------- Stacked carousel: front card + the next card peeking out behind it ---------- */
+@media (min-width: 1100px) {
+  .cards-layout { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+}
+.input-card.deck { display: grid; gap: 14px; padding: 0; border: 0; background: transparent; }
+.deck-stack { position: relative; padding: 10px 0 14px 64px; min-height: 480px; }
+.deck-front { position: relative; z-index: 1; display: grid; }
+.deck-front > .req-slip { max-width: none; width: 100%; padding: 18px 24px 16px; gap: 12px; border-radius: 10px; box-shadow: 0 14px 34px rgba(30, 25, 10, .22); animation: deck-in .24s ease-out; }
+@keyframes deck-in { from { opacity: 0; transform: translateX(-26px) scale(.985); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .deck-front > .req-slip { animation: none; } }
+.deck-front .req-slip header img { width: 36px; height: 36px; }
+.deck-front .req-slip header strong { font-size: 16px; }
+.deck-front .req-slip .slip-no { font-size: 20px; }
+.deck-front .req-line { gap: 12px; }
+.deck-front .req-line > span:first-child { min-width: 80px; font-size: 14px; }
+.deck-front .req-line input, .deck-front .req-line select { height: 36px; font-size: 16px; }
+.deck-front .req-nav { margin-top: auto; padding-top: 8px; }
+
+/* the next card, tucked behind the front one on the left */
+.deck-next { position: absolute; z-index: 0; left: 0; top: 30px; bottom: 34px; width: 92px; padding: 0 0 0 6px; border: 1px solid var(--ink); border-radius: 10px 0 0 10px; background: color-mix(in srgb, var(--gold) 38%, var(--card)); color: var(--ink); cursor: pointer; writing-mode: vertical-rl; transform: rotate(180deg); display: flex; align-items: center; justify-content: center; font-weight: 700; letter-spacing: .6px; box-shadow: 0 8px 22px rgba(30, 25, 10, .16); transition: transform .15s ease, background .15s ease; }
+.deck-next:hover:not(:disabled) { transform: rotate(180deg) translateX(4px); background: color-mix(in srgb, var(--gold) 55%, var(--card)); }
+.deck-next:disabled { opacity: .6; cursor: not-allowed; }
+
+/* the "Nagastos? / Pumasok?" card */
+.req-slip.chooser { min-height: 440px; align-content: start; }
+.chooser-q { margin: 0; padding-top: 28px; text-align: center; color: var(--muted); }
+.chooser-box { margin: auto; width: min(420px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px; background: var(--card); border: 1px solid var(--ink); border-radius: 6px; box-shadow: 0 8px 20px rgba(30, 25, 10, .22); }
+.chooser-box button { justify-content: center; padding: 14px 10px; font-size: 16px; font-weight: 700; }
+.deck-totals { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; padding: 10px 6px 0; border-top: 2px solid var(--ink); font-size: 13px; }
+.deck-totals strong { font-variant-numeric: tabular-nums; margin-left: 4px; }
+.deck-totals em { font-style: normal; color: var(--muted); margin-left: 6px; }
+.deck-totals .muted { margin-left: auto; }
+@media (max-width: 700px) {
+  .deck-stack { padding-left: 38px; min-height: 0; }
+  .deck-next { width: 56px; font-size: 12px; }
+  .deck-front > .req-slip { padding: 14px 14px 12px; }
+}
+@media print { .deck-stack { padding: 0; } .deck-front > .req-slip { box-shadow: none; animation: none; } .deck-front { gap: 8px; } }
+
+/* New card: a blank slip with the "what type?" dialog on top of it */
+.req-slip.chooser { position: relative; min-height: 460px; }
+.chooser .ghost-lines { display: grid; gap: 12px; opacity: .35; filter: blur(1.5px); pointer-events: none; }
+.chooser .ghost-lines .req-line { height: 36px; align-items: flex-end; }
+.chooser .ghost-lines i { flex: 1; border-bottom: 1px solid var(--ink); height: 1px; }
+.chooser-dialog { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.chooser-dialog .chooser-box { margin: 0; }
+.chooser-q { display: none; }
+/* "Next card" label sits at the bottom of the tab, reading upward */
+.deck-next { justify-content: flex-start; padding-top: 18px; }
+
+/* ---------- Fanned stack: rounded front card, next cards peeking out behind it on the right ---------- */
+.deck-stack { padding: 16px 70px 22px 6px; }
+.deck-front > .req-slip { border-radius: 22px; border-color: color-mix(in srgb, var(--ink) 55%, transparent); box-shadow: 0 18px 44px rgba(30, 25, 10, .26); }
+.deck-front .req-slip header { border-bottom-width: 2px; }
+.deck-next { left: auto; right: 4px; top: 40px; bottom: 44px; width: 96px; padding: 20px 0 0; border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent); border-radius: 0 22px 22px 0; writing-mode: vertical-rl; transform: rotate(4deg); transform-origin: 20% 100%; justify-content: flex-start; background: color-mix(in srgb, var(--gold) 34%, var(--card)); box-shadow: 0 12px 28px rgba(30, 25, 10, .2); }
+.deck-next::before { content: ""; position: absolute; z-index: -1; inset: 8px -18px 8px 10px; border-radius: 0 22px 22px 0; transform: rotate(5deg); transform-origin: 20% 100%; background: color-mix(in srgb, var(--red) 30%, var(--card)); border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); box-shadow: 0 8px 18px rgba(30, 25, 10, .16); }
+.deck-next:hover:not(:disabled) { transform: rotate(6.5deg) translateX(4px); }
+@media (max-width: 700px) { .deck-stack { padding-right: 46px; } .deck-next { width: 62px; } }
+@media print { .deck-stack { padding: 0; } }
+
+/* ---------- The deck fills the whole height of its column ---------- */
+.cards-layout > .input-card.deck { align-self: stretch; display: flex; flex-direction: column; gap: 10px; }
+.input-card.deck .deck-stack { flex: 1; min-height: 0; padding-bottom: 0; display: flex; }
+.input-card.deck .deck-front { flex: 1; min-width: 0; grid-template-rows: minmax(0, 1fr); }
+.deck-front > .req-slip { display: flex; flex-direction: column; min-height: 420px; }
+.deck-front > .req-slip.chooser { min-height: 420px; }
+.deck-front > .req-slip .req-nav { margin-top: auto; }
+.deck-next { top: 36px; bottom: 12px; }
+@media (max-width: 1099px) { .cards-layout > .input-card.deck { align-self: auto; } }
+@media print { .input-card.deck .deck-stack { display: block; } }
+
+/* Only the front card shows; the others wait behind it (all of them print) */
+.deck-front > .req-slip.is-off { display: none; }
+@media print { .deck-front > .req-slip.is-off { display: flex; } }
+.req-slip header .slip-no { width: 160px; }
+
+/* ---------- Glass stack: the front card with more cards fanned behind it on every side ---------- */
+.input-card.deck .deck-stack { padding: 26px 34px 40px; }
+.deck-front::before, .deck-front::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 22px; background: color-mix(in srgb, var(--card) 62%, transparent); border: 1px solid color-mix(in srgb, #fff 70%, var(--line)); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 10px 26px rgba(30, 25, 10, .14); }
+.deck-front::before { transform: translate(-14px, 10px) rotate(-3.2deg); }
+.deck-front::after { transform: translate(16px, 16px) rotate(3.6deg); background: color-mix(in srgb, var(--gold) 14%, var(--card)); }
+.deck-front > .req-slip { background: color-mix(in srgb, var(--card) 94%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-color: color-mix(in srgb, #fff 75%, var(--line)); }
+@media (max-width: 700px) { .input-card.deck .deck-stack { padding: 18px 20px 30px; } }
+@media print { .deck-front::before, .deck-front::after { display: none; } .input-card.deck .deck-stack { padding: 0; } }
+
+/* ---------- Card switcher: jump to any card ---------- */
+.deck-switcher { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dchip { position: relative; min-width: 38px; height: 32px; padding: 0 10px; justify-content: center; gap: 3px; border-radius: 999px; background: var(--card); color: var(--ink); border: 1px solid var(--line); font-weight: 700; font-variant-numeric: tabular-nums; }
+.dchip small { font-size: 9px; font-weight: 800; opacity: .8; }
+.dchip.pending { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 22%, var(--card)); }
+.dchip.done { border-color: var(--green); background: color-mix(in srgb, var(--green) 16%, var(--card)); }
+.dchip.inc { border-color: #4c8df6; background: color-mix(in srgb, #4c8df6 16%, var(--card)); }
+.dchip.add { border-style: dashed; }
+.dchip.on { box-shadow: 0 0 0 2px var(--ink); }
+.deck-switcher .mini { margin-left: auto; }
+
+/* ---------- History: the sheet's cards, filterable and searchable, same height as the Cash summary ---------- */
+.history-card { display: flex; flex-direction: column; gap: 10px; align-content: normal; overflow: hidden; min-height: 320px; }
+@media (min-width: 1100px) { .cards-layout > .history-card { align-self: stretch; contain: size; } }
+.hist-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hist-head h2 { margin: 0; }
+.hist-search { width: 100%; }
+.hist-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.hist-chip { height: 28px; padding: 0 10px; border-radius: 999px; background: transparent; color: var(--ink); border: 1px solid var(--line); font-size: 12px; font-weight: 600; }
+.hist-chip span { font-size: 11px; opacity: .7; }
+.hist-chip.on { background: var(--gold); border-color: var(--gold); color: #1a1a1a; }
+.hist-list { list-style: none; margin: 0; padding: 0 2px 2px 0; display: grid; gap: 8px; flex: 1; min-height: 0; overflow-y: auto; align-content: start; }
+.history-card .hist-list li { display: block; }
+.hist-card { width: 100%; display: grid; gap: 4px; text-align: left; padding: 8px 10px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; font-weight: 400; }
+.hist-card:hover { background: color-mix(in srgb, var(--gold) 10%, var(--card)); }
+.hist-card.pending { border-left-color: var(--gold); }
+.hist-card.done { border-left-color: var(--green); }
+.hist-card.sale { border-left-color: #4c8df6; }
+.hist-card.on { box-shadow: 0 0 0 2px var(--ink); }
+.hist-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.hist-top strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist-top b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hist-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; }
+.hist-tag { font-weight: 700; padding: 1px 7px; border-radius: 999px; background: #eee; }
+.hist-tag.pending { background: color-mix(in srgb, var(--gold) 28%, var(--card)); }
+.hist-tag.done { background: color-mix(in srgb, var(--green) 22%, var(--card)); color: var(--green); }
+.hist-tag.sale { background: color-mix(in srgb, #4c8df6 22%, var(--card)); }
+.hist-no { margin-left: auto; color: var(--muted); }
+.hist-empty { padding: 12px 4px; }
+@media (max-width: 1099px) { .history-card { min-height: 0; max-height: 420px; } }
+.history-card ol.hist-list { max-height: none; padding: 0 2px 2px 0; }
+.hist-tag { background: color-mix(in srgb, var(--ink) 10%, var(--card)); }
+.hist-tag.pending { background: color-mix(in srgb, var(--gold) 28%, var(--card)); }
+.hist-tag.done { background: color-mix(in srgb, var(--green) 22%, var(--card)); }
+.hist-tag.sale { background: color-mix(in srgb, #4c8df6 22%, var(--card)); }
+
+/* History on the left, Cash summary on the right, both the same height */
+@media (min-width: 1100px) {
+  .cards-layout { grid-template-areas: "input remitted remitted" "input history cash" "sign history cash"; }
+  .cards-layout > .cards-cash { align-self: stretch; display: flex; flex-direction: column; }
+  .cards-layout > .cards-cash > .card { flex: 1; }
+}
+
+/* Slip # in the card header: the whole number fits, with the ✓ / ! icon beside it */
+.req-slip header .slip-no { width: 210px; flex: none; }
+.req-slip .slip-no .slip-input input { font-size: 14px; letter-spacing: 0; padding: 2px 26px 2px 0; text-overflow: clip; }
+.req-slip .slip-no .slip-glyph { right: 2px; }
+@media (max-width: 420px) { .req-slip header .slip-no { width: 168px; } .req-slip header > div:nth-child(2) small { display: none; } }
+
+/* ---------- Receipts on sales lines ---------- */
+table.ledger .c-refr { width: 132px; }
+.ref-cell { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.ref-cell input { flex: 1; min-width: 0; }
+.ref-cell .receipts { margin-top: 0; flex: none; flex-wrap: nowrap; gap: 2px; }
+.ref-cell button.mini { padding: 3px 5px; }
+.req-line .receipt-attach { margin: 0; flex: 1; min-height: 36px; align-items: center; border-bottom: 1px solid var(--ink); padding-bottom: 3px; }
+
+/* Date column on Nagastos */
+table.ledger .c-date { width: 98px; }
+.ledgers .c-date { width: 92px; }
+td.date-cell { white-space: nowrap; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.req-line .req-date { flex: 1; min-width: 0; padding: 3px 2px; border-bottom: 1px solid var(--ink); font-size: 15px; line-height: 26px; }
+
+/* No Remitted card (Mark done is parked): history and cash summary take its place */
+@media (min-width: 1100px) {
+  .cards-layout.no-remit { grid-template-areas: "input history cash" "sign history cash"; }
+}
+
+/* Each line has its own date */
+table.ledger .c-date { width: 132px; }
+.ledgers .c-date { width: 128px; }
+td.date-cell { padding-left: 4px; padding-right: 4px; }
+.date-input { width: 100%; font-size: 12px; padding: 0 2px; font-variant-numeric: tabular-nums; }
+.req-line input[type="date"] { font-family: inherit; }

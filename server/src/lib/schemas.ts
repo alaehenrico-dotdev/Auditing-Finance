@@ -8,6 +8,14 @@ const amount = z
   .pipe(z.string().regex(/^(\d{1,10}(\.\d{1,2})?)?$/, "Amount must be a positive number with at most 2 decimals"))
   .transform((v) => (v === "" ? "0" : v));
 
+/** A real calendar day: "2026-02-31" matches the pattern but would silently roll over to March 3. */
+const realDay = (s: string) => {
+  const d = new Date(`${s}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
+/** A line's own date. Left out, the line takes its sheet's date. */
+const lineDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD").refine(realDay, "That date does not exist.").optional();
+
 const text = (max: number) => z.string().trim().max(max);
 const time = z.union([z.literal(""), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Time must be HH:mm")]);
 
@@ -18,16 +26,20 @@ export const expenseLine = z.object({
   name: text(255),
   category: z.enum(["GAS", "SUPPLIES", "FARE", "FOOD", "ALLOWANCE", "OTHER"]),
   receiptNo: text(60).default(""),
+  date: lineDay,
   amount,
 });
 
 export const incomeLine = z.object({
+  /** Present for a line already saved: lets it keep its receipts when the sheet is saved again. */
+  id: z.number().int().positive().optional(),
   /** Who remitted the money. */
   name: text(255),
   area: text(80).default(""),
   vehicle: text(80).default(""),
   paymentType: z.enum(["CASH", "GCASH", "BANK", "CREDIT"]),
   ref: text(60).default(""),
+  date: lineDay,
   amount,
 });
 

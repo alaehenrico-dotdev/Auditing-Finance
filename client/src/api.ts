@@ -1,4 +1,4 @@
-import type { AuditEvent, BatchDetail, BatchPage, ExpenseLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage } from "./types";
+import type { AuditEvent, BatchDetail, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage } from "./types";
 
 const KEY = "finance.token";
 
@@ -78,6 +78,12 @@ export const api = {
     form.set("slip", input.slip ?? "");
     for (const f of input.files ?? []) form.append("proofs", f);
     return request<{ line: ExpenseLine }>("POST", path, form);
+  },
+  /** Attaches receipt photos/PDFs to one sales line (the line must already be saved). */
+  attachIncomeProofs: (reportId: number, lineId: number, files: File[]) => {
+    const form = new FormData();
+    for (const f of files) form.append("proofs", f);
+    return request<{ line: IncomeLine }>("POST", `/reports/${reportId}/incomes/${lineId}/proofs`, form);
   },
   slips: (status: "open" | "used" | "all", offset = 0, limit = 50) => request<SlipPage>("GET", `/slips?status=${status}&offset=${offset}&limit=${limit}`),
   availableSlips: () => request<{ ids: number[] }>("GET", "/slips/available"),

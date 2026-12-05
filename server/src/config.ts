@@ -24,6 +24,8 @@ function uploadDir(): string {
 
 export const config = {
   uploadDir: uploadDir(),
+  /** Marking an expense Done (remit, sukli, receipts) is parked. Remits are typed into Pumasok na Pera instead. */
+  enableSettle: process.env.ENABLE_SETTLE === "true",
   port: Number(process.env.PORT ?? 4100),
   corsOrigin: process.env.CORS_ORIGIN ?? "http://localhost:5174",
   jwtSecret: strongSecret("JWT_SECRET"),

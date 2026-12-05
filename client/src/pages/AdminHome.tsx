@@ -4,6 +4,7 @@ import { formatPeso, toCents } from "../lib/money";
 import { usePagedList } from "../hooks/usePagedList";
 import { Pager } from "../Pager";
 import { PendingList } from "./PendingList";
+import { SETTLE_ENABLED } from "../lib/features";
 import { ReportTable } from "./ReportTable";
 
 const FILTERS = [
@@ -42,7 +43,7 @@ export function AdminHome() {
         )}
       </section>
 
-      <PendingList base="/admin/reports" canSettle={false} />
+      {SETTLE_ENABLED && <PendingList base="/admin/reports" canSettle={false} />}
 
       <section className="card">
         <div className="tabs" role="tablist">

@@ -75,3 +75,16 @@ AGENTS.md
 # Receipt uploads (financial records, never in git)
 uploads/
 server/uploads/
+
+# Print / PDF exports and packaged releases (financial data, never in git)
+*.pdf
+*.tgz
+release.tgz
+incoming/
+
+# Tool caches and local test output
+.vite/
+.cache/
+playwright-report/
+test-results/
+*.tmp

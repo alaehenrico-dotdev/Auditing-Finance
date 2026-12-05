@@ -1,0 +1,59 @@
+/* The A4 print / PDF copy of the sheet. Nothing here shows on screen. Colours are fixed (not theme variables) so a dark
+   theme still prints black on white. */
+.print-sheet { display: none; }
+
+@media print {
+  html, body { background: #fff !important; color: #000 !important; }
+  /* Only the print sheet is printed, whichever layout is on screen. */
+  .shell-bar, .sheet-page > :not(.fr), .fr > :not(.print-sheet) { display: none !important; }
+  .page.sheet-page { padding: 0 !important; max-width: none !important; margin: 0 !important; }
+  .fr { display: block; }
+
+  .print-sheet { display: block; color: #000; background: #fff; color-scheme: light; font: 10.5px/1.35 system-ui, "Segoe UI", Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-sheet h1 { margin: 0; font-size: 18px; letter-spacing: .6px; }
+  .print-sheet h2 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; break-after: avoid; }
+  .print-sheet h2 small { font-weight: 400; text-transform: none; letter-spacing: 0; color: #555; margin-left: 4px; }
+
+  .ps-head { display: flex; align-items: center; gap: 10px; padding-bottom: 6px; margin-bottom: 8px; border-bottom: 2px solid #000; }
+  .ps-head img { width: 34px; height: 34px; object-fit: contain; }
+  .ps-title small { display: block; font-size: 9.5px; color: #333; }
+  .ps-meta { margin: 0 0 0 auto; display: grid; grid-template-columns: auto auto; gap: 1px 10px; font-size: 10px; }
+  .ps-meta > div { display: contents; }
+  .ps-meta dt { color: #555; text-align: right; }
+  .ps-meta dd { margin: 0; font-weight: 600; }
+
+  .ps-section { margin-bottom: 10px; }
+  .ps-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .ps-table thead { display: table-header-group; }
+  .ps-table tfoot { display: table-row-group; }
+  .ps-table tr { break-inside: avoid; }
+  .ps-table th { text-align: left; font-size: 9px; text-transform: uppercase; letter-spacing: .4px; color: #333; background: #efefef; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 3px 5px; }
+  .ps-table td { padding: 3px 5px; border-bottom: .5px solid #b5b5b5; overflow-wrap: anywhere; vertical-align: top; }
+  .ps-table .n { width: 7mm; text-align: center; color: #444; }
+  .ps-table .amt { width: 27mm; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ps-table .pay { width: 22mm; }
+  .ps-table .ref { width: 30mm; }
+  .ps-table .cat { width: 26mm; }
+  .ps-table .st { width: 18mm; }
+  .ps-table td.none { text-align: center; color: #666; font-style: italic; padding: 8px; }
+  .ps-table tfoot td { font-weight: 700; border-top: 1.5px solid #000; border-bottom: 0; padding-top: 4px; }
+
+  .ps-cash { display: grid; grid-template-columns: 1fr 88mm; gap: 8mm; align-items: start; break-inside: avoid; }
+  .ps-remarks-box { min-height: 34mm; border: 1px solid #777; padding: 4px 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ps-sum { margin: 0; }
+  .ps-sum > div { display: flex; justify-content: space-between; gap: 8px; padding: 2.5px 0; border-bottom: .5px dashed #aaa; }
+  .ps-sum dt { font-size: 10px; }
+  .ps-sum dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+  .ps-sum .sub dt, .ps-sum .sub dd { color: #555; font-weight: 400; padding-left: 8px; }
+  .ps-sum .sub dd { padding-left: 0; }
+  .ps-sum .rule { border-bottom: 1px solid #000; }
+  .ps-sum .big { margin-top: 4px; padding: 5px 6px; border: 1.5px solid #000; background: #efefef; font-size: 12px; }
+  .ps-sum .big dt, .ps-sum .big dd { font-size: 12px; font-weight: 800; }
+
+  .ps-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; padding-top: 5px; border-top: .5px solid #777; font-size: 9.5px; color: #333; }
+}
+
+@media print {
+  .ps-table .dt { width: 23mm; white-space: nowrap; }
+  .ps-table td.dt { color: #333; font-variant-numeric: tabular-nums; }
+}

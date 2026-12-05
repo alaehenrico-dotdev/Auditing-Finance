@@ -15,6 +15,8 @@ export interface ExpenseLine {
   name: string;
   category: ExpenseCategory;
   receiptNo: string;
+  /** The day this expense happened, YYYY-MM-DD. Empty on a new line means the sheet's date. */
+  date: string;
   amount: string;
   status: ExpenseStatus;
   /** Sukli: how much of `amount` came back when the line was marked Done. */
@@ -31,10 +33,20 @@ export interface ExpenseLine {
 export interface SlipRef { id: number; number: string }
 export interface ProofRef { id: number; name: string; mime: string; size: number }
 /** One sale / money in. `name` is who remitted it. */
-export interface IncomeLine { name: string; area: string; vehicle: string; paymentType: PaymentType; ref: string; amount: string }
+export interface IncomeLine {
+  /** Set once the line has been saved: it keeps its receipts when the sheet is saved again. */
+  id?: number;
+  /** The day this sale happened, YYYY-MM-DD. Empty on a new line means the sheet's date. */
+  date: string;
+  name: string; area: string; vehicle: string; paymentType: PaymentType; ref: string; amount: string;
+  /** Photos/PDFs of the payment (for example a GCash screenshot). */
+  proofs?: ProofRef[];
+}
+/** The part of a sale the browser sends when saving. Receipts go through their own upload call. */
+export type IncomeInput = Pick<IncomeLine, "id" | "name" | "area" | "vehicle" | "paymentType" | "ref" | "amount"> & { date?: string };
 
 /** The part of an expense the browser sends: status is changed only through the settle call. */
-export type ExpenseInput = Pick<ExpenseLine, "id" | "name" | "category" | "receiptNo" | "amount">;
+export type ExpenseInput = Pick<ExpenseLine, "id" | "name" | "category" | "receiptNo" | "amount"> & { date?: string };
 
 /** What the browser sends when saving. Totals are never sent: the server computes them. */
 export interface SavePayload {
@@ -46,7 +58,7 @@ export interface SavePayload {
   allowance: string;
   remarks: string;
   expenses: ExpenseInput[];
-  incomes: IncomeLine[];
+  incomes: IncomeInput[];
 }
 
 export interface Totals { totalBenta: string; cashBenta: string; nonCashBenta: string; totalGastos: string; moneyRemit: string; totalRemitted: string }
@@ -62,8 +74,9 @@ export interface SettleInput {
   files?: File[];
 }
 
-export interface ReportDto extends Omit<SavePayload, "expenses"> {
+export interface ReportDto extends Omit<SavePayload, "expenses" | "incomes"> {
   expenses: ExpenseLine[];
+  incomes: IncomeLine[];
   id: number;
   /** Sheet number shown to people (the Nth sheet made), not the database id. */
   no: number;

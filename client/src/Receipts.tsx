@@ -32,7 +32,7 @@ export function Receipts({ line }: { line: ExpenseLine }) {
 }
 
 /** Shows one receipt in a dialog over the page: images inline, PDFs in a frame. */
-function ProofPreview({ proof, onClose }: { proof: ProofRef; onClose: () => void }) {
+export function ProofPreview({ proof, onClose }: { proof: ProofRef; onClose: () => void }) {
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const close = useRef(onClose);
@@ -64,5 +64,45 @@ function ProofPreview({ proof, onClose }: { proof: ProofRef; onClose: () => void
       </div>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * Receipts on a sales line: one button per attached file (opens it) and, for the encoder while the sheet is open,
+ * an Attach button. `compact` shows icons only, for the table cell.
+ */
+export function ReceiptAttach({ proofs, onFiles, ready, notReadyReason, busy, compact, label }: {
+  proofs: ProofRef[];
+  /** Absent when receipts cannot be added (admin, or a locked sheet): the attached ones can still be opened. */
+  onFiles?: (files: File[]) => void;
+  ready: boolean;
+  notReadyReason: string;
+  busy?: boolean;
+  compact?: boolean;
+  label: string;
+}) {
+  const [view, setView] = useState<ProofRef | null>(null);
+  const pick = useRef<HTMLInputElement>(null);
+  const full = proofs.length >= 4;
+  return (
+    <span className="receipts receipt-attach">
+      {proofs.map((p, i) => (
+        <button key={p.id} type="button" className="mini link no-print" title={p.name} aria-label={`${label}: view receipt ${i + 1}`} onClick={() => setView(p)}>
+          <Icon name="file" />{compact ? (proofs.length > 1 ? i + 1 : "") : `Receipt ${i + 1}`}
+        </button>
+      ))}
+      {proofs.length > 0 && <span className="print-only">{proofs.length} attached</span>}
+      {onFiles && (
+        <>
+          <input ref={pick} type="file" hidden multiple accept="image/jpeg,image/png,image/webp,application/pdf" aria-label={`${label}: choose receipt files`}
+            onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ""; if (f.length) onFiles(f); }} />
+          <button type="button" className="mini no-print" disabled={busy || !ready || full} onClick={() => pick.current?.click()}
+            title={full ? "At most 4 receipts per line" : ready ? "Attach a photo or PDF of the payment" : notReadyReason} aria-label={`${label}: attach receipt`}>
+            <Icon name="upload" />{compact ? "" : "Attach receipt"}
+          </button>
+        </>
+      )}
+      {view && <ProofPreview proof={view} onClose={() => setView(null)} />}
+    </span>
   );
 }

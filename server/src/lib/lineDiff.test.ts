@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { describe, expect, it } from "vitest";
-import { LineError, planExpenseSave, type ExistingExpense } from "./lineDiff.js";
+import { LineError, planExpenseSave, planIncomeSave, type ExistingExpense } from "./lineDiff.js";
 
 const stored = (id: number, status: "PENDING" | "DONE" = "PENDING"): ExistingExpense => ({
   id, name: `Item ${id}`, category: "OTHER" as const, receiptNo: null, amount: new Prisma.Decimal("100"), status,
@@ -36,5 +36,30 @@ describe("planExpenseSave", () => {
   it("rejects ids that are not on this sheet and duplicate ids", () => {
     expect(() => planExpenseSave([stored(1)], [same(99)])).toThrow(LineError);
     expect(() => planExpenseSave([stored(1)], [same(1), same(1)])).toThrow(/twice/);
+  });
+});
+
+describe("planIncomeSave", () => {
+  it("keeps lines by id (so they keep their receipts), creates new ones and lists the dropped ones", () => {
+    const plan = planIncomeSave([10, 11, 12], [{ id: 12 }, {}, { id: 10 }]);
+    expect(plan.updates.map((u) => [u.id, u.lineNo])).toEqual([[12, 1], [10, 3]]);
+    expect(plan.creates.map((c) => c.lineNo)).toEqual([2]);
+    expect(plan.deleteIds).toEqual([11]);
+  });
+
+  it("rejects an unknown id and a repeated id", () => {
+    expect(() => planIncomeSave([10], [{ id: 99 }])).toThrow(LineError);
+    expect(() => planIncomeSave([10], [{ id: 10 }, { id: 10 }])).toThrow(/twice/);
+  });
+});
+
+describe("line dates", () => {
+  const doneOn = (d: string) => ({ ...stored(1, "DONE"), lineDate: new Date(`${d}T00:00:00.000Z`) });
+  it("lets a Pending line change its date", () => {
+    expect(() => planExpenseSave([{ ...stored(1), lineDate: new Date("2026-12-04T00:00:00.000Z") }], [{ ...same(1), date: "2026-12-05" }])).not.toThrow();
+  });
+  it("freezes the date of a Done line", () => {
+    expect(() => planExpenseSave([doneOn("2026-12-04")], [{ ...same(1), date: "2026-12-05" }])).toThrow(/already marked Done/);
+    expect(() => planExpenseSave([doneOn("2026-12-04")], [{ ...same(1), date: "2026-12-04" }])).not.toThrow();
   });
 });

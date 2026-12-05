@@ -8,6 +8,7 @@ import type { ReportPage } from "../types";
 import { usePagedList } from "../hooks/usePagedList";
 import { Pager } from "../Pager";
 import { PendingList } from "./PendingList";
+import { SETTLE_ENABLED } from "../lib/features";
 import { ReportTable } from "./ReportTable";
 
 const today = () => {
@@ -82,7 +83,7 @@ export function EncoderHome() {
         </div>
       )}
 
-      <PendingList base="/reports" canSettle />
+      {SETTLE_ENABLED && <PendingList base="/reports" canSettle />}
 
       <section className="card">
         <h2>My sheets</h2>

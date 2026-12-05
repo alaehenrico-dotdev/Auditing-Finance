@@ -7,11 +7,8 @@ import { useToast } from "../Toaster";
 import { useDialog } from "../Dialogs";
 import { FinanceReport, type AutosaveReply } from "../FinanceReport";
 import { recallReport, rememberReport } from "../lib/draftStore";
-import type { AuditEvent, ExpenseLine, ReportDto, SavePayload, SettleInput } from "../types";
-
-const ACTION_LABEL: Record<string, string> = {
-  CREATE: "Sheet opened", SAVE: "Saved", SETTLE: "Expense marked Done", UNSETTLE: "Expense put back to Pending", PUBLISH: "Published to admin", APPROVE: "Approved", RETURN: "Returned to encoder", REOPEN: "Reopened after approval",
-};
+import { ACTION_LABEL } from "../lib/auditLabels";
+import type { AuditEvent, ExpenseLine, IncomeLine, ReportDto, SavePayload, SettleInput } from "../types";
 
 function History({ id, version, onClose }: { id: number; version: string; onClose: () => void }) {
   const [events, setEvents] = useState<AuditEvent[]>([]);
@@ -162,6 +159,17 @@ export function SheetPage() {
         return r.line;
       };
 
+  // Receipts on a sales line: only while the sheet is open to the encoder (the server checks this too).
+  const onAttach = isAdmin || !(report && (report.status === "DRAFT" || report.status === "RETURNED"))
+    ? undefined
+    : async (lineId: number, files: File[]): Promise<IncomeLine | null> => {
+        if (!report) return null;
+        const r = await guarded(() => api.attachIncomeProofs(report.id, lineId, files));
+        if (!r) return null;
+        toast.ok(files.length > 1 ? "Receipts attached." : "Receipt attached.");
+        return r.line;
+      };
+
   const review = async (fn: () => Promise<ReportDto>) => {
     const r = await guarded(fn);
     if (r) setReport(r);
@@ -186,6 +194,7 @@ export function SheetPage() {
         onAutosave={onAutosave}
         onPublish={onPublish}
         onSettle={onSettle}
+        onAttach={onAttach}
         onHistory={() => setShowHistory(true)}
         back={<Link to={base} className="back"><Icon name="back" />Back to list</Link>}
       />

@@ -68,3 +68,16 @@ describe("createBody date", () => {
     }
   });
 });
+
+describe("line dates", () => {
+  const base = { branch: "", timeStart: "", timeEnd: "", otApproved: false, otApprovedBy: "", allowance: "0", remarks: "", incomes: [] };
+  const line = (date?: string) => ({ ...base, expenses: [{ name: "A", category: "GAS", receiptNo: "", amount: "1", date }] });
+  it("accepts a real date and a missing one", () => {
+    expect(saveBody.safeParse(line("2026-12-05")).success).toBe(true);
+    expect(saveBody.safeParse(line()).success).toBe(true);
+  });
+  it("rejects a date that does not exist or is badly formed", () => {
+    expect(saveBody.safeParse(line("2026-02-31")).success).toBe(false);
+    expect(saveBody.safeParse(line("12/05/2026")).success).toBe(false);
+  });
+});

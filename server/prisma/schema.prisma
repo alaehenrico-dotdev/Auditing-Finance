@@ -118,6 +118,8 @@ model ExpenseLine {
   name           String
   category       ExpenseCategory @default(OTHER)
   receiptNo      String?
+  /// The day this expense happened (defaults to the sheet's date). Null only on rows from before this column existed.
+  lineDate       DateTime?       @db.Date
   amount         Decimal         @db.Decimal(12, 2)
   status         ExpenseStatus   @default(PENDING)
   settledAt      DateTime?
@@ -149,7 +151,11 @@ model IncomeLine {
   vehicle     String?
   paymentType PaymentType @default(CASH)
   ref         String?
+  /// The day this sale happened (defaults to the sheet's date).
+  lineDate    DateTime?   @db.Date
   amount      Decimal     @db.Decimal(12, 2)
+  /// Photos or PDFs of the payment (for example a GCash screenshot). Never deleted.
+  proofs      ProofFile[]
   report      Report      @relation(fields: [reportId], references: [id], onDelete: Restrict)
 
   @@unique([reportId, lineNo])
@@ -191,10 +197,11 @@ model Slip {
   @@index([batchId])
 }
 
-/// A photo or PDF of the receipt for an expense. The bytes live on disk (UPLOAD_DIR); this row is the record. Never deleted.
+/// A photo or PDF of the receipt for an expense or a sale (exactly one of expenseLineId / incomeLineId is set). The bytes live on disk (UPLOAD_DIR); this row is the record. Never deleted.
 model ProofFile {
   id            Int         @id @default(autoincrement())
-  expenseLineId Int
+  expenseLineId Int?
+  incomeLineId  Int?
   originalName  String      @db.VarChar(191)
   /// Random name on disk. Never derived from the upload's own filename.
   storedName    String      @unique @db.VarChar(80)
@@ -203,8 +210,10 @@ model ProofFile {
   sha256        String      @db.VarChar(64)
   uploadedById  Int
   createdAt     DateTime    @default(now())
-  expenseLine   ExpenseLine @relation(fields: [expenseLineId], references: [id], onDelete: Restrict)
+  expenseLine   ExpenseLine? @relation(fields: [expenseLineId], references: [id], onDelete: Restrict)
+  incomeLine    IncomeLine?  @relation(fields: [incomeLineId], references: [id], onDelete: Restrict)
   uploadedBy    User        @relation("ProofUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
 
   @@index([expenseLineId])
+  @@index([incomeLineId])
 }

@@ -3,8 +3,8 @@ import { Router, type Request, type Response } from "express";
 import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
 import { computeReport } from "../lib/reportMath.js";
-import { expenseDto, reportInclude, toDto, toSummary } from "../lib/reportDto.js";
-import { LineError, planExpenseSave } from "../lib/lineDiff.js";
+import { expenseDto, incomeDto, reportInclude, toDto, toSummary } from "../lib/reportDto.js";
+import { LineError, planExpenseSave, planIncomeSave } from "../lib/lineDiff.js";
 import { displayName, sniffProof, type ProofKind } from "../lib/proofFile.js";
 import { removeFiles, writeProof } from "../lib/proofStore.js";
 import { formatSlip, parseSlipNumber } from "../lib/slipNumber.js";
@@ -13,6 +13,7 @@ import { canApprove, canEdit, canPublish, canReopen, canReturn, type Check } fro
 import { requireAuth, requireRole, wrap } from "../middleware/auth.js";
 import { requirePasswordChanged } from "../middleware/passwordGate.js";
 import { proofUpload } from "../middleware/upload.js";
+import { config } from "../config.js";
 
 export const reportsRouter = Router();
 reportsRouter.use(requireAuth, requirePasswordChanged);
@@ -55,6 +56,8 @@ async function loadVisible(req: Request, res: Response) {
  * (see lineDiff.ts); income lines are simply replaced. Every stored total is recomputed.
  */
 async function applySave(tx: Prisma.TransactionClient, reportId: number, b: SaveBody) {
+  const sheet = await tx.report.findUniqueOrThrow({ where: { id: reportId }, select: { reportDate: true } });
+  const dayOf = (d?: string) => (d ? toDate(d) : sheet.reportDate);
   const existing = await tx.expenseLine.findMany({ where: { reportId } });
   const plan = planExpenseSave(existing, b.expenses);
   if (plan.deleteIds.length && (await tx.proofFile.count({ where: { expenseLineId: { in: plan.deleteIds } } })) > 0) {
@@ -67,25 +70,40 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
   for (const u of plan.updates) {
     await tx.expenseLine.update({
       where: { id: u.id },
-      data: { lineNo: u.lineNo, name: u.line.name, category: u.line.category, receiptNo: u.line.receiptNo || null, amount: u.line.amount },
+      data: { lineNo: u.lineNo, name: u.line.name, category: u.line.category, receiptNo: u.line.receiptNo || null, lineDate: dayOf(u.line.date), amount: u.line.amount },
     });
   }
   if (plan.creates.length) {
     await tx.expenseLine.createMany({
       data: plan.creates.map((c) => ({
         reportId, lineNo: c.lineNo, name: c.line.name, category: c.line.category,
-        receiptNo: c.line.receiptNo || null, amount: c.line.amount,
+        receiptNo: c.line.receiptNo || null, lineDate: dayOf(c.line.date), amount: c.line.amount,
       })),
     });
   }
 
-  await tx.incomeLine.deleteMany({ where: { reportId } });
-  await tx.incomeLine.createMany({
-    data: b.incomes.map((l, i) => ({
-      reportId, lineNo: i + 1, name: l.name, area: l.area || null, vehicle: l.vehicle || null,
-      paymentType: l.paymentType, ref: l.ref || null, amount: l.amount,
-    })),
-  });
+  // Sales lines are matched by id too, so each keeps its receipts. A line with receipts cannot be dropped.
+  const existingIncomes = await tx.incomeLine.findMany({ where: { reportId }, select: { id: true } });
+  const incPlan = planIncomeSave(existingIncomes.map((l) => l.id), b.incomes);
+  if (incPlan.deleteIds.length && (await tx.proofFile.count({ where: { incomeLineId: { in: incPlan.deleteIds } } })) > 0) {
+    throw new LineError("A sales line with attached receipts cannot be removed.");
+  }
+  await tx.incomeLine.deleteMany({ where: { id: { in: incPlan.deleteIds } } });
+  await tx.incomeLine.updateMany({ where: { reportId }, data: { lineNo: { increment: 100000 } } });
+  for (const u of incPlan.updates) {
+    await tx.incomeLine.update({
+      where: { id: u.id },
+      data: { lineNo: u.lineNo, name: u.line.name, area: u.line.area || null, vehicle: u.line.vehicle || null, paymentType: u.line.paymentType, ref: u.line.ref || null, lineDate: dayOf(u.line.date), amount: u.line.amount },
+    });
+  }
+  if (incPlan.creates.length) {
+    await tx.incomeLine.createMany({
+      data: incPlan.creates.map((c) => ({
+        reportId, lineNo: c.lineNo, name: c.line.name, area: c.line.area || null, vehicle: c.line.vehicle || null,
+        paymentType: c.line.paymentType, ref: c.line.ref || null, lineDate: dayOf(c.line.date), amount: c.line.amount,
+      })),
+    });
+  }
 
   // Sukli comes from the Done expense lines (frozen, so saving never changes it).
   const returned = await tx.expenseLine.findMany({ where: { reportId }, select: { returnedAmount: true } });
@@ -192,6 +210,8 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
   const body = settleBody.safeParse(req.body);
   if (!body.success) return fail(res, 400, body.error.issues[0].message);
   const { done, reason, returned, note } = body.data;
+  // Parked: nothing new can be marked Done. Putting an old Done line back to Pending stays possible so none is stranded.
+  if (done && !config.enableSettle) return fail(res, 403, "Marking an expense Done is switched off. Record the remit as a line in Pumasok na Pera.");
   if (done && new Prisma.Decimal(returned).gt(line.amount)) return fail(res, 400, `The returned sukli cannot be more than the ${line.amount.toFixed(2)} given.`);
   if (done && new Prisma.Decimal(returned).isZero() && note.length < 3) return fail(res, 400, "Nothing was returned, so please add a note saying why.");
   if ((line.status === "DONE") === done) return fail(res, 409, done ? "This line is already marked Done." : "This line is already Pending.");
@@ -260,12 +280,65 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
         include: { settledBy: { select: { id: true, name: true } }, slip: true, proofs: { orderBy: { id: "asc" } } },
       });
     });
-    res.json({ line: expenseDto(updated) });
+    res.json({ line: expenseDto(updated, r.reportDate) });
   } catch (e) {
     await removeFiles(written);
     if (e instanceof LineError) return fail(res, e.status, e.message);
     // The slip is unique per expense: if two people claim it at the same moment, the second one lands here.
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return fail(res, 409, "That slip was just used for another expense. Choose a different slip.");
+    throw e;
+  }
+}));
+
+/**
+ * Attaches receipts (a photo or PDF of the payment, for example a GCash screenshot) to one sales line.
+ * Only while the sheet is the encoder's to edit. Receipts are never deleted.
+ */
+const INCOME_PROOF_MAX = 4;
+reportsRouter.post("/:id/incomes/:lineId/proofs", requireRole("ENCODER"), proofUpload, wrap(async (req, res) => {
+  const files: Express.Multer.File[] = Array.isArray(req.files) ? req.files : [];
+  const r = await loadVisible(req, res);
+  if (!r) return;
+  if (denied(res, canEdit(r.status))) return;
+  const lineId = Number(req.params.lineId);
+  if (!Number.isInteger(lineId) || lineId < 1) return fail(res, 400, "Bad sales line id.");
+  const line = r.incomes.find((l) => l.id === lineId);
+  if (!line) return fail(res, 404, "Sales line not found on this sheet.");
+  if (files.length < 1) return fail(res, 400, "Choose a photo or PDF to attach.");
+  if (line.proofs.length + files.length > INCOME_PROOF_MAX) return fail(res, 400, `A sales line can have at most ${INCOME_PROOF_MAX} receipts.`);
+  const kinds: ProofKind[] = [];
+  for (const f of files) {
+    const k = sniffProof(f.buffer);
+    if (!k) return fail(res, 400, `"${displayName(f.originalname)}" is not a photo or PDF. Attach a JPG, PNG, WebP or PDF.`);
+    kinds.push(k);
+  }
+  const written: string[] = [];
+  try {
+    const stored: { storedName: string; sha256: string; file: Express.Multer.File; kind: ProofKind }[] = [];
+    for (const [i, file] of files.entries()) {
+      const w = await writeProof(file.buffer, kinds[i]);
+      written.push(w.storedName);
+      stored.push({ ...w, file, kind: kinds[i] });
+    }
+    const updated = await prisma.$transaction(async (tx) => {
+      // Re-checked inside the transaction: the sheet may have been published while the files were uploading.
+      const open = await tx.report.count({ where: { id: r.id, status: { in: ["DRAFT", "RETURNED"] } } });
+      if (open !== 1) throw new LineError("This sheet was just published or approved, so receipts can no longer be added. Reload.");
+      for (const p of stored) {
+        await tx.proofFile.create({
+          data: {
+            incomeLineId: line.id, originalName: displayName(p.file.originalname), storedName: p.storedName,
+            mime: p.kind.mime, size: p.file.size, sha256: p.sha256, uploadedById: req.user!.id,
+          },
+        });
+      }
+      await audit(tx, req.user!.id, "RECEIPT", r.id, { lineNo: line.lineNo, name: line.name, kind: "sale", added: stored.length, receipts: line.proofs.length + stored.length });
+      return tx.incomeLine.findUniqueOrThrow({ where: { id: line.id }, include: { proofs: { orderBy: { id: "asc" } } } });
+    });
+    res.json({ line: incomeDto(updated, r.reportDate) });
+  } catch (e) {
+    await removeFiles(written);
+    if (e instanceof LineError) return fail(res, e.status, e.message);
     throw e;
   }
 }));

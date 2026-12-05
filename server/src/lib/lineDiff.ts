@@ -12,6 +12,7 @@ export interface ExistingExpense {
   name: string;
   category: ExpenseCategory;
   receiptNo: string | null;
+  lineDate?: Date | null;
   amount: Prisma.Decimal;
   status: "PENDING" | "DONE";
 }
@@ -21,6 +22,8 @@ export interface IncomingExpense {
   name: string;
   category: ExpenseCategory;
   receiptNo: string;
+  /** YYYY-MM-DD; left out means the sheet's date. */
+  date?: string;
   amount: string;
 }
 
@@ -50,6 +53,7 @@ export function planExpenseSave(existing: ExistingExpense[], incoming: IncomingE
       (stored.name !== line.name ||
         stored.category !== line.category ||
         (stored.receiptNo ?? "") !== line.receiptNo ||
+        (stored.lineDate != null && line.date !== undefined && stored.lineDate.toISOString().slice(0, 10) !== line.date) ||
         !stored.amount.equals(new Prisma.Decimal(line.amount)))
     ) {
       throw new LineError(`${stored.name}'s line is already marked Done and can no longer be changed.`);
@@ -62,4 +66,24 @@ export function planExpenseSave(existing: ExistingExpense[], incoming: IncomingE
   if (frozen) throw new LineError(`${frozen.name}'s line is already marked Done and cannot be removed.`);
 
   return { updates, creates, deleteIds };
+}
+
+/**
+ * Sales lines are matched by id the same way, so a line keeps its receipts when the sheet is saved again.
+ * A line that still has receipts cannot be dropped (the caller checks; receipts are never deleted).
+ */
+export function planIncomeSave<T extends { id?: number }>(existingIds: number[], incoming: T[]) {
+  const known = new Set(existingIds);
+  const seen = new Set<number>();
+  const updates: { id: number; lineNo: number; line: T }[] = [];
+  const creates: { lineNo: number; line: T }[] = [];
+  incoming.forEach((line, i) => {
+    const lineNo = i + 1;
+    if (line.id === undefined) return void creates.push({ lineNo, line });
+    if (!known.has(line.id)) throw new LineError("A sales line on this sheet no longer exists. Reload the page.", 409);
+    if (seen.has(line.id)) throw new LineError("The same line was sent twice.", 400);
+    seen.add(line.id);
+    updates.push({ id: line.id, lineNo, line });
+  });
+  return { updates, creates, deleteIds: existingIds.filter((id) => !seen.has(id)) };
 }

@@ -13,10 +13,13 @@ proofsRouter.get("/:id", wrap(async (req, res) => {
   if (!Number.isInteger(id) || id < 1 || id > 2147483647) return void res.status(400).json({ error: "Bad file id." });
   const p = await prisma.proofFile.findUnique({
     where: { id },
-    include: { expenseLine: { select: { report: { select: { status: true, preparedById: true } } } } },
+    include: {
+      expenseLine: { select: { report: { select: { status: true, preparedById: true } } } },
+      incomeLine: { select: { report: { select: { status: true, preparedById: true } } } },
+    },
   });
   const u = req.user!;
-  const r = p?.expenseLine.report;
+  const r = (p?.expenseLine ?? p?.incomeLine)?.report;
   const visible = p && r && (u.role === "ADMIN" ? r.status !== "DRAFT" : r.preparedById === u.id);
   if (!p || !visible) return void res.status(404).json({ error: "File not found." });
   res.type(p.mime);
