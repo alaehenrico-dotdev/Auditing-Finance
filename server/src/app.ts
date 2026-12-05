@@ -5,6 +5,7 @@ import rateLimit from "express-rate-limit";
 import { config } from "./config.js";
 import type { NextFunction, Request, Response } from "express";
 import { authRouter } from "./routes/auth.js";
+import { captureRouter } from "./routes/capture.js";
 import { health } from "./routes/health.js";
 import { proofsRouter } from "./routes/proofs.js";
 import { reportsRouter } from "./routes/reports.js";
@@ -22,6 +23,8 @@ export function createApp() {
   // A generous ceiling per address for everything else; login has its own, stricter limits.
   app.use("/api", rateLimit({ windowMs: 5 * 60 * 1000, limit: 1500, standardHeaders: true, legacyHeaders: false, message: { error: "Too many requests. Slow down and try again." } }));
   app.use("/api/auth", authRouter);
+  // The phone side of QR receipt capture: no login, one random expiring token per line.
+  app.use("/api/capture", captureRouter);
   app.use("/api/reports", reportsRouter);
   app.use("/api/slips", slipsRouter);
   app.use("/api/proofs", proofsRouter);
@@ -33,7 +36,7 @@ export function createApp() {
     const { status, type } = err as { status?: number; type?: string };
     if (err instanceof multer.MulterError) {
       if (err.code === "LIMIT_FILE_SIZE") return void res.status(413).json({ error: "A receipt is too large. The limit is 5 MB per file." });
-      return void res.status(400).json({ error: "You can attach up to 2 photos or PDFs." });
+      return void res.status(400).json({ error: "You can attach up to 10 photos or PDFs at a time." });
     }
     if (type === "entity.parse.failed") return void res.status(400).json({ error: "The request was not valid JSON." });
     if (type === "entity.too.large" || status === 413) return void res.status(413).json({ error: "The request is too large." });

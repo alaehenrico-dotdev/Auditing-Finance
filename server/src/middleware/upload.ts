@@ -7,5 +7,5 @@ import { PROOF_MAX_BYTES, PROOF_MAX_FILES } from "../lib/proofFile.js";
  */
 export const proofUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: PROOF_MAX_BYTES, files: PROOF_MAX_FILES, fields: 12, fieldSize: 8 * 1024, parts: 20 },
+  limits: { fileSize: PROOF_MAX_BYTES, files: PROOF_MAX_FILES, fields: 12, fieldSize: 8 * 1024, parts: 30 },
 }).array("proofs", PROOF_MAX_FILES);

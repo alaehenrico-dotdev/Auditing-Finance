@@ -1,0 +1,54 @@
+import { useState } from "react";
+import { Icon } from "./Icon";
+import { shortDate } from "./lib/dates";
+
+export interface HistItem { date: string; p: number; kind: "e" | "i"; status: "pending" | "done" | "sale"; late: boolean; name: string; slip: string; amount: string; sub: string; extra: string }
+type HistFilter = "all" | "pending" | "overdue" | "done" | "nagastos" | "pumasok";
+const FILTERS: { id: HistFilter; label: string }[] = [{ id: "all", label: "All" }, { id: "pending", label: "Pending" }, { id: "overdue", label: "Overdue" }, { id: "done", label: "Done" }, { id: "pumasok", label: "Pumasok" }];
+const FILTERS_PLAIN: { id: HistFilter; label: string }[] = [{ id: "all", label: "All" }, { id: "nagastos", label: "Nagastos" }, { id: "pumasok", label: "Pumasok" }];
+
+/** Every card on the sheet as a small entry: filter by status, search by anything on it, click to bring it forward. */
+export function HistoryCards({ withStatus, items, current, onPick, onAudit }: { withStatus: boolean; items: HistItem[]; current: number; onPick: (p: number) => void; onAudit?: () => void }) {
+  const [filter, setFilter] = useState<HistFilter>("all");
+  const [q, setQ] = useState("");
+  const count = (f: HistFilter) => items.filter((i) => (f === "all" ? true : f === "pending" ? i.status === "pending" : f === "overdue" ? i.late : f === "done" ? i.status === "done" : f === "nagastos" ? i.kind === "e" : i.kind === "i")).length;
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const shownItems = items.filter((i) => {
+    if (filter === "pending" && i.status !== "pending") return false;
+    if (filter === "overdue" && !i.late) return false;
+    if (filter === "done" && i.status !== "done") return false;
+    if (filter === "pumasok" && i.kind !== "i") return false;
+    if (filter === "nagastos" && i.kind !== "e") return false;
+    if (!words.length) return true;
+    const hay = [i.kind === "e" ? "nagastos expense" : "pumasok sale", i.status, i.late ? "overdue late" : "", i.name, i.slip, i.slip.replace(/\D/g, "").replace(/^0+/, ""), i.amount, i.sub, i.extra, i.date, shortDate(i.date), `card ${i.p + 1}`].join(" ").toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+  return (
+    <section className="card history-card no-print">
+      <div className="hist-head">
+        <h2>History</h2>
+        {onAudit && <button className="ghost dark mini" onClick={onAudit} title="Who did what, and when"><Icon name="history" />Audit trail</button>}
+      </div>
+      <input className="hist-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, slip #, amount, category…" aria-label="Search cards" />
+      <div className="hist-filters" role="group" aria-label="Filter cards">
+        {(withStatus ? FILTERS : FILTERS_PLAIN).map((f) => <button key={f.id} className={`hist-chip ${filter === f.id ? "on" : ""}`} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label} <span>{count(f.id)}</span></button>)}
+      </div>
+      <ol className="hist-list">
+        {shownItems.length === 0 ? <li className="muted small hist-empty">{items.length === 0 ? "No cards yet." : "No card matches."}</li> : shownItems.map((i) => (
+          <li key={i.p}>
+            <button className={`hist-card ${i.status} ${i.p === current ? "on" : ""}`} onClick={() => onPick(i.p)} title={`#${i.p + 1} · ${i.name.trim() || "(no name)"}${i.sub ? ` · ${i.sub}` : ""} · ${shortDate(i.date)}`}>
+              <span className="hist-top"><strong>{i.name.trim() || "(no name)"}</strong><b>{i.amount}</b></span>
+              <span className="hist-sub">
+                <span className={`hist-tag ${i.late ? "late" : i.status}`}>{i.status === "done" ? "Done" : i.late ? "Overdue" : i.status === "pending" ? (withStatus ? "Pending" : "Nagastos") : "Pumasok"}</span>
+                {i.slip && <span className="slip-tag">{i.slip}</span>}
+                <span className="muted hist-date">{shortDate(i.date)}</span>
+                {i.sub && <span className="muted hist-cat">{i.sub}</span>}
+                <span className="hist-no">#{i.p + 1}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}

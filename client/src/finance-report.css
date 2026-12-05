@@ -969,3 +969,229 @@ td.date-cell { padding-left: 4px; padding-right: 4px; }
 
 /* Toast with a button (e.g. "Update available" + Refresh) */
 .toast-message .toast-action { display: block; margin-top: 8px; padding: 5px 14px; font-size: 12px; font-weight: 700; border-radius: 6px; }
+
+/* Liquidation summary in the Mark done dialog */
+.liq-sum { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 2px 0 10px; padding: 8px 12px; border-radius: 8px; background: rgba(0,0,0,.04); font-size: 13px; }
+.liq-sum strong { font-variant-numeric: tabular-nums; }
+@media (prefers-color-scheme: dark) { .liq-sum { background: rgba(255,255,255,.06); } }
+
+/* Liquidation items: "Fare - 50" */
+.liq-items { list-style: none; margin: 4px 0 6px; padding: 0; display: grid; gap: 6px; }
+.liq-items li { display: grid; grid-template-columns: 1fr auto 140px auto; gap: 8px; align-items: center; }
+.liq-items .liq-dash { opacity: .6; }
+.liq-items .rm { width: 28px; height: 28px; }
+.liq-add { justify-self: start; }
+
+/* Liquidation deadline badge on Pending lines */
+.due { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; white-space: nowrap; background: color-mix(in srgb, var(--green) 18%, var(--card)); color: var(--green); }
+.due-soon, .due-due { background: color-mix(in srgb, var(--gold) 32%, var(--card)); color: var(--ink); }
+.due-late { background: color-mix(in srgb, var(--red) 18%, var(--card)); color: var(--red); }
+.hist-tag.late { background: color-mix(in srgb, var(--red) 18%, var(--card)); color: var(--red); }
+.due-late-text { color: var(--red); }
+@media print { .due { display: none; } }
+
+/* Compact date column so the Status column has room for the deadline badge and Mark done */
+table.ledger .c-date { width: 104px; }
+.ledgers .c-date { width: 100px; }
+td.date-cell { padding-left: 2px; padding-right: 2px; }
+.date-input { font-size: 11.5px; letter-spacing: -.2px; }
+.date-input::-webkit-calendar-picker-indicator { margin: 0 0 0 2px; padding: 0; width: 13px; height: 13px; }
+@media (min-width: 821px) { .ledgers .c-status { width: 200px; } }
+
+.exp-filters { margin: 2px 0 10px; }
+
+/* Smaller input card: History and Remitted get the space */
+@media (min-width: 1100px) {
+  .cards-layout { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+}
+.deck-stack { min-height: 0; padding: 8px 54px 12px 4px; }
+.deck-front > .req-slip { padding: 14px 18px 12px; gap: 8px; }
+.deck-front .req-line input, .deck-front .req-line select { height: 32px; font-size: 15px; }
+.deck-front .req-line > span:first-child { min-width: 64px; font-size: 13px; }
+.deck-front .req-slip header img { width: 30px; height: 30px; }
+.deck-front .req-slip header strong { font-size: 14px; }
+.deck-front .req-slip .slip-no { font-size: 17px; }
+.deck-next { width: 80px; }
+.req-slip.chooser { min-height: 360px; }
+
+/* Selected history card: the ring is drawn inside so the scrolling list never clips it */
+.hist-card.on { box-shadow: inset 0 0 0 2px var(--ink); }
+.hist-list { padding: 2px; }
+
+/* Remitted as cards (Cards layout) */
+.rem-list { list-style: none; margin: 0 0 8px; padding: 0 2px 2px 0; display: grid; gap: 8px; max-height: 300px; overflow-y: auto; }
+.rem-item { display: grid; gap: 4px; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: 8px; }
+.rem-total { display: flex; justify-content: space-between; margin: 0 0 6px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; }
+.rem-total strong { font-variant-numeric: tabular-nums; }
+
+/* Clean history / remitted cards: no borders, soft shadows only */
+.hist-card, .rem-item { border: 0; border-radius: 12px; background: var(--card); box-shadow: 0 1px 3px rgba(30, 25, 10, .12), 0 1px 2px rgba(30, 25, 10, .06); }
+.hist-card { padding: 10px 12px; transition: box-shadow .15s ease, background .15s ease; }
+.hist-card:hover { background: var(--card); box-shadow: 0 4px 12px rgba(30, 25, 10, .16); }
+.hist-card.on { background: color-mix(in srgb, var(--gold) 12%, var(--card)); box-shadow: 0 4px 14px rgba(30, 25, 10, .20); }
+.hist-card.pending, .hist-card.done, .hist-card.sale { border-left: 0; }
+.rem-item { padding: 10px 12px; }
+.hist-list, .rem-list { gap: 10px; padding: 4px 6px 8px 2px; }
+.rem-total { border-top: 0; }
+
+/* Slips: minimalist button with a faint receipt drawn behind the label */
+.fr-actions a.slips-btn {
+  position: relative; display: inline-flex; align-items: center; min-height: 34px; padding: 7px 46px 7px 16px; border-radius: 999px; overflow: hidden;
+  border: 0; text-decoration: none; font-weight: 600; color: var(--ink); letter-spacing: .2px;
+  background-color: color-mix(in srgb, var(--gold) 20%, var(--card));
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b8860b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3h12v18l-3-2-3 2-3-2-3 2z'/><path d='M9 8h6M9 12h6'/></svg>");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 22px;
+  box-shadow: 0 1px 3px rgba(30, 25, 10, .14); transition: box-shadow .15s ease, transform .15s ease;
+}
+.fr-actions a.slips-btn:hover { box-shadow: 0 4px 12px rgba(30, 25, 10, .2); transform: translateY(-1px); }
+@media print { .fr-actions a.slips-btn { display: none; } }
+
+/* History card: always a single line  [tag] name ........ slip  date  amount */
+.hist-card { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; min-width: 0; white-space: nowrap; }
+.hist-card .hist-top, .hist-card .hist-sub { display: contents; }
+.hist-card .hist-tag { order: 1; flex: none; }
+.hist-card .hist-top strong { order: 2; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hist-card .slip-tag { order: 3; flex: none; }
+.hist-card .hist-date { order: 4; flex: none; }
+.hist-card .hist-cat, .hist-card .hist-no { display: none; }
+.hist-card .hist-top b { order: 5; flex: none; margin-left: 4px; }
+
+/* The slip is only as tall as its fields: no empty gap above the Back / Next buttons */
+@media (min-width: 1100px) { .cards-layout > .input-card.deck { align-self: start; } }
+.input-card.deck .deck-stack { flex: none; }
+.input-card.deck .deck-front { flex: none; grid-template-rows: auto; }
+.deck-front > .req-slip { min-height: 0; }
+.deck-front > .req-slip.chooser { min-height: 340px; }
+.deck-front > .req-slip .req-nav { margin-top: 6px; }
+.deck-next { top: 30px; bottom: 10px; }
+
+/* Responsive stack: only as much room around the slip as the fanned cards behind it need */
+.input-card.deck .deck-stack { padding: 8px 20px 24px; }
+.deck-front::before { transform: translate(-8px, 8px) rotate(-2.4deg); }
+.deck-front::after { transform: translate(10px, 12px) rotate(2.8deg); }
+@media (max-width: 700px) {
+  .input-card.deck .deck-stack { padding: 4px 10px 18px; }
+  .deck-front::before { transform: translate(-4px, 6px) rotate(-1.6deg); }
+  .deck-front::after { transform: translate(5px, 9px) rotate(1.8deg); }
+  .deck-front > .req-slip { padding: 12px 12px 10px; }
+}
+
+/* QR capture panel (Mark done dialog and Pumasok receipts) */
+.capture { display: flex; gap: 16px; align-items: center; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--gold) 8%, var(--card)); box-shadow: inset 0 0 0 1px var(--line); }
+.capture-qr { flex: none; width: 180px; height: 180px; border-radius: 10px; background: #fff; display: grid; place-items: center; overflow: hidden; }
+.capture-qr img { display: block; width: 100%; height: 100%; }
+.capture-off { color: #6b6658; font-size: 13px; }
+.capture-side { display: grid; gap: 6px; align-content: center; min-width: 0; }
+.capture-got { font-weight: 700; }
+.capture-box { width: min(560px, 100%); }
+@media (max-width: 520px) { .capture { flex-direction: column; text-align: center; } }
+
+.capture-wrap { display: grid; gap: 10px; }
+.capture-got { display: grid; gap: 8px; }
+.capture-thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+.capture-thumb { position: relative; width: 96px; display: grid; gap: 4px; justify-items: center; }
+.capture-thumb-pic { width: 96px; height: 84px; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: color-mix(in srgb, var(--ink) 8%, var(--card)); box-shadow: 0 1px 3px rgba(30, 25, 10, .18); display: grid; place-items: center; cursor: pointer; }
+.capture-thumb-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.capture-thumb-pic:hover { box-shadow: 0 4px 12px rgba(30, 25, 10, .25); }
+.capture-thumb time { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.capture-thumb-x { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(20, 18, 10, .62); color: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); cursor: pointer; }
+.capture-thumb-x:hover { background: var(--red, #c62828); }
+
+/* Confirm / ask / alert always sit above any other dialog (Mark done, receipt preview) */
+.dialog-back.dialog-top { z-index: 500; }
+
+.proof-gallery { width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.proof-gallery .capture-thumbs { gap: 12px; }
+.proof-gallery .dialog-head h2 { flex: 1; }
+
+/* Liquidation summary on the Remitted cards */
+.liq-line { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+.liq-line strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.liq-spent { list-style: none; margin: 0; padding: 6px 8px; display: grid; gap: 2px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 5%, var(--card)); font-size: 12px; }
+.liq-spent li { display: flex; justify-content: space-between; gap: 8px; }
+.liq-spent b { font-variant-numeric: tabular-nums; font-weight: 600; }
+.rem-total { gap: 12px; flex-wrap: wrap; }
+
+.liq-box { width: min(480px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.liq-box .dialog-head h2 { flex: 1; }
+.liq-who { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.liq-h { margin: 6px 0 0; font-size: 12px; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
+
+/* Large screens: the slip grows with the screen so the layout is not weighted to the right */
+@media (min-width: 1400px) {
+  .cards-layout { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+  .deck-front .req-line input, .deck-front .req-line select { height: 36px; font-size: 16px; }
+  .deck-front .req-line > span:first-child { min-width: 80px; font-size: 14px; }
+  .deck-front > .req-slip { padding: 20px 26px 16px; gap: 12px; }
+  .deck-front .req-slip header strong { font-size: 16px; }
+  .deck-front .req-slip .slip-no { font-size: 20px; }
+}
+@media (min-width: 1800px) {
+  .cards-layout { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+  .input-card.deck .deck-stack { padding: 12px 30px 30px; }
+  .deck-front .req-line input, .deck-front .req-line select { height: 40px; font-size: 18px; }
+  .deck-front .req-line > span:first-child { min-width: 96px; font-size: 15px; }
+  .deck-front > .req-slip { padding: 26px 34px 20px; gap: 16px; }
+  .deck-front .req-slip header img { width: 40px; height: 40px; }
+  .deck-front .req-slip header strong { font-size: 18px; }
+}
+
+/* No empty strip beside the slip: the fanned cards behind it peek out by only a few pixels */
+.input-card.deck .deck-stack { padding: 6px 8px 20px 8px; }
+.deck-front::before { transform: translate(-5px, 8px) rotate(-1.8deg); }
+.deck-front::after { transform: translate(5px, 11px) rotate(2deg); }
+@media (max-width: 700px) { .input-card.deck .deck-stack { padding: 4px 6px 16px; } }
+
+/* The slip fills its whole column (an earlier "hug the content" rule had let it shrink to its text width) */
+.input-card.deck .deck-front { flex: 1 1 100%; width: 100%; min-width: 0; }
+.deck-front > .req-slip { width: 100%; }
+
+/* Receipt / scan button in the Ref # cell: a centred square beside the input */
+.ref-cell { align-items: center; }
+.ref-cell .receipts { align-self: center; margin: 0; align-items: center; }
+.ref-cell button.mini { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; line-height: 0; }
+.ref-cell button.mini svg { display: block; margin: 0; }
+
+/* Same size as the Mark done check button */
+.ref-cell button.mini { width: auto; height: auto; min-height: 0; padding: 1px 7px; line-height: normal; }
+@media (max-width: 1599px) { .ref-cell button.mini { padding: 3px 6px; } }
+
+/* Footer: dark, with film grain */
+.app-foot { position: relative; isolation: isolate; overflow: hidden; margin-top: 36px; padding: 18px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; background: #14120e; color: #b5ae9d; font-size: 12px; letter-spacing: .3px; }
+.app-foot > * { position: relative; z-index: 1; }
+.app-foot-brand { display: inline-flex; align-items: center; gap: 8px; color: #e4ddcc; font-weight: 600; }
+.app-foot-brand img { width: 20px; height: 20px; object-fit: contain; }
+.app-foot::before {
+  content: ""; position: absolute; inset: -20%; z-index: 0; pointer-events: none; opacity: .22; mix-blend-mode: screen;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+  animation: foot-grain .9s steps(5) infinite;
+}
+@keyframes foot-grain { 0% { transform: translate(0, 0); } 20% { transform: translate(-3%, 2%); } 40% { transform: translate(2%, -3%); } 60% { transform: translate(-2%, -1%); } 80% { transform: translate(3%, 3%); } 100% { transform: translate(0, 0); } }
+@media (prefers-reduced-motion: reduce) { .app-foot::before { animation: none; } }
+@media print { .app-foot { display: none; } }
+
+/* The sheet's action bar stays in view while scrolling, but sits under the header and never slides past it */
+.fr-actionbar { position: sticky; top: calc(var(--shell-h, 48px) + 6px); z-index: 4; box-shadow: 0 2px 10px rgba(30, 25, 10, .08); }
+@media print { .fr-actionbar { position: static; box-shadow: none; } }
+
+/* Room around the receipt buttons in the Ref # cell */
+table.ledger .c-refr { width: 156px; }
+.ref-cell { gap: 6px; padding-right: 8px; }
+.ref-cell .receipts { gap: 4px; }
+
+/* Header: floating glass bar, warm gold on the left fading to wine on the right, dark in both themes. */
+.shell-bar, :root[data-theme] .shell-bar {
+  position: sticky; top: 8px; margin: 8px 12px 0; padding: 8px 16px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 22px;
+  color: #f4efe6;
+  background:
+    radial-gradient(120% 220% at 0% 0%, rgba(176, 142, 62, .45), transparent 55%),
+    radial-gradient(110% 220% at 100% 100%, rgba(150, 48, 56, .42), transparent 60%),
+    linear-gradient(180deg, rgba(34, 30, 24, .88), rgba(14, 12, 11, .92));
+  backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 0 rgba(0, 0, 0, .35), 0 8px 24px rgba(0, 0, 0, .28);
+}
+.shell-bar button.ghost, .shell-bar a, .shell-bar .shell-user, :root[data-theme] .shell-bar button.ghost, :root[data-theme] .shell-bar a, :root[data-theme] .shell-bar .shell-user { color: #f4efe6; }
+.shell-bar button.ghost:not(.signout) { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .14); border-radius: 999px; }
+.shell-bar button.ghost:not(.signout):hover { background: rgba(255, 255, 255, .14); }
+.shell-bar .fr-brand img { border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 255, 255, .25), 0 0 14px rgba(214, 170, 70, .35); }
+@media (max-width: 700px) { .shell-bar, :root[data-theme] .shell-bar { margin: 6px 6px 0; top: 6px; border-radius: 18px; } }

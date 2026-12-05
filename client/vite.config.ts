@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -32,15 +32,16 @@ function pwaPrecachePlugin(): Plugin {
 }
 
 // Ports differ from the Monitoring System (5173/4000) so both can run together.
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), pwaPrecachePlugin()],
   server: {
     port: 5174,
     strictPort: true,
-    host: "localhost",
+    // Only this computer, unless VITE_PUBLIC_URL is set: that is for testing the QR receipt capture from a phone on the same Wi-Fi.
+    host: loadEnv(mode, process.cwd(), "VITE_").VITE_PUBLIC_URL ? true : "localhost",
     proxy: {
       "/health": { target: "http://127.0.0.1:4100", changeOrigin: true },
       "/api": { target: "http://127.0.0.1:4100", changeOrigin: true },
     },
   },
-});
+}));

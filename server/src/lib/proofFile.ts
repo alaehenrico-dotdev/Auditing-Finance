@@ -1,6 +1,6 @@
 /** Limits for receipt uploads. */
 export const PROOF_MAX_BYTES = 5 * 1024 * 1024;
-export const PROOF_MAX_FILES = 2;
+export const PROOF_MAX_FILES = 10;
 
 export type ProofKind = { mime: "image/jpeg" | "image/png" | "image/webp" | "application/pdf"; ext: "jpg" | "png" | "webp" | "pdf" };
 

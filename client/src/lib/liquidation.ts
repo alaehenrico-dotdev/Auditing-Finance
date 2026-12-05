@@ -1,0 +1,32 @@
+import { toCents } from "./money";
+import type { ExpenseLine } from "../types";
+
+export interface LiquidationItem { label: string; cents: number }
+export interface Liquidation {
+  given: number;
+  spent: number;
+  sukli: number;
+  /** What was spent, item by item, when the note holds them ("Fare 50.00 · Food 120.00"). Empty for an older free-text note. */
+  items: LiquidationItem[];
+  /** An older note that is not a list of items, shown as it is. */
+  text: string;
+}
+
+/** Splits the note the Mark done dialog writes back into its items. Anything else is returned as plain text. */
+export function parseItems(note: string): { items: LiquidationItem[]; text: string } {
+  const parts = note.split(" · ").map((p) => p.trim()).filter(Boolean);
+  const items: LiquidationItem[] = [];
+  for (const p of parts) {
+    const m = /^(.*\S)\s+(\d+\.\d{2})$/.exec(p);
+    if (!m) return { items: [], text: note };
+    items.push({ label: m[1], cents: toCents(m[2]) });
+  }
+  return { items, text: "" };
+}
+
+/** Given, spent and sukli of a Done expense. Spent is what was given minus what came back. */
+export function liquidationOf(l: Pick<ExpenseLine, "amount" | "returnedAmount" | "returnNote">): Liquidation {
+  const given = toCents(l.amount);
+  const sukli = toCents(l.returnedAmount);
+  return { given, sukli, spent: Math.max(0, given - sukli), ...parseItems(l.returnNote ?? "") };
+}

@@ -28,7 +28,8 @@ export function SlipInput({ value, onChange, available, taken, disabled, label, 
   const showList = open && !disabled && available !== null;
   // The page is scaled with CSS zoom on very large screens; the list lives in that same scaled body.
   const zoom = showList ? parseFloat(getComputedStyle(document.body).zoom) || 1 : 1;
-  const state = slipState(value, available?.set ?? null, taken);
+  // A locked box (a Done line) shows its slip as it is: the number is used by this very line, so it is not checked.
+  const state = disabled ? "empty" : slipState(value, available?.set ?? null, taken);
   const options = useMemo(() => (showList && available ? suggestSlips(available.list, value, taken, 8) : []), [showList, available, value, taken]);
 
   // The list is drawn at the page level (the sheet tables scroll sideways and would clip it) and follows the box.

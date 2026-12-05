@@ -1,9 +1,12 @@
 import type { Prisma } from "@prisma/client";
 import { formatSlip } from "./slipNumber.js";
 
+/** The receipts a line shows: the ones taken off it (hidden, never deleted) are left out. */
+export const livePhotos = { where: { removedAt: null }, orderBy: { id: "asc" } } as const;
+
 export const reportInclude = {
-  expenses: { orderBy: { lineNo: "asc" }, include: { settledBy: { select: { id: true, name: true } }, slip: true, proofs: { orderBy: { id: "asc" } } } },
-  incomes: { orderBy: { lineNo: "asc" }, include: { proofs: { orderBy: { id: "asc" } } } },
+  expenses: { orderBy: { lineNo: "asc" }, include: { settledBy: { select: { id: true, name: true } }, slip: true, proofs: livePhotos } },
+  incomes: { orderBy: { lineNo: "asc" }, include: { proofs: livePhotos } },
   preparedBy: { select: { id: true, name: true } },
   approvedBy: { select: { id: true, name: true } },
   returnedBy: { select: { id: true, name: true } },
@@ -29,7 +32,7 @@ export function expenseDto(l: FullReport["expenses"][number], sheetDate: Date) {
     settledAt: iso(l.settledAt),
     settledBy: l.settledBy,
     slip: l.slip ? { id: l.slip.id, number: formatSlip(l.slip.id) } : null,
-    proofs: l.proofs.map((p) => ({ id: p.id, name: p.originalName, mime: p.mime, size: p.size })),
+    proofs: l.proofs.map((p) => ({ id: p.id, name: p.originalName, mime: p.mime, size: p.size, at: p.createdAt.toISOString() })),
   };
 }
 
@@ -43,7 +46,7 @@ export function incomeDto(l: FullReport["incomes"][number], sheetDate: Date) {
     paymentType: l.paymentType,
     ref: l.ref ?? "",
     amount: money(l.amount),
-    proofs: l.proofs.map((p) => ({ id: p.id, name: p.originalName, mime: p.mime, size: p.size })),
+    proofs: l.proofs.map((p) => ({ id: p.id, name: p.originalName, mime: p.mime, size: p.size, at: p.createdAt.toISOString() })),
   };
 }
 

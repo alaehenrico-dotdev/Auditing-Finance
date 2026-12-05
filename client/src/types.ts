@@ -31,7 +31,7 @@ export interface ExpenseLine {
 }
 
 export interface SlipRef { id: number; number: string }
-export interface ProofRef { id: number; name: string; mime: string; size: number }
+export interface ProofRef { id: number; name: string; mime: string; size: number; /** When it was received, ISO. */ at: string }
 /** One sale / money in. `name` is who remitted it. */
 export interface IncomeLine {
   /** Set once the line has been saved: it keeps its receipts when the sheet is saved again. */
@@ -115,6 +115,8 @@ export interface PendingExpense {
   id: number;
   reportId: number;
   reportDate: string;
+  /** The day the money was released (the line's own date, else its sheet's). */
+  date: string;
   reportStatus: Status;
   lineNo: number;
   name: string;
@@ -132,7 +134,7 @@ export interface ReportPage {
   returned: { id: number; reportDate: string }[];
 }
 
-export interface PendingPage { lines: PendingExpense[]; total: number; totalAmount: string }
+export interface PendingPage { lines: PendingExpense[]; total: number; totalAmount: string; /** How many are past the liquidation deadline. */ overdue: number }
 
 export interface SlipRow extends SlipRef {
   batchId: number;
