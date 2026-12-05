@@ -21,7 +21,7 @@
     "db:down": "docker compose down"
   },
   "devDependencies": {
-    "concurrently": "^9.0.1"
+    "concurrently": "^10.1.0"
   },
   "overrides": {
     "deepmerge-ts": "^8.0.0",
