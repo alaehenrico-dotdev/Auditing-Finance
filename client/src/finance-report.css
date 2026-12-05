@@ -966,3 +966,6 @@ table.ledger .c-date { width: 132px; }
 td.date-cell { padding-left: 4px; padding-right: 4px; }
 .date-input { width: 100%; font-size: 12px; padding: 0 2px; font-variant-numeric: tabular-nums; }
 .req-line input[type="date"] { font-family: inherit; }
+
+/* Toast with a button (e.g. "Update available" + Refresh) */
+.toast-message .toast-action { display: block; margin-top: 8px; padding: 5px 14px; font-size: 12px; font-weight: 700; border-radius: 6px; }

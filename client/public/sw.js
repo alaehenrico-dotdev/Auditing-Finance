@@ -12,7 +12,13 @@ const PRECACHE = self.__PRECACHE__ || [];
 const STATIC_CACHE = `ala-eh-finance-static-${VERSION}`;
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE)));
+  // No skipWaiting here: a new version waits until the page asks for it (the "Update available" toast), so a person
+  // who is typing is never switched to new code underneath them.
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {

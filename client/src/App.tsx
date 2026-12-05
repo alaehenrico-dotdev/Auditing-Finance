@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth";
 import { DialogProvider } from "./Dialogs";
 import { ToastProvider } from "./Toaster";
+import { UpdateNotice } from "./UpdateNotice";
 import { AdminHome } from "./pages/AdminHome";
 import { EncoderHome } from "./pages/EncoderHome";
 import { ChangePassword } from "./pages/ChangePassword";
@@ -49,6 +50,7 @@ export function App() {
       <AuthProvider>
         <ToastProvider>
         <DialogProvider>
+        <UpdateNotice />
         <AppRoutes />
         </DialogProvider>
         </ToastProvider>

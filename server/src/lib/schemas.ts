@@ -96,7 +96,5 @@ export function publishProblems(b: SaveBody): string[] {
   const noName = (ls: { name: string }[]) => ls.filter((l) => l.name === "").length;
   if (noName(b.expenses)) p.push(`${noName(b.expenses)} expense line(s) have an amount but no name.`);
   if (noName(b.incomes)) p.push(`${noName(b.incomes)} sales line(s) have an amount but no name.`);
-  if (b.otApproved && !b.otApprovedBy) p.push("OT is marked approved but nobody is named.");
-  if (!b.timeStart || !b.timeEnd) p.push("Time start and time end are required.");
   return p;
 }

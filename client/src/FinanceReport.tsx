@@ -266,8 +266,6 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const expLines = expenses.filter((r) => toCents(r.amount) !== 0).length;
 
   const issues: string[] = [];
-  if (!timeStart || !timeEnd) issues.push("Time start / end is missing.");
-  if (otApproved && !otBy.trim()) issues.push("OT is marked approved but nobody is named.");
   if (expNoName) issues.push(`${expNoName} expense line(s) have an amount but no name.`);
   if (incNoName) issues.push(`${incNoName} sales line(s) have an amount but no name.`);
   if (expNoSlip) issues.push(`${expNoSlip} expense line(s) have no slip number.`);
@@ -737,31 +735,6 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
 
       <div className="fr-sheet">
       <RowPeek />
-        {/* ---------- Header ---------- */}
-        <section className="card head">
-          <div className="print-title">
-            <img src="/alaeh-logo.png" alt="" />
-            <div><small className="company">Ala Eh Product Ventures</small><h1>FINANCE REPORT</h1></div>
-          </div>
-          <div className="head-grid">
-            <Field label="Prepared by"><input value={report.preparedBy.name} readOnly tabIndex={-1} /></Field>
-            <Field label="Branch / Shift"><input value={branch} disabled={readOnly} onChange={(e) => setBranch(e.target.value)} /></Field>
-            <Field label="Date"><input value={longDate(report.reportDate)} readOnly tabIndex={-1} /></Field>
-            <Field label="Day"><input value={day} readOnly tabIndex={-1} /></Field>
-            <Field label="Time start" icon="login"><TimeField label="Time start" value={timeStart} disabled={readOnly} onChange={setTimeStart} /></Field>
-            <Field label="Time end" icon="logout"><TimeField label="Time end" value={timeEnd} disabled={readOnly} onChange={setTimeEnd} /></Field>
-            <Field label="OT approved">
-              <select value={otApproved ? "yes" : "no"} disabled={readOnly} onChange={(e) => setOtApproved(e.target.value === "yes")}>
-                <option value="no">No</option>
-                <option value="yes">Yes</option>
-              </select>
-            </Field>
-            <Field label="OT approved by">
-              <input value={otBy} onChange={(e) => setOtBy(e.target.value)} disabled={readOnly || !otApproved} />
-            </Field>
-          </div>
-        </section>
-
         {layout === "cards" ? (
           <div className={`cards-layout ${showStatus ? "" : "no-remit"}`}>
             {deckCard}

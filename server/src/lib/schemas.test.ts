@@ -51,8 +51,6 @@ describe("publishProblems", () => {
   it("flags empty sheet, missing name, OT without a name and missing times", () => {
     expect(publishProblems(dropBlankLines(saveBody.parse({ expenses: [], incomes: [] })))).toContain("The sheet is empty.");
     expect(publishProblems({ ...ready, incomes: [{ ...ready.incomes[0], name: "" }] }).join()).toMatch(/no name/);
-    expect(publishProblems({ ...ready, otApproved: true }).join()).toMatch(/nobody is named/);
-    expect(publishProblems({ ...ready, timeEnd: "" }).join()).toMatch(/Time start and time end/);
   });
 
 });

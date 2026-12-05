@@ -9,12 +9,14 @@ const LIFETIME_MS = 4000;
 const TICK_MS = 100;
 
 export type ToastVariant = "success" | "error" | "info" | "warning";
-interface ToastItem { id: number; variant: ToastVariant; text: string }
+interface ToastItem { id: number; variant: ToastVariant; text: string; action?: { label: string; run: () => void } }
 interface Api {
   ok: (text: string) => void;
   error: (text: string) => void;
   info: (text: string) => void;
   warn: (text: string) => void;
+  /** A notice with a button. It stays until the button or the X is pressed. */
+  action: (text: string, label: string, run: () => void) => void;
 }
 
 const Ctx = createContext<Api | null>(null);
@@ -39,7 +41,7 @@ function Glyph({ variant }: { variant: ToastVariant }) {
 }
 
 function Toast({ item, onDone }: { item: ToastItem; onDone: (id: number) => void }) {
-  const timed = item.variant !== "error";
+  const timed = item.variant !== "error" && !item.action;
   const [left, setLeft] = useState(LIFETIME_MS);
   const paused = useRef(false);
 
@@ -67,7 +69,10 @@ function Toast({ item, onDone }: { item: ToastItem; onDone: (id: number) => void
         </svg>
       )}
       <span className="toast-icon" role="img" aria-label={LABEL[item.variant]}><Glyph variant={item.variant} /></span>
-      <div className="toast-message">{item.text}</div>
+      <div className="toast-message">
+        {item.text}
+        {item.action && <button className="toast-action" onClick={() => { item.action!.run(); onDone(item.id); }}>{item.action.label}</button>}
+      </div>
       <button className="toast-close" aria-label="Dismiss" title="Dismiss" onClick={() => onDone(item.id)}>
         <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden focusable="false">
           <path d="M4 4 12 12M12 4 4 12" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
@@ -80,13 +85,14 @@ function Toast({ item, onDone }: { item: ToastItem; onDone: (id: number) => void
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const next = useRef(1);
-  const push = useCallback((variant: ToastVariant, text: string) => setItems((p) => [...p.slice(-3), { id: next.current++, variant, text }]), []);
+  const push = useCallback((variant: ToastVariant, text: string, action?: ToastItem["action"]) => setItems((p) => [...p.filter((t) => !(action && t.action && t.text === text)).slice(-3), { id: next.current++, variant, text, action }]), []);
   const done = useCallback((id: number) => setItems((p) => p.filter((t) => t.id !== id)), []);
   const api = useRef<Api>({
     ok: (t) => push("success", t),
     error: (t) => push("error", t),
     info: (t) => push("info", t),
     warn: (t) => push("warning", t),
+    action: (t, label, run) => push("info", t, { label, run }),
   });
   return (
     <Ctx.Provider value={api.current}>
