@@ -94,7 +94,7 @@
 @media print { .field-icon .field-text { position: static; width: auto; height: auto; clip: auto; } .field-icon .ico { display: none; } }
 
 /* Mark done dialog: drawn on the page body (a card with backdrop-filter would otherwise trap and clip it), solid, scrolls if tall */
-.settle-box { width: min(460px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; }
+.settle-box { width: min(680px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; }
 
 /* Receipt drop zone */
 .dropzone { position: relative; display: grid; justify-items: center; gap: 2px; padding: 14px 12px; border: 1.5px dashed #c9c3b0; border-radius: 10px; background: rgba(0, 0, 0, .02); color: var(--muted); cursor: pointer; text-align: center; transition: border-color .12s, background .12s; }

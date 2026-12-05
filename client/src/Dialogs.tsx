@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./Icon";
 
 /**
@@ -59,7 +60,7 @@ function Box({ open, close }: { open: Open; close: (v: boolean | string | null) 
 
   return (
     <div
-      className="dialog-back no-print"
+      className="dialog-back dialog-top no-print"
       onMouseDown={(e) => { if (e.target === e.currentTarget && open.kind !== "alert") cancel(); }}
       onKeyDown={(e) => {
         if (e.key === "Escape") { e.stopPropagation(); cancel(); }
@@ -110,7 +111,8 @@ export function DialogProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={api.current}>
       {children}
-      {open && <Box key={open.o.title + open.kind} open={open} close={close} />}
+      {/* Drawn on the page itself (not inside the app container), so it is always above the other dialogs, which are drawn there too. */}
+      {open && createPortal(<Box key={open.o.title + open.kind} open={open} close={close} />, document.body)}
     </Ctx.Provider>
   );
 }

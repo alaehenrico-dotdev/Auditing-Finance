@@ -10,6 +10,7 @@ import { Login } from "./pages/Login";
 import { Shell } from "./pages/Shell";
 import { SlipPrint } from "./pages/SlipPrint";
 import { Slips } from "./pages/Slips";
+import { MobileCapture } from "./pages/MobileCapture";
 import { SheetPage } from "./pages/SheetPage";
 
 /** "/" sends each person to their own home. */
@@ -29,6 +30,7 @@ function AppRoutes() {
           <Route path="/login" element={<Login />} />
           <Route path="/" element={<Home />} />
           <Route path="/slips/print/:id" element={<SlipPrint />} />
+          <Route path="/m/upload/:token" element={<MobileCapture />} />
           <Route element={<Shell role="ENCODER" />}>
             <Route path="/reports" element={<EncoderHome />} />
             <Route path="/reports/:id" element={<SheetPage />} />

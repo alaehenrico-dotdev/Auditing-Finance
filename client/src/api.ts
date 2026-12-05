@@ -1,4 +1,5 @@
-import type { AuditEvent, BatchDetail, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage } from "./types";
+import { overdueBefore } from "./lib/overdue";
+import type { AuditEvent, BatchDetail, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef } from "./types";
 
 const KEY = "finance.token";
 
@@ -66,7 +67,7 @@ export const api = {
   approve: (id: number) => request<{ report: ReportDto }>("POST", `/reports/${id}/approve`),
   sendBack: (id: number, reason: string) => request<{ report: ReportDto }>("POST", `/reports/${id}/return`, { reason }),
   reopen: (id: number, reason: string) => request<{ report: ReportDto }>("POST", `/reports/${id}/reopen`, { reason }),
-  pending: (offset = 0, limit = 10) => request<PendingPage>("GET", `/reports/pending/expenses?offset=${offset}&limit=${limit}`),
+  pending: (offset = 0, limit = 10) => request<PendingPage>("GET", `/reports/pending/expenses?offset=${offset}&limit=${limit}&overdueBefore=${overdueBefore()}`),
   settle: (reportId: number, lineId: number, input: SettleInput) => {
     const path = `/reports/${reportId}/expenses/${lineId}/settle`;
     if (!input.done) return request<{ line: ExpenseLine }>("POST", path, { done: false, reason: input.reason ?? "" });
@@ -85,6 +86,15 @@ export const api = {
     for (const f of files) form.append("proofs", f);
     return request<{ line: IncomeLine }>("POST", `/reports/${reportId}/incomes/${lineId}/proofs`, form);
   },
+  /** Makes the 15-minute link behind a QR code for one saved line. */
+  captureLink: (reportId: number, kind: "expenses" | "incomes", lineId: number) =>
+    request<{ token: string; expiresAt: string }>("POST", `/reports/${reportId}/${kind}/${lineId}/capture`),
+  /** The receipts a line has right now (checked while a QR code is showing). */
+  lineProofs: (reportId: number, kind: "expenses" | "incomes", lineId: number) =>
+    request<{ proofs: ProofRef[] }>("GET", `/reports/${reportId}/${kind}/${lineId}/proofs`),
+  /** Takes a receipt off a line. It is only hidden: the file and its record are kept. */
+  removeProof: (reportId: number, kind: "expenses" | "incomes", lineId: number, proofId: number) =>
+    request<{ proofs: ProofRef[] }>("DELETE", `/reports/${reportId}/${kind}/${lineId}/proofs/${proofId}`),
   slips: (status: "open" | "used" | "all", offset = 0, limit = 50) => request<SlipPage>("GET", `/slips?status=${status}&offset=${offset}&limit=${limit}`),
   availableSlips: () => request<{ ids: number[] }>("GET", "/slips/available"),
   batches: (offset = 0, limit = 10) => request<BatchPage>("GET", `/slips/batches?offset=${offset}&limit=${limit}`),

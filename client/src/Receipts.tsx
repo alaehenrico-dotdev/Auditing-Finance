@@ -1,22 +1,22 @@
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { fetchProof } from "./api";
+import { useState } from "react";
+import { CaptureDialog } from "./CaptureQr";
+import { ProofGallery, ProofPreview } from "./ProofPreview";
 import { Icon } from "./Icon";
 import type { ExpenseLine, ProofRef } from "./types";
 
-/** One button per attached receipt; each opens the file in a new tab. On paper it just says how many are attached. */
+export { ProofPreview };
+
+/** One button that opens every attached receipt together. On paper it just says how many are attached. */
 export function ReceiptButtons({ proofs }: { proofs: ProofRef[] }) {
-  const [view, setView] = useState<ProofRef | null>(null);
+  const [open, setOpen] = useState(false);
   if (proofs.length === 0) return <span className="muted">-</span>;
   return (
     <span className="receipts">
-      {proofs.map((p, i) => (
-        <button key={p.id} type="button" className="mini link no-print" title={p.name} onClick={() => setView(p)}>
-          <Icon name="file" />{proofs.length > 1 ? `Receipt ${i + 1}` : "View receipt"}
-        </button>
-      ))}
+      <button type="button" className="mini link no-print" onClick={() => setOpen(true)} title="Show all the uploaded receipts">
+        <Icon name="file" />{proofs.length === 1 ? "View receipt" : `View receipts (${proofs.length})`}
+      </button>
       <span className="print-only">{proofs.length} attached</span>
-      {view && <ProofPreview proof={view} onClose={() => setView(null)} />}
+      {open && <ProofGallery proofs={proofs} onClose={() => setOpen(false)} />}
     </span>
   );
 }
@@ -31,50 +31,14 @@ export function Receipts({ line }: { line: ExpenseLine }) {
   );
 }
 
-/** Shows one receipt in a dialog over the page: images inline, PDFs in a frame. */
-export function ProofPreview({ proof, onClose }: { proof: ProofRef; onClose: () => void }) {
-  const [url, setUrl] = useState("");
-  const [error, setError] = useState("");
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    let made = "";
-    let gone = false;
-    fetchProof(proof.id)
-      .then((b) => { if (gone) return; made = URL.createObjectURL(b); setUrl(made); })
-      .catch((e) => !gone && setError(e instanceof Error ? e.message : "Could not open the receipt."));
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") close.current(); };
-    window.addEventListener("keydown", key);
-    return () => { gone = true; if (made) URL.revokeObjectURL(made); window.removeEventListener("keydown", key); };
-  }, [proof.id]);
-  const isPdf = proof.mime === "application/pdf";
-  return createPortal(
-    <div className="dialog-back no-print" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog-box proof-preview" role="dialog" aria-modal="true" aria-label={`Receipt ${proof.name}`}>
-        <div className="dialog-head">
-          <h2 title={proof.name}>{proof.name}</h2>
-          <button type="button" className="mini" onClick={onClose}>Close</button>
-        </div>
-        <div className="proof-view">
-          {error ? <p className="form-error">{error}</p>
-            : !url ? <p className="muted">Loading…</p>
-            : isPdf ? <iframe src={url} title={proof.name} />
-            : <img src={url} alt={proof.name} />}
-        </div>
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
 /**
  * Receipts on a sales line: one button per attached file (opens it) and, for the encoder while the sheet is open,
- * an Attach button. `compact` shows icons only, for the table cell.
+ * a button that shows a QR code so the receipt can be photographed with a phone. `compact` shows icons only, for the table cell.
  */
-export function ReceiptAttach({ proofs, onFiles, ready, notReadyReason, busy, compact, label }: {
+export function ReceiptAttach({ proofs, capture, ready, notReadyReason, busy, compact, label }: {
   proofs: ProofRef[];
   /** Absent when receipts cannot be added (admin, or a locked sheet): the attached ones can still be opened. */
-  onFiles?: (files: File[]) => void;
+  capture?: { reportId: number; lineId?: number; onProofs: (proofs: ProofRef[]) => void };
   ready: boolean;
   notReadyReason: string;
   busy?: boolean;
@@ -82,8 +46,8 @@ export function ReceiptAttach({ proofs, onFiles, ready, notReadyReason, busy, co
   label: string;
 }) {
   const [view, setView] = useState<ProofRef | null>(null);
-  const pick = useRef<HTMLInputElement>(null);
-  const full = proofs.length >= 4;
+  const [qr, setQr] = useState(false);
+  const full = proofs.length >= 10;
   return (
     <span className="receipts receipt-attach">
       {proofs.map((p, i) => (
@@ -92,16 +56,13 @@ export function ReceiptAttach({ proofs, onFiles, ready, notReadyReason, busy, co
         </button>
       ))}
       {proofs.length > 0 && <span className="print-only">{proofs.length} attached</span>}
-      {onFiles && (
-        <>
-          <input ref={pick} type="file" hidden multiple accept="image/jpeg,image/png,image/webp,application/pdf" aria-label={`${label}: choose receipt files`}
-            onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ""; if (f.length) onFiles(f); }} />
-          <button type="button" className="mini no-print" disabled={busy || !ready || full} onClick={() => pick.current?.click()}
-            title={full ? "At most 4 receipts per line" : ready ? "Attach a photo or PDF of the payment" : notReadyReason} aria-label={`${label}: attach receipt`}>
-            <Icon name="upload" />{compact ? "" : "Attach receipt"}
-          </button>
-        </>
+      {capture && (
+        <button type="button" className="mini no-print" disabled={busy || !ready || full || !capture.lineId} onClick={() => setQr(true)}
+          title={full ? "At most 10 receipts per line" : ready ? "Show a QR code: scan it with your phone to photograph the receipt" : notReadyReason} aria-label={`${label}: add receipt with phone`}>
+          <Icon name="qr" />{compact ? "" : "Scan receipt"}
+        </button>
       )}
+      {qr && capture?.lineId && <CaptureDialog title={`Receipt: ${label}`} reportId={capture.reportId} kind="incomes" lineId={capture.lineId} initial={proofs} onProofs={capture.onProofs} onClose={() => setQr(false)} />}
       {view && <ProofPreview proof={view} onClose={() => setView(null)} />}
     </span>
   );

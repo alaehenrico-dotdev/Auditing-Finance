@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { formatPeso, toCents, type SheetTotals } from "./lib/money";
 import { CATEGORY_LABEL, PAYMENT_LABEL } from "./lib/labels";
+import { liquidationOf } from "./lib/liquidation";
 import type { ExpenseLine, IncomeLine, ReportDto } from "./types";
 import "./print-sheet.css";
 
@@ -44,6 +45,7 @@ export function PrintSheet(p: Props) {
     return () => window.removeEventListener("beforeprint", set);
   }, []);
   const exps = p.expenses.filter(used);
+  const done = p.expenses.filter((l) => l.status === "DONE");
   const incs = p.incomes.filter(used);
 
   return (
@@ -103,6 +105,30 @@ export function PrintSheet(p: Props) {
           <tfoot><tr><td colSpan={5}>Total Gastos</td><td className="amt">{peso(t.totalGastos)}</td>{p.showStatus && <td />}</tr></tfoot>
         </table>
       </section>
+
+      {p.showStatus && done.length > 0 && (
+        <section className="ps-section">
+          <h2>Liquidation <small>money released, what was spent, sukli returned</small></h2>
+          <table className="ps-table">
+            <colgroup><col className="n" /><col /><col className="ref" /><col className="amt" /><col /><col className="amt" /><col className="amt" /></colgroup>
+            <thead><tr><th className="n">#</th><th>Name</th><th>Slip #</th><th className="amt">Given</th><th>Spent on</th><th className="amt">Spent</th><th className="amt">Sukli</th></tr></thead>
+            <tbody>
+              {done.map((l, i) => { const q = liquidationOf(l); return (
+                <tr key={i}>
+                  <td className="n">{i + 1}</td>
+                  <td>{l.name}</td>
+                  <td>{l.slip?.number ?? l.receiptNo}</td>
+                  <td className="amt">{peso(q.given)}</td>
+                  <td>{q.items.length ? q.items.map((it) => `${it.label} ${peso(it.cents)}`).join(", ") : q.text}</td>
+                  <td className="amt">{peso(q.spent)}</td>
+                  <td className="amt">{peso(q.sukli)}</td>
+                </tr>
+              ); })}
+            </tbody>
+            <tfoot><tr><td colSpan={3}>Total</td><td className="amt">{peso(done.reduce((n, l) => n + liquidationOf(l).given, 0))}</td><td /><td className="amt">{peso(done.reduce((n, l) => n + liquidationOf(l).spent, 0))}</td><td className="amt">{peso(done.reduce((n, l) => n + liquidationOf(l).sukli, 0))}</td></tr></tfoot>
+          </table>
+        </section>
+      )}
 
       <section className="ps-section ps-cash">
         <div className="ps-remarks">
