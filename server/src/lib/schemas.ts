@@ -93,8 +93,6 @@ export function dropBlankLines(b: SaveBody): SaveBody {
 export function publishProblems(b: SaveBody): string[] {
   const p: string[] = [];
   if (b.expenses.length === 0 && b.incomes.length === 0) p.push("The sheet is empty.");
-  const noName = (ls: { name: string }[]) => ls.filter((l) => l.name === "").length;
-  if (noName(b.expenses)) p.push(`${noName(b.expenses)} expense line(s) have an amount but no name.`);
-  if (noName(b.incomes)) p.push(`${noName(b.incomes)} sales line(s) have an amount but no name.`);
+  // Missing names or slip numbers are shown to the encoder as warnings but never stop a submit.
   return p;
 }
