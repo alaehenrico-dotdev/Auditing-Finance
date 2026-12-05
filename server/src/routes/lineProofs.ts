@@ -1,0 +1,133 @@
+import { randomBytes } from "node:crypto";
+import { Router } from "express";
+import { prisma } from "../db.js";
+import { audit } from "../lib/audit.js";
+import { incomeDto, livePhotos } from "../lib/reportDto.js";
+import { LineError } from "../lib/lineDiff.js";
+import { displayName, sniffProof, type ProofKind } from "../lib/proofFile.js";
+import { BadImage, optimizeProof } from "../lib/proofImage.js";
+import { removeFiles, writeProof } from "../lib/proofStore.js";
+import { canEdit } from "../lib/workflow.js";
+import { requireRole, wrap } from "../middleware/auth.js";
+import { proofUpload } from "../middleware/upload.js";
+import { CAPTURE_MINUTES, LINE_MAX_RECEIPTS, hashToken } from "./capture.js";
+import { denied, fail, loadVisible } from "./sheetAccess.js";
+
+/** Receipts on a sheet's lines: attach to a sales line, list, hide, and the QR link for phone capture. */
+export const lineProofsRouter = Router();
+
+/**
+ * Attaches receipts (a photo or PDF of the payment, for example a GCash screenshot) to one sales line.
+ * Only while the sheet is the encoder's to edit. Receipts are never deleted.
+ */
+const INCOME_PROOF_MAX = 10;
+lineProofsRouter.post("/:id/incomes/:lineId/proofs", requireRole("ENCODER"), proofUpload, wrap(async (req, res) => {
+  const files: Express.Multer.File[] = Array.isArray(req.files) ? req.files : [];
+  const r = await loadVisible(req, res);
+  if (!r) return;
+  if (denied(res, canEdit(r.status))) return;
+  const lineId = Number(req.params.lineId);
+  if (!Number.isInteger(lineId) || lineId < 1) return fail(res, 400, "Bad sales line id.");
+  const line = r.incomes.find((l) => l.id === lineId);
+  if (!line) return fail(res, 404, "Sales line not found on this sheet.");
+  if (files.length < 1) return fail(res, 400, "Choose a photo or PDF to attach.");
+  if (line.proofs.length + files.length > INCOME_PROOF_MAX) return fail(res, 400, `A sales line can have at most ${INCOME_PROOF_MAX} receipts.`);
+  const kinds: ProofKind[] = [];
+  for (const f of files) {
+    const k = sniffProof(f.buffer);
+    if (!k) return fail(res, 400, `"${displayName(f.originalname)}" is not a photo or PDF. Attach a JPG, PNG, WebP or PDF.`);
+    kinds.push(k);
+  }
+  const written: string[] = [];
+  try {
+    const stored: { storedName: string; sha256: string; file: Express.Multer.File; kind: ProofKind; size: number }[] = [];
+    for (const [i, file] of files.entries()) {
+      const prep = await optimizeProof(file.buffer, kinds[i]);
+      if (!prep) throw new BadImage(displayName(file.originalname));
+      const w = await writeProof(prep.buf, prep.kind);
+      written.push(w.storedName);
+      stored.push({ ...w, file, kind: prep.kind, size: prep.buf.length });
+    }
+    const updated = await prisma.$transaction(async (tx) => {
+      // Re-checked inside the transaction: the sheet may have been published while the files were uploading.
+      const open = await tx.report.count({ where: { id: r.id, status: { in: ["DRAFT", "RETURNED"] } } });
+      if (open !== 1) throw new LineError("This sheet was just published or approved, so receipts can no longer be added. Reload.");
+      for (const p of stored) {
+        await tx.proofFile.create({
+          data: {
+            incomeLineId: line.id, originalName: displayName(p.file.originalname), storedName: p.storedName,
+            mime: p.kind.mime, size: p.size, sha256: p.sha256, uploadedById: req.user!.id,
+          },
+        });
+      }
+      await audit(tx, req.user!.id, "RECEIPT", r.id, { lineNo: line.lineNo, name: line.name, kind: "sale", added: stored.length, receipts: line.proofs.length + stored.length });
+      return tx.incomeLine.findUniqueOrThrow({ where: { id: line.id }, include: { proofs: livePhotos } });
+    });
+    res.json({ line: incomeDto(updated, r.reportDate) });
+  } catch (e) {
+    await removeFiles(written);
+    if (e instanceof BadImage) return fail(res, 400, e.message);
+    if (e instanceof LineError) return fail(res, e.status, e.message);
+    throw e;
+  }
+}));
+
+/** Finds one expense or sales line on a sheet the signed-in person may see. */
+function lineOf(r: NonNullable<Awaited<ReturnType<typeof loadVisible>>>, kind: string, lineId: number) {
+  if (kind === "expenses") return r.expenses.find((l) => l.id === lineId);
+  if (kind === "incomes") return r.incomes.find((l) => l.id === lineId);
+  return undefined;
+}
+
+/** The receipts a line has right now. The PC checks this every few seconds while the QR code is showing. */
+lineProofsRouter.get("/:id/:kind/:lineId/proofs", wrap(async (req, res) => {
+  const r = await loadVisible(req, res);
+  if (!r) return;
+  const lineId = Number(req.params.lineId);
+  const line = Number.isInteger(lineId) ? lineOf(r, String(req.params.kind), lineId) : undefined;
+  if (!line) return fail(res, 404, "Line not found on this sheet.");
+  res.json({ proofs: line.proofs.map((p) => ({ id: p.id, name: p.originalName, mime: p.mime, size: p.size, at: p.createdAt.toISOString() })) });
+}));
+
+/**
+ * Takes a receipt off a line (the X on its picture). It is only hidden: the file and its row stay, and who removed it and
+ * when is recorded, so no receipt is ever really deleted. Allowed only while receipts can still be added.
+ */
+lineProofsRouter.delete("/:id/:kind/:lineId/proofs/:proofId", requireRole("ENCODER"), wrap(async (req, res) => {
+  const r = await loadVisible(req, res);
+  if (!r) return;
+  const kind = String(req.params.kind);
+  const lineId = Number(req.params.lineId);
+  const proofId = Number(req.params.proofId);
+  const line = Number.isInteger(lineId) ? lineOf(r, kind, lineId) : undefined;
+  if (!line || !Number.isInteger(proofId)) return fail(res, 404, "Line not found on this sheet.");
+  if (kind === "expenses" && (line as { status: string }).status !== "PENDING") return fail(res, 409, "This expense is already marked Done, so its receipts are locked.");
+  if (kind === "incomes" && denied(res, canEdit(r.status))) return;
+  const proof = line.proofs.find((p) => p.id === proofId);
+  if (!proof) return fail(res, 404, "Receipt not found on this line.");
+  await prisma.$transaction(async (tx) => {
+    const n = await tx.proofFile.updateMany({ where: { id: proof.id, removedAt: null }, data: { removedAt: new Date(), removedById: req.user!.id } });
+    if (n.count !== 1) return;
+    await audit(tx, req.user!.id, "RECEIPT", r.id, { lineNo: line.lineNo, name: line.name, kind: kind === "expenses" ? "expense" : "sale", removed: 1, file: proof.originalName, receipts: line.proofs.length - 1 });
+  });
+  res.json({ proofs: line.proofs.filter((p) => p.id !== proofId).map((p) => ({ id: p.id, name: p.originalName, mime: p.mime, size: p.size, at: p.createdAt.toISOString() })) });
+}));
+
+/** Makes the 15-minute link behind the QR code. The token itself is returned once and never stored, only its hash. */
+lineProofsRouter.post("/:id/:kind/:lineId/capture", requireRole("ENCODER"), wrap(async (req, res) => {
+  const r = await loadVisible(req, res);
+  if (!r) return;
+  const kind = String(req.params.kind);
+  const lineId = Number(req.params.lineId);
+  const line = Number.isInteger(lineId) ? lineOf(r, kind, lineId) : undefined;
+  if (!line) return fail(res, 404, "Line not found on this sheet. Save the sheet first.");
+  if (kind === "expenses" && (line as { status: string }).status !== "PENDING") return fail(res, 409, "This expense is already marked Done.");
+  if (kind === "incomes" && denied(res, canEdit(r.status))) return;
+  if (line.proofs.length >= LINE_MAX_RECEIPTS) return fail(res, 400, `A line can have at most ${LINE_MAX_RECEIPTS} receipts.`);
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + CAPTURE_MINUTES * 60 * 1000);
+  await prisma.captureToken.create({
+    data: { tokenHash: hashToken(token), createdById: req.user!.id, expiresAt, ...(kind === "expenses" ? { expenseLineId: line.id } : { incomeLineId: line.id }) },
+  });
+  res.status(201).json({ token, expiresAt: expiresAt.toISOString() });
+}));

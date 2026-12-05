@@ -21,7 +21,7 @@ proofsRouter.get("/:id", wrap(async (req, res) => {
   const u = req.user!;
   const r = (p?.expenseLine ?? p?.incomeLine)?.report;
   const visible = p && r && (u.role === "ADMIN" ? r.status !== "DRAFT" : r.preparedById === u.id);
-  if (!p || !visible) return void res.status(404).json({ error: "File not found." });
+  if (!p || p.removedAt || !visible) return void res.status(404).json({ error: "File not found." });
   res.type(p.mime);
   res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(p.originalName)}`);
   res.setHeader("Cache-Control", "private, max-age=3600");

@@ -3,25 +3,27 @@ import { Router, type Request, type Response } from "express";
 import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
 import { computeReport } from "../lib/reportMath.js";
-import { expenseDto, incomeDto, reportInclude, toDto, toSummary } from "../lib/reportDto.js";
+import { expenseDto, reportInclude, toDto, toSummary } from "../lib/reportDto.js";
 import { LineError, planExpenseSave, planIncomeSave } from "../lib/lineDiff.js";
 import { displayName, sniffProof, type ProofKind } from "../lib/proofFile.js";
+import { BadImage, optimizeProof } from "../lib/proofImage.js";
 import { removeFiles, writeProof } from "../lib/proofStore.js";
 import { formatSlip, parseSlipNumber } from "../lib/slipNumber.js";
-import { createBody, dropBlankLines, publishProblems, reasonBody, saveBody, settleBody, type SaveBody } from "../lib/schemas.js";
+import { createBody, dropBlankLines, isRealDate, publishProblems, reasonBody, saveBody, settleBody, type SaveBody } from "../lib/schemas.js";
 import { canApprove, canEdit, canPublish, canReopen, canReturn, type Check } from "../lib/workflow.js";
 import { requireAuth, requireRole, wrap } from "../middleware/auth.js";
 import { requirePasswordChanged } from "../middleware/passwordGate.js";
 import { proofUpload } from "../middleware/upload.js";
 import { config } from "../config.js";
+import { livePhotos } from "../lib/reportDto.js";
+import { lineProofsRouter } from "./lineProofs.js";
+import { denied, fail, load, loadVisible } from "./sheetAccess.js";
 
 export const reportsRouter = Router();
 reportsRouter.use(requireAuth, requirePasswordChanged);
+reportsRouter.use(lineProofsRouter);
 
 const toDate = (s: string) => new Date(`${s}T00:00:00.000Z`);
-const fail = (res: Response, status: number, error: string, extra?: object) => void res.status(status).json({ error, ...extra });
-const denied = (res: Response, c: Check) => (c.ok ? false : (fail(res, 409, c.reason), true));
-
 /** Sheet number as people read it: the Nth sheet made. Database ids skip numbers (test or failed inserts), so they are never shown. */
 async function numbered<T extends { id: number }>(d: T): Promise<T & { no: number }> {
   return { ...d, no: await prisma.report.count({ where: { id: { lte: d.id } } }) };
@@ -33,22 +35,6 @@ async function numberedMany<T extends { id: number }>(rows: T[]): Promise<(T & {
   const upTo = await prisma.report.findMany({ where: { id: { lte: Math.max(...rows.map((r) => r.id)) } }, select: { id: true }, orderBy: { id: "asc" } });
   const no = new Map(upTo.map((r, i) => [r.id, i + 1]));
   return rows.map((r) => ({ ...r, no: no.get(r.id) ?? 0 }));
-}
-
-async function load(id: number) {
-  return prisma.report.findUnique({ where: { id }, include: reportInclude });
-}
-
-/** Loads the report named in the URL and applies who-can-see-what; sends the error itself if not allowed. */
-async function loadVisible(req: Request, res: Response) {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 1 || id > 2147483647) return void fail(res, 400, "Bad report id.");
-  const r = await load(id);
-  const u = req.user!;
-  // Admins never see drafts: a sheet is not the admin's business until it is published.
-  const visible = r && (u.role === "ADMIN" ? r.status !== "DRAFT" : r.preparedById === u.id);
-  if (!r || !visible) return void fail(res, 404, "Report not found.");
-  return r;
 }
 
 /**
@@ -173,7 +159,12 @@ reportsRouter.get("/pending/expenses", wrap(async (req, res) => {
   const u = req.user!;
   const where: Prisma.ExpenseLineWhereInput = { status: "PENDING", report: u.role === "ADMIN" ? { status: { not: "DRAFT" } } : { preparedById: u.id } };
   const { skip, take } = pageParams(req);
-  const [lines, total, sum] = await Promise.all([
+  // Overdue = released before this day (the browser works out today minus the deadline). A line without its own date uses its sheet's.
+  const cut = typeof req.query.overdueBefore === "string" && /^\d{4}-\d{2}-\d{2}$/.test(req.query.overdueBefore) && isRealDate(req.query.overdueBefore) ? new Date(`${req.query.overdueBefore}T00:00:00.000Z`) : null;
+  const overdueWhere: Prisma.ExpenseLineWhereInput = cut
+    ? { ...where, OR: [{ lineDate: { lt: cut } }, { lineDate: null, report: { ...(where.report as object), reportDate: { lt: cut } } }] }
+    : { id: -1 };
+  const [lines, total, sum, overdue] = await Promise.all([
     prisma.expenseLine.findMany({
       where,
       include: { report: { select: { id: true, reportDate: true, status: true } } },
@@ -182,12 +173,14 @@ reportsRouter.get("/pending/expenses", wrap(async (req, res) => {
     }),
     prisma.expenseLine.count({ where }),
     prisma.expenseLine.aggregate({ where, _sum: { amount: true } }),
+    prisma.expenseLine.count({ where: overdueWhere }),
   ]);
   res.json({
     total,
+    overdue,
     totalAmount: (sum._sum.amount ?? new Prisma.Decimal(0)).toFixed(2),
     lines: lines.map((l) => ({
-      id: l.id, reportId: l.report.id, reportDate: l.report.reportDate.toISOString().slice(0, 10), reportStatus: l.report.status,
+      id: l.id, reportId: l.report.id, reportDate: l.report.reportDate.toISOString().slice(0, 10), date: (l.lineDate ?? l.report.reportDate).toISOString().slice(0, 10), reportStatus: l.report.status,
       lineNo: l.lineNo, name: l.name, category: l.category, receiptNo: l.receiptNo ?? "", amount: l.amount.toFixed(2),
     })),
   });
@@ -213,7 +206,6 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
   // Parked: nothing new can be marked Done. Putting an old Done line back to Pending stays possible so none is stranded.
   if (done && !config.enableSettle) return fail(res, 403, "Marking an expense Done is switched off. Record the remit as a line in Pumasok na Pera.");
   if (done && new Prisma.Decimal(returned).gt(line.amount)) return fail(res, 400, `The returned sukli cannot be more than the ${line.amount.toFixed(2)} given.`);
-  if (done && new Prisma.Decimal(returned).isZero() && note.length < 3) return fail(res, 400, "Nothing was returned, so please add a note saying why.");
   if ((line.status === "DONE") === done) return fail(res, 409, done ? "This line is already marked Done." : "This line is already Pending.");
   if (!done && reason.length < 3) return fail(res, 400, "Please give a reason for putting it back to Pending.");
   if (!done && files.length) return fail(res, 400, "Receipts can only be attached when marking an expense done.");
@@ -238,11 +230,13 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
   // Files are written first and removed again if the database step fails, so a failed save leaves nothing behind.
   const written: string[] = [];
   try {
-    const stored: { storedName: string; sha256: string; file: Express.Multer.File; kind: ProofKind }[] = [];
+    const stored: { storedName: string; sha256: string; file: Express.Multer.File; kind: ProofKind; size: number }[] = [];
     for (const [i, file] of files.entries()) {
-      const w = await writeProof(file.buffer, kinds[i]);
+      const prep = await optimizeProof(file.buffer, kinds[i]);
+      if (!prep) throw new BadImage(displayName(file.originalname));
+      const w = await writeProof(prep.buf, prep.kind);
       written.push(w.storedName);
-      stored.push({ ...w, file, kind: kinds[i] });
+      stored.push({ ...w, file, kind: prep.kind, size: prep.buf.length });
     }
     const updated = await prisma.$transaction(async (tx) => {
       // The status in the filter means a double click (or two tabs) can only settle it once.
@@ -257,7 +251,7 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
         await tx.proofFile.create({
           data: {
             expenseLineId: line.id, originalName: displayName(p.file.originalname), storedName: p.storedName,
-            mime: p.kind.mime, size: p.file.size, sha256: p.sha256, uploadedById: req.user!.id,
+            mime: p.kind.mime, size: p.size, sha256: p.sha256, uploadedById: req.user!.id,
           },
         });
       }
@@ -277,68 +271,16 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
       });
       return tx.expenseLine.findUniqueOrThrow({
         where: { id: line.id },
-        include: { settledBy: { select: { id: true, name: true } }, slip: true, proofs: { orderBy: { id: "asc" } } },
+        include: { settledBy: { select: { id: true, name: true } }, slip: true, proofs: livePhotos },
       });
     });
     res.json({ line: expenseDto(updated, r.reportDate) });
   } catch (e) {
     await removeFiles(written);
+    if (e instanceof BadImage) return fail(res, 400, e.message);
     if (e instanceof LineError) return fail(res, e.status, e.message);
     // The slip is unique per expense: if two people claim it at the same moment, the second one lands here.
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return fail(res, 409, "That slip was just used for another expense. Choose a different slip.");
-    throw e;
-  }
-}));
-
-/**
- * Attaches receipts (a photo or PDF of the payment, for example a GCash screenshot) to one sales line.
- * Only while the sheet is the encoder's to edit. Receipts are never deleted.
- */
-const INCOME_PROOF_MAX = 4;
-reportsRouter.post("/:id/incomes/:lineId/proofs", requireRole("ENCODER"), proofUpload, wrap(async (req, res) => {
-  const files: Express.Multer.File[] = Array.isArray(req.files) ? req.files : [];
-  const r = await loadVisible(req, res);
-  if (!r) return;
-  if (denied(res, canEdit(r.status))) return;
-  const lineId = Number(req.params.lineId);
-  if (!Number.isInteger(lineId) || lineId < 1) return fail(res, 400, "Bad sales line id.");
-  const line = r.incomes.find((l) => l.id === lineId);
-  if (!line) return fail(res, 404, "Sales line not found on this sheet.");
-  if (files.length < 1) return fail(res, 400, "Choose a photo or PDF to attach.");
-  if (line.proofs.length + files.length > INCOME_PROOF_MAX) return fail(res, 400, `A sales line can have at most ${INCOME_PROOF_MAX} receipts.`);
-  const kinds: ProofKind[] = [];
-  for (const f of files) {
-    const k = sniffProof(f.buffer);
-    if (!k) return fail(res, 400, `"${displayName(f.originalname)}" is not a photo or PDF. Attach a JPG, PNG, WebP or PDF.`);
-    kinds.push(k);
-  }
-  const written: string[] = [];
-  try {
-    const stored: { storedName: string; sha256: string; file: Express.Multer.File; kind: ProofKind }[] = [];
-    for (const [i, file] of files.entries()) {
-      const w = await writeProof(file.buffer, kinds[i]);
-      written.push(w.storedName);
-      stored.push({ ...w, file, kind: kinds[i] });
-    }
-    const updated = await prisma.$transaction(async (tx) => {
-      // Re-checked inside the transaction: the sheet may have been published while the files were uploading.
-      const open = await tx.report.count({ where: { id: r.id, status: { in: ["DRAFT", "RETURNED"] } } });
-      if (open !== 1) throw new LineError("This sheet was just published or approved, so receipts can no longer be added. Reload.");
-      for (const p of stored) {
-        await tx.proofFile.create({
-          data: {
-            incomeLineId: line.id, originalName: displayName(p.file.originalname), storedName: p.storedName,
-            mime: p.kind.mime, size: p.file.size, sha256: p.sha256, uploadedById: req.user!.id,
-          },
-        });
-      }
-      await audit(tx, req.user!.id, "RECEIPT", r.id, { lineNo: line.lineNo, name: line.name, kind: "sale", added: stored.length, receipts: line.proofs.length + stored.length });
-      return tx.incomeLine.findUniqueOrThrow({ where: { id: line.id }, include: { proofs: { orderBy: { id: "asc" } } } });
-    });
-    res.json({ line: incomeDto(updated, r.reportDate) });
-  } catch (e) {
-    await removeFiles(written);
-    if (e instanceof LineError) return fail(res, e.status, e.message);
     throw e;
   }
 }));
