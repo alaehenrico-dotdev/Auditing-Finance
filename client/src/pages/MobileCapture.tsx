@@ -91,7 +91,7 @@ export function MobileCapture() {
         {thumbs.length > 0 && (
           <>
             <p className="cap-note">{thumbs.length} photo{thumbs.length === 1 ? "" : "s"} sent. {thumbs.length === 1 ? "It" : "They"} now show on the computer.</p>
-            <div className="cap-thumbs">{thumbs.map((u) => <img key={u} src={u} alt="" />)}</div>
+            <div className="cap-thumbs">{thumbs.filter((u) => u.startsWith("blob:")).map((u) => <img key={u} src={u} alt="" />)}</div>
           </>
         )}
       </section>
