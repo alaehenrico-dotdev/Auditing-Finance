@@ -138,7 +138,12 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const [remarks, setRemarks] = useState(init.remarks);
   const [expenses, setExpenses] = useState<ExpenseLine[]>(init.expenses);
   const [incomes, setIncomes] = useState<IncomeLine[]>(init.incomes);
-  const [deck, setDeck] = useState<Slot[]>(() => buildDeck(init.expenses, init.incomes));
+  const [deckRaw, setDeck] = useState<Slot[]>(() => buildDeck(init.expenses, init.incomes));
+  /** A card can only point at a line that exists (a line removed in the Classic layout must never crash the Cards one). */
+  const deck = useMemo(
+    () => deckRaw.filter((d) => d.idx < (d.kind === "e" ? expenses.length : incomes.length)),
+    [deckRaw, expenses.length, incomes.length],
+  );
   /** Mark done / sukli is parked (lib/features.ts). A sheet that already has Done lines still shows them, so no figure is hidden. */
   const hasDone = expenses.some((l) => l.status === "DONE");
   const showStatus = SETTLE_ENABLED || hasDone;
@@ -339,6 +344,11 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     window.print();
   };
   const layout = useLayout();
+  useEffect(() => {
+    if (layout !== "cards") return;
+    setDeck(buildDeck(expenses, incomes));
+    setPos(0);
+  }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const expensesCard = (
     <section className="card">
@@ -552,7 +562,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   /** Cards still waiting to be remitted (expenses not Done yet), by position in the deck. */
   const pendingPos = deck.flatMap((d, p) => (d.kind === "e" && expenses[d.idx].status === "PENDING" && !isBlankLine(expenses[d.idx]) ? [p] : []));
   const jumpPending = () => { const n = pendingPos.find((p) => p > cur) ?? pendingPos[0]; if (n !== undefined) setPos(n); };
-  const historyItems: HistItem[] = deck.map((d, p) => {
+  const historyItems: HistItem[] = layout !== "cards" ? [] : deck.map((d, p) => {
     if (d.kind === "e") {
       const r = expenses[d.idx];
       return { date: r.date || report.reportDate, p, kind: "e", status: r.status === "DONE" ? "done" : "pending", name: r.name, slip: r.status === "DONE" && r.slip ? r.slip.number : r.receiptNo, amount: money(toCents(r.amount)), sub: CATEGORY_LABEL[r.category], extra: "" };
@@ -560,7 +570,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     const r = incomes[d.idx];
     return { date: r.date || report.reportDate, p, kind: "i", status: "sale", name: r.name, slip: "", amount: money(toCents(r.amount)), sub: [r.area, r.vehicle, PAYMENT_LABEL[r.paymentType]].filter(Boolean).join(" · "), extra: r.ref };
   });
-  const deckCard = (
+  const deckCard = layout !== "cards" ? null : (
     <section className="input-card deck" aria-label="Input">
       <div className="deck-switcher no-print" role="tablist" aria-label="Cards">
         {deck.map((d, p) => {
