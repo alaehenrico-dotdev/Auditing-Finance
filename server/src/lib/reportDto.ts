@@ -1,4 +1,5 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import { varianceNote } from "./variance.js";
 import { formatSlip } from "./slipNumber.js";
 
 /** The receipts a line shows: the ones taken off it (hidden, never deleted) are left out. */
@@ -7,6 +8,7 @@ export const livePhotos = { where: { removedAt: null }, orderBy: { id: "asc" } }
 export const reportInclude = {
   expenses: { orderBy: { lineNo: "asc" }, include: { settledBy: { select: { id: true, name: true } }, slip: true, proofs: livePhotos } },
   incomes: { orderBy: { lineNo: "asc" }, include: { proofs: livePhotos } },
+  cashIns: { orderBy: { lineNo: "asc" } },
   preparedBy: { select: { id: true, name: true } },
   approvedBy: { select: { id: true, name: true } },
   returnedBy: { select: { id: true, name: true } },
@@ -28,7 +30,10 @@ export function expenseDto(l: FullReport["expenses"][number], sheetDate: Date) {
     amount: money(l.amount),
     status: l.status,
     returnedAmount: money(l.returnedAmount),
+    liquidatedAmount: money(l.liquidatedAmount),
+    returnedExcess: money(l.returnedExcess),
     returnNote: l.returnNote ?? "",
+    liquidationRemarks: l.liquidationRemarks ?? "",
     settledAt: iso(l.settledAt),
     settledBy: l.settledBy,
     slip: l.slip ? { id: l.slip.id, number: formatSlip(l.slip.id) } : null,
@@ -51,6 +56,17 @@ export function incomeDto(l: FullReport["incomes"][number], sheetDate: Date) {
 }
 
 /** Decimals leave the server as strings: JSON numbers would reintroduce float rounding. */
+/** Cash confirmed at approval, the difference from the expected amount, and the automatic note for it. All worked out here. */
+function receivedFigures(r: FullReport) {
+  if (r.receivedCash === null) return { receivedCash: null, variance: null, varianceNote: "" };
+  const pending = r.expenses.filter((l) => l.status === "PENDING").reduce((n, l) => n.plus(l.amount), new Prisma.Decimal(0));
+  return {
+    receivedCash: money(r.receivedCash),
+    variance: money(r.receivedCash.minus(r.moneyRemit)),
+    varianceNote: varianceNote(r.moneyRemit, r.receivedCash, pending),
+  };
+}
+
 export function toDto(r: FullReport) {
   return {
     id: r.id,
@@ -62,17 +78,20 @@ export function toDto(r: FullReport) {
     otApproved: r.otApproved,
     otApprovedBy: r.otApprovedBy ?? "",
     allowance: money(r.allowance),
+    ...receivedFigures(r),
     remarks: r.remarks ?? "",
     totals: {
       totalBenta: money(r.totalBenta),
       cashBenta: money(r.cashBenta),
       nonCashBenta: money(r.nonCashBenta),
       totalGastos: money(r.totalGastos),
+      cashIn: money(r.cashIn),
       moneyRemit: money(r.moneyRemit),
       totalRemitted: money(r.totalRemitted),
     },
     expenses: r.expenses.map((l) => expenseDto(l, r.reportDate)),
     incomes: r.incomes.map((l) => incomeDto(l, r.reportDate)),
+    cashIns: r.cashIns.map((c) => ({ id: c.id, name: c.source, note: c.note ?? "", amount: money(c.amount) })),
     preparedBy: r.preparedBy,
     publishedAt: iso(r.publishedAt),
     approvedBy: r.approvedBy,

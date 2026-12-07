@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { liquidationOf, parseItems } from "./liquidation";
+import { accountedFor, liquidationOf, parseItems } from "./liquidation";
 
 describe("liquidation summary", () => {
   it("splits the note the Mark done dialog writes into items", () => {
@@ -13,5 +13,10 @@ describe("liquidation summary", () => {
     const q = liquidationOf({ amount: "500.00", returnedAmount: "100.00", returnNote: "Fare 400.00" });
     expect(q).toMatchObject({ given: 50000, sukli: 10000, spent: 40000, text: "" });
     expect(q.items).toEqual([{ label: "Fare", cents: 40000 }]);
+  });
+  it("a Pending expense shows what was saved so far, not a final sukli", () => {
+    const q = accountedFor({ amount: "870.00", status: "PENDING", returnedAmount: "0.00", returnedExcess: "200.00", liquidatedAmount: "500.00", returnNote: "Fare 300.00 · Waiting fee 200.00" });
+    expect(q).toMatchObject({ given: 87000, spent: 50000, sukli: 20000 });
+    expect(q.items).toHaveLength(2);
   });
 });

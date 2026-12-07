@@ -8,7 +8,7 @@ import "../slips.css";
 
 const PER_SHEET = 8;
 
-/** The printable approval slips: 8 per A4 sheet (2 across, 4 down), numbered from the saved batch. */
+/** The printable cash advance slips: 8 per A4 sheet (2 across, 4 down), numbered from the saved batch. */
 export function SlipPrint() {
   const { user, loading } = useAuth();
   const { id } = useParams();
@@ -44,12 +44,12 @@ export function SlipPrint() {
                 <header>
                   <img src="/alaeh-logo.png" alt="" />
                   <div>
-                    <strong>APPROVAL SLIP</strong>
+                    <strong>CASH ADVANCE SLIP</strong>
                     <small>Ala Eh Product Ventures</small>
                   </div>
                   <div className="slip-no"><small>No.</small>{s.number}</div>
                 </header>
-                <div className="slip-line"><span>Date</span><i /></div>
+                <div className="slip-line"><span>Date / time issued</span><i /></div>
                 <div className="slip-line"><span>Name</span><i /></div>
                 <div className="slip-line"><span>Purpose</span><i /></div>
                 <div className="slip-line"><span>Amount ₱</span><i /></div>
@@ -57,7 +57,7 @@ export function SlipPrint() {
                   <div><i /><span>Approved by</span></div>
                   <div><i /><span>Received by</span></div>
                 </div>
-                <footer>Return this slip with the receipt and any sukli. · Printed {printedOn}</footer>
+                <footer>Valid for 24 hours from the time issued. Return this slip with the receipt and any sukli. · Printed {printedOn}</footer>
               </article>
             ))}
           </section>

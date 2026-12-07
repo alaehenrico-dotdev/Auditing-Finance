@@ -166,6 +166,14 @@ button.danger { background: var(--red); border-color: var(--red); color: #fff; }
 
 /* Lists */
 .open-row { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
+.daily { display: grid; gap: 8px; margin-bottom: 16px; }
+.daily-bar { display: flex; align-items: stretch; background: var(--card); box-shadow: 0 1px 3px rgba(30, 25, 10, .12); }
+.daily-bar label { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; padding: 0 20px; min-height: 60px; cursor: pointer; }
+.daily-bar label span { font-size: 18px; font-weight: 400; color: var(--ink); text-transform: none; letter-spacing: 0; }
+/* The native date input sits invisibly over the text, so the shown date is the control. */
+.daily-bar input[type="date"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.daily-bar:focus-within { box-shadow: 0 0 0 2px var(--gold); }
+.daily-bar button { border-radius: 0; padding: 0 32px; font-size: 18px; font-weight: 500; }
 .stats { display: flex; gap: 40px; }
 .stats > div { display: grid; }
 .stats strong { font-size: 28px; }
@@ -752,7 +760,7 @@ img { max-width: 100%; }
   .input-card > [role="tabpanel"] + [role="tabpanel"] { margin-top: 8px; }
 }
 
-/* ---------- Cards layout: lines styled like the approval slip ---------- */
+/* ---------- Cards layout: lines styled like the cash advance slip ---------- */
 .slip-list-card { display: grid; gap: 10px; }
 .slip-list-card > h2 { margin: 0; }
 .req-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
@@ -823,7 +831,7 @@ img { max-width: 100%; }
 /* the "Nagastos? / Pumasok?" card */
 .req-slip.chooser { min-height: 440px; align-content: start; }
 .chooser-q { margin: 0; padding-top: 28px; text-align: center; color: var(--muted); }
-.chooser-box { margin: auto; width: min(420px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px; background: var(--card); border: 1px solid var(--ink); border-radius: 6px; box-shadow: 0 8px 20px rgba(30, 25, 10, .22); }
+.chooser-box { margin: auto; width: min(420px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px; background: var(--card); border: 0; border-radius: 6px; box-shadow: 0 8px 20px rgba(30, 25, 10, .22); }
 .chooser-box button { justify-content: center; padding: 14px 10px; font-size: 16px; font-weight: 700; }
 .deck-totals { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; padding: 10px 6px 0; border-top: 2px solid var(--ink); font-size: 13px; }
 .deck-totals strong { font-variant-numeric: tabular-nums; margin-left: 4px; }
@@ -898,7 +906,8 @@ img { max-width: 100%; }
 @media (min-width: 1100px) { .cards-layout > .history-card { align-self: stretch; contain: size; } }
 .hist-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .hist-head h2 { margin: 0; }
-.hist-search { width: 100%; }
+.hist-search { width: 100%; border: 0; border-radius: 8px; height: 36px; padding: 0 12px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.hist-search:focus { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 55%, transparent); }
 .hist-filters { display: flex; flex-wrap: wrap; gap: 6px; }
 .hist-chip { height: 28px; padding: 0 10px; border-radius: 999px; background: transparent; color: var(--ink); border: 1px solid var(--line); font-size: 12px; font-weight: 600; }
 .hist-chip span { font-size: 11px; opacity: .7; }
@@ -975,12 +984,24 @@ td.date-cell { padding-left: 4px; padding-right: 4px; }
 .liq-sum strong { font-variant-numeric: tabular-nums; }
 @media (prefers-color-scheme: dark) { .liq-sum { background: rgba(255,255,255,.06); } }
 
-/* Liquidation items: "Fare - 50" */
-.liq-items { list-style: none; margin: 4px 0 6px; padding: 0; display: grid; gap: 6px; }
-.liq-items li { display: grid; grid-template-columns: 1fr auto 140px auto; gap: 8px; align-items: center; }
-.liq-items .liq-dash { opacity: .6; }
+/* Mark done dialog: items in two columns (name, amount) under one header row; the totals read top to bottom. */
+.liq-cols, .liq-items li { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem 28px; gap: 8px; align-items: center; }
+.liq-cols { margin-top: 2px; padding-right: 0; }
+.field .liq-cols > span { font-size: 11px; }
+.field .liq-cols > span:nth-child(2) { text-align: right; padding-right: 2px; }
+.liq-items { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 2px; }
 .liq-items .rm { width: 28px; height: 28px; }
-.liq-add { justify-self: start; }
+.liq-add { justify-self: start; margin-top: 2px; }
+.settle-box { gap: 8px; padding: 16px 18px; }
+.settle-box h2 { margin: 0; }
+.settle-box p { margin: 0; }
+.liq-tally { margin: 2px 0 6px; padding: 8px 12px; display: grid; gap: 4px; border-radius: 8px; background: rgba(0,0,0,.04); font-size: 14px; }
+.liq-tally > div { display: flex; justify-content: space-between; gap: 12px; }
+.liq-tally dt { color: var(--muted); }
+.liq-tally dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.liq-tally .total { padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+.liq-tally .total dt { color: var(--ink); font-weight: 600; }
+@media (prefers-color-scheme: dark) { .liq-tally { background: rgba(255,255,255,.06); } }
 
 /* Liquidation deadline badge on Pending lines */
 .due { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; white-space: nowrap; background: color-mix(in srgb, var(--green) 18%, var(--card)); color: var(--green); }
@@ -1195,3 +1216,55 @@ table.ledger .c-refr { width: 156px; }
 .shell-bar button.ghost:not(.signout):hover { background: rgba(255, 255, 255, .14); }
 .shell-bar .fr-brand img { border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 255, 255, .25), 0 0 14px rgba(214, 170, 70, .35); }
 @media (max-width: 700px) { .shell-bar, :root[data-theme] .shell-bar { margin: 6px 6px 0; top: 6px; border-radius: 18px; } }
+
+/* Starting cash and Cash in cards */
+.start-amount { margin: 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cashin-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 10px; }
+.cashin-list li { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem 28px; gap: 6px 8px; align-items: center; }
+.cashin-list .cashin-note { grid-column: 1 / -1; }
+.cashin-list .rm { width: 28px; height: 28px; }
+.cashin-total { margin: 6px 0 0; display: flex; justify-content: space-between; font-size: 14px; }
+.cashin-total strong { font-variant-numeric: tabular-nums; }
+.cards-cash { gap: 12px; }
+
+/* Returned-sheets notice: a tab that rises out of the My sheets card, no border. */
+.sheets-stack { display: grid; gap: 0; }
+.sheets-stack .banner.tab { justify-self: stretch; border: 0; border-radius: 12px 12px 0 0; padding: 9px 22px; margin: 0; font-weight: 500; }
+.sheets-stack .card.has-tab { border-top-left-radius: 0; border-top-right-radius: 0; }
+.daily-bar label { gap: 14px; }
+.daily-bar label .ico { flex: none; color: var(--gold, #b8892b); }
+
+/* Remitted cards: the header is the toggle. */
+.rem-toggle { all: unset; display: block; width: 100%; cursor: pointer; box-sizing: border-box; }
+.rem-toggle:focus-visible { outline: 2px solid var(--gold, #b8892b); outline-offset: 2px; border-radius: 6px; }
+.rem-toggle .hist-top { display: flex; align-items: baseline; gap: 10px; }
+.rem-toggle .hist-top strong { flex: 1; min-width: 0; }
+.rem-chev { color: var(--muted); font-size: 14px; transition: transform .15s; transform: rotate(-90deg); }
+.rem-chev.open { transform: none; }
+@media (prefers-reduced-motion: reduce) { .rem-chev { transition: none; } }
+
+/* Remitted panel: a light wash of the logo gold so the white cards inside stand out. */
+.remitted-card { background: color-mix(in srgb, var(--gold) 16%, var(--card)); }
+.remitted-card .rem-list { padding: 6px 8px 10px 4px; }
+.remitted-card .hist-search { margin: 2px 0 8px; width: 100%; box-sizing: border-box; }
+
+/* History moves up beside the sheet's empty space (set by FinanceReport when the gap is large). */
+@media (min-width: 1100px) {
+  .cards-layout.hist-wide { grid-template-areas: "input remitted remitted" "history history cash" "sign sign cash"; }
+  .cards-layout.hist-wide > .history-card { contain: none; align-self: start; min-height: 360px; max-height: 560px; }
+}
+
+/* Cards stacked behind the front slip: two yellow tones from the logo gold. */
+.deck-front::before { background: color-mix(in srgb, var(--gold) 34%, var(--card)); border-color: color-mix(in srgb, var(--gold) 45%, var(--card)); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.deck-front::after { background: color-mix(in srgb, var(--gold) 22%, var(--card)); border-color: color-mix(in srgb, var(--gold) 35%, var(--card)); backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* When History moves up, Remitted stretches to the slip card's height so both bottoms line up. */
+@media (min-width: 1100px) {
+  .cards-layout.hist-wide > .cards-remitted { align-self: stretch; contain: size; min-height: 340px; display: flex; flex-direction: column; }
+  .cards-layout.hist-wide > .cards-remitted > .card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .cards-layout.hist-wide .remitted-card .rem-list { flex: 1; min-height: 0; max-height: none; }
+}
+
+/* Open Sheet: the gold block leans in from the date area with a slanted left edge. */
+.daily-bar button { clip-path: polygon(26px 0, 100% 0, 100% 100%, 0 100%); padding: 0 34px 0 52px; margin-left: -10px; transition: filter .15s; }
+.daily-bar button:hover:not(:disabled) { filter: brightness(1.06); }

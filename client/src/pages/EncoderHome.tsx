@@ -1,5 +1,4 @@
 import { useCallback, useState } from "react";
-import { Icon } from "../Icon";
 import { useNavigate } from "react-router-dom";
 import { NetworkError, api } from "../api";
 import { useAuth } from "../auth";
@@ -9,7 +8,8 @@ import { usePagedList } from "../hooks/usePagedList";
 import { Pager } from "../Pager";
 import { PendingList } from "./PendingList";
 import { SETTLE_ENABLED } from "../lib/features";
-import { ReportTable } from "./ReportTable";
+import { ReportTable, longDate } from "./ReportTable";
+import { Icon } from "../Icon";
 
 const today = () => {
   const d = new Date();
@@ -63,34 +63,34 @@ export function EncoderHome() {
 
   return (
     <main className="page">
-      <section className="card">
-        <h2>Daily sheet</h2>
-        <div className="open-row">
-          <label className="field">
-            <span>Date</span>
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      <section className="daily" aria-label="Daily sheet">
+        <div className="daily-bar">
+          <label>
+            <Icon name="calendar" size={22} />
+            <span>{date ? longDate(date) : "Select a date"}</span>
+            <input type="date" value={date} aria-label="Date" onClick={(e) => e.currentTarget.showPicker?.()} onChange={(e) => setDate(e.target.value)} />
           </label>
-          <button onClick={open} disabled={busy || !date}><Icon name="file" />Open / start sheet</button>
+          <button onClick={open} disabled={busy || !date}>Open Sheet</button>
         </div>
-        <p className="muted small">Opens the sheet for that day, or starts a new one if there isn't one yet.</p>
         {error && <p className="form-error" role="alert">{error}</p>}
         {offline && <p className="muted small">Offline: showing the last list kept on this device.</p>}
       </section>
 
+      {SETTLE_ENABLED && <PendingList base="/reports" canSettle />}
+
+      <div className="sheets-stack">
       {needsAttention.length > 0 && (
-        <div className="banner returned">
+        <div className="banner returned tab" role="status">
           {needsAttention.length} sheet(s) were returned by the admin and need fixing: {needsAttention.map((r) => r.reportDate).join(", ")}.
         </div>
       )}
-
-      {SETTLE_ENABLED && <PendingList base="/reports" canSettle />}
-
-      <section className="card">
+      <section className={`card ${needsAttention.length > 0 ? "has-tab" : ""}`}>
         <h2>My sheets</h2>
         {list.error && <p className="form-error" role="alert">{list.error}</p>}
         {rows === null ? <p className="empty">{list.error ? "" : "Loading…"}</p> : <ReportTable rows={rows} base="/reports" />}
         <Pager page={list.page} pageSize={list.pageSize} total={list.total} loading={list.loading} onPage={list.goToPage} onPageSize={list.setPageSize} label="My sheets pages" />
       </section>
+      </div>
     </main>
   );
 }

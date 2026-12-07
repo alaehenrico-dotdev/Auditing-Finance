@@ -34,6 +34,14 @@ describe("computeReport", () => {
     expect(computeReport(input).moneyRemit.toString()).toBe("1600.5");
   });
 
+  it("counts cash in toward the remit but not toward Total Benta", () => {
+    const base = computeReport(input);
+    const r = computeReport({ ...input, cashIns: [{ amount: "1000.00" }, { amount: 250 }] });
+    expect(r.cashIn.toString()).toBe("1250");
+    expect(r.totalBenta.toString()).toBe(base.totalBenta.toString());
+    expect(r.moneyRemit.minus(base.moneyRemit).toString()).toBe("1250");
+  });
+
   it("is zero for an empty sheet", () => {
     expect(computeReport({ allowance: 0, incomes: [], expenses: [] }).moneyRemit.isZero()).toBe(true);
   });

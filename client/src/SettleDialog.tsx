@@ -6,14 +6,20 @@ import { SlipInput } from "./SlipInput";
 import { useAvailableSlips } from "./hooks/useAvailableSlips";
 import { cleanAmount, formatPeso, toCents } from "./lib/money";
 import { SLIP_STATE_TEXT, slipState } from "./lib/slips";
+import { parseItems } from "./lib/liquidation";
 import { loadSettleDraft, saveSettleDraft } from "./lib/settleDraft";
 import type { ProofRef } from "./types";
 
+const itemsFromNote = (note: string) => {
+  const parsed = parseItems(note).items.map((it) => ({ label: it.label, amount: (it.cents / 100).toFixed(2) }));
+  return parsed.length ? parsed : [{ label: "", amount: "" }];
+};
+
 /**
- * Asked when an expense is marked Done: the approval slip the money was released against, how much sukli came back,
+ * Asked when an expense is marked Done: the cash advance slip the money was released against, how much sukli came back,
  * and a photo of the receipt, taken with a phone by scanning a QR code (where the money was spent).
  */
-export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = [], defaultSlip = "", onCancel, onConfirm, onProofs }: {
+export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = [], defaultSlip = "", onCancel, onConfirm, onSaveProgress, savedNote = "", savedRemarks = "", onProofs }: {
   name: string;
   reportId: number;
   lineId: number;
@@ -25,15 +31,22 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
   /** What the encoder already typed in the sheet's Slip # column; offered here so it is not typed twice. */
   defaultSlip?: string;
   onCancel: () => void;
-  onConfirm: (returned: string, note: string, slip: string) => void;
+  onConfirm: (returned: string, note: string, slip: string, remarks: string) => void;
+  /** Saves the amount spent so far (not yet Done), so the Pending list shows the remaining balance. */
+  onSaveProgress?: (spent: string, note: string, remarks: string) => void;
+  /** Remarks saved earlier. */
+  savedRemarks?: string;
+  /** The items saved earlier ("Fare 50.00 · Food 120.00"), used when nothing was typed on this device. */
+  savedNote?: string;
   /** A photo arrived from the phone. */
   onProofs?: (proofs: ProofRef[]) => void;
 }) {
   // Picked up where the encoder left off if the dialog was closed before Mark done was pressed.
   const [saved] = useState(() => loadSettleDraft(lineId));
   const [slip, setSlip] = useState(saved?.slip || defaultSlip);
-  const [items, setItems] = useState(saved?.items ?? [{ label: "", amount: "" }]);
+  const [items, setItems] = useState(saved?.items ?? itemsFromNote(savedNote));
   useEffect(() => { saveSettleDraft(lineId, { slip, items }); }, [lineId, slip, items]);
+  const [remarks, setRemarks] = useState(savedRemarks);
   const [received, setReceived] = useState(proofs.length);
   const [touched, setTouched] = useState(false);
   const { available } = useAvailableSlips();
@@ -48,7 +61,7 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
   const returned = (back / 100).toFixed(2);
   // The list says whether the slip is really an unused one; if it could not be loaded (offline) the server decides.
   const sState = slipState(slip, available?.set ?? null);
-  const slipProblem = sState === "ok" || sState === "unknown" ? (slip.trim() === "" ? "Enter the number printed on the approval slip." : "") : sState === "empty" ? "Enter the number printed on the approval slip." : SLIP_STATE_TEXT[sState];
+  const slipProblem = sState === "ok" || sState === "unknown" ? (slip.trim() === "" ? "Enter the number printed on the cash advance slip." : "") : sState === "empty" ? "Enter the number printed on the cash advance slip." : SLIP_STATE_TEXT[sState];
   const problem =
     slipProblem ? slipProblem
     : filled.some((it) => it.label.trim() === "") ? "Give each amount a name, for example Fare."
@@ -65,19 +78,19 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
         <p className="muted small">Given ₱ {formatPeso(given)}. Liquidate it: the slip, the amount spent and a photo of the receipt.</p>
 
         <div className="field">
-          <span>Approval slip number</span>
-          <SlipInput value={slip} onChange={setSlip} available={available} label="Approval slip number" autoFocus onBlur={() => setTouched(true)} />
+          <span>Cash advance slip number</span>
+          <SlipInput value={slip} onChange={setSlip} available={available} label="Cash advance slip number" autoFocus onBlur={() => setTouched(true)} />
           {slip.trim() !== "" && sState === "ok" && <small className="slip-hint ok">{SLIP_STATE_TEXT.ok}</small>}
         </div>
 
         <div className="field">
           <span>Liquidation: what was spent</span>
+          <div className="liq-cols" aria-hidden="true"><span>Name</span><span>Amount (₱)</span></div>
           <ul className="liq-items">
             {items.map((it, i) => (
               <li key={i}>
                 <input className="liq-label" placeholder="e.g. Fare" maxLength={40} value={it.label} aria-label={`Item ${i + 1} name`}
                   onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-                <span className="liq-dash">-</span>
                 <input className="num liq-amt" inputMode="decimal" placeholder="0.00" value={it.amount} aria-label={`Item ${i + 1} amount`}
                   onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, amount: cleanAmount(e.target.value) } : x)))} />
                 <button type="button" className="rm" aria-label={`Remove item ${i + 1}`} disabled={items.length === 1 && !it.label && !it.amount}
@@ -87,10 +100,15 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
           </ul>
           <button type="button" className="ghost dark mini liq-add" onClick={() => setItems([...items, { label: "", amount: "" }])}>+ Add item</button>
         </div>
-        <div className="liq-sum" aria-live="polite">
-          <span>Given <strong>₱ {formatPeso(given)}</strong></span>
-          <span>Spent <strong>₱ {formatPeso(Math.min(used, given))}</strong></span>
-          <span>Sukli to return <strong>₱ {formatPeso(back)}</strong></span>
+        <dl className="liq-tally" aria-live="polite">
+          <div><dt>Given</dt><dd>₱ {formatPeso(given)}</dd></div>
+          <div><dt>Spent</dt><dd>₱ {formatPeso(Math.min(used, given))}</dd></div>
+          <div className="total"><dt>Sukli to return</dt><dd>₱ {formatPeso(back)}</dd></div>
+        </dl>
+
+        <div className="field">
+          <span>Remarks (optional)</span>
+          <input maxLength={191} value={remarks} onChange={(e) => setRemarks(e.target.value)} aria-label="Remarks" />
         </div>
 
         <div className="field">
@@ -100,7 +118,8 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
 
         {problem && (touched || filled.length > 0) ? <p className="form-error">{problem}</p> : null}
         <div className="review-actions">
-          <button disabled={busy || !!problem} onClick={() => onConfirm(returned, note, slip.trim())}><Icon name="check" />Mark done</button>
+          <button disabled={busy || !!problem} onClick={() => onConfirm(returned, note, slip.trim(), remarks.trim())}><Icon name="check" />Mark done</button>
+          {onSaveProgress && <button className="ghost dark" disabled={busy || used > given} onClick={() => onSaveProgress((used / 100).toFixed(2), note, remarks.trim())}>Save progress</button>}
           <button className="ghost dark" onClick={onCancel}><Icon name="x" />Cancel</button>
         </div>
       </section>

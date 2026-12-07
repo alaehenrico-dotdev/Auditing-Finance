@@ -1,6 +1,6 @@
 {
   "name": "@ala-eh/finance-server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Express + TypeScript API for the Auditing & Finance System",
   "main": "dist/server.js",
@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/server.js",
     "seed": "tsx prisma/seed.ts",
+    "seed:dev": "tsx prisma/seed.dev.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",

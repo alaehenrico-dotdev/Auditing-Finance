@@ -1,8 +1,9 @@
 import { toCents } from "./money";
-import type { ExpenseLine, IncomeInput, IncomeLine, ReportDto, SavePayload } from "../types";
+import type { CashInLine, ExpenseLine, IncomeInput, IncomeLine, ReportDto, SavePayload } from "../types";
 
 /** A new expense always starts Pending: the money is out until the person remits. */
-export const newExpense = (): ExpenseLine => ({ name: "", category: "OTHER", receiptNo: "", date: "", amount: "", status: "PENDING", returnedAmount: "0.00", returnNote: "", settledAt: null, settledBy: null, slip: null, proofs: [] });
+export const newExpense = (): ExpenseLine => ({ name: "", category: "OTHER", receiptNo: "", date: "", amount: "", status: "PENDING", returnedAmount: "0.00", liquidatedAmount: "0.00", returnedExcess: "0.00", returnNote: "", liquidationRemarks: "", settledAt: null, settledBy: null, slip: null, proofs: [] });
+export const newCashIn = (): CashInLine => ({ name: "", note: "", amount: "" });
 export const newIncome = (): IncomeLine => ({ date: "", name: "", area: "", vehicle: "", paymentType: "CASH", ref: "", amount: "" });
 
 /** A saved "0.00" would look like data; show it as an empty cell instead. */
@@ -11,7 +12,7 @@ export const expenseRows = (ls: ExpenseLine[]) => (ls.length ? ls.map((l) => ({ 
 
 export interface Fields {
   branch: string; timeStart: string; timeEnd: string; otApproved: boolean; otBy: string;
-  allowance: string; remarks: string; expenses: ExpenseLine[]; incomes: IncomeLine[];
+  allowance: string; remarks: string; expenses: ExpenseLine[]; incomes: IncomeLine[]; cashIns: CashInLine[];
 }
 
 export function buildPayload(f: Fields): SavePayload {
@@ -22,6 +23,7 @@ export function buildPayload(f: Fields): SavePayload {
     expenses: f.expenses.map((e) => ({ id: e.id, name: e.name, category: e.category, receiptNo: e.receiptNo, date: e.date || undefined, amount: e.amount })),
     // Receipts are attached through their own upload; only the line's id is sent so it keeps them.
     incomes: f.incomes.map((l): IncomeInput => ({ id: l.id, date: l.date || undefined, name: l.name, area: l.area, vehicle: l.vehicle, paymentType: l.paymentType, ref: l.ref, amount: l.amount })),
+    cashIns: f.cashIns.map((c) => ({ name: c.name, note: c.note, amount: c.amount })),
   };
 }
 
@@ -32,6 +34,7 @@ export function seedFields(report: ReportDto, draft: SavePayload | null): Fields
     otBy: report.otApprovedBy, allowance: shown(report.allowance), remarks: report.remarks,
     expenses: expenseRows(report.expenses),
     incomes: report.incomes.length ? report.incomes.map((l) => ({ ...l, amount: shown(l.amount) })) : [newIncome()],
+    cashIns: report.cashIns.map((c) => ({ ...c, amount: shown(c.amount) })),
   };
   if (!draft) return server;
   const known = new Map(report.expenses.map((l) => [l.id, l]));
@@ -49,15 +52,18 @@ export function seedFields(report: ReportDto, draft: SavePayload | null): Fields
     branch: draft.branch, timeStart: draft.timeStart, timeEnd: draft.timeEnd, otApproved: draft.otApproved,
     otBy: draft.otApprovedBy, allowance: draft.allowance === "0" ? "" : draft.allowance, remarks: draft.remarks,
     expenses: expenses.length ? expenses : [newExpense()],
+    cashIns: draft.cashIns ?? [],
     incomes: draft.incomes.length ? draft.incomes.map((l): IncomeLine => { const srv = l.id !== undefined ? knownIncomes.get(l.id) : undefined; return srv ? { ...l, date: l.date ?? srv.date, proofs: srv.proofs } : { ...l, date: l.date ?? "", id: undefined }; }) : [newIncome()],
   };
 }
 
 export const isBlankLine = (e: { name: string; amount: string }) => e.name.trim() === "" && toCents(e.amount) === 0;
 
-/** Cards layout: one slip per card, in the order they were started. A slot points at a line in expenses or incomes. */
-export type Slot = { kind: "e" | "i"; idx: number };
-export const buildDeck = (exps: ExpenseLine[], incs: IncomeLine[]): Slot[] => [
+/** Cards layout: one slip per card, in the order they were started. A slot points at a line in expenses, incomes or cash ins; "s" is the single starting cash card. */
+export type Slot = { kind: "e" | "i" | "c" | "s"; idx: number };
+export const buildDeck = (exps: ExpenseLine[], incs: IncomeLine[], cashIns: CashInLine[] = [], hasStart = false): Slot[] => [
+  ...(hasStart ? [{ kind: "s", idx: 0 } as Slot] : []),
   ...exps.flatMap((e, idx): Slot[] => (e.status === "DONE" || !isBlankLine(e) ? [{ kind: "e", idx }] : [])),
   ...incs.flatMap((l, idx): Slot[] => (!isBlankLine(l) ? [{ kind: "i", idx }] : [])),
+  ...cashIns.flatMap((c, idx): Slot[] => (!isBlankLine(c) ? [{ kind: "c", idx }] : [])),
 ];

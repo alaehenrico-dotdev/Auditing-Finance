@@ -64,10 +64,12 @@ export const api = {
   get: (id: number) => request<{ report: ReportDto }>("GET", `/reports/${id}`),
   save: (id: number, p: SavePayload) => request<{ report: ReportDto }>("PUT", `/reports/${id}`, p),
   publish: (id: number) => request<{ report: ReportDto }>("POST", `/reports/${id}/publish`),
-  approve: (id: number) => request<{ report: ReportDto }>("POST", `/reports/${id}/approve`),
+  approve: (id: number, received?: string) => request<{ report: ReportDto }>("POST", `/reports/${id}/approve`, received === undefined ? {} : { received }),
   sendBack: (id: number, reason: string) => request<{ report: ReportDto }>("POST", `/reports/${id}/return`, { reason }),
   reopen: (id: number, reason: string) => request<{ report: ReportDto }>("POST", `/reports/${id}/reopen`, { reason }),
   pending: (offset = 0, limit = 10) => request<PendingPage>("GET", `/reports/pending/expenses?offset=${offset}&limit=${limit}&overdueBefore=${overdueBefore()}`),
+  liquidated: (reportId: number, lineId: number, amount: string, note: string, remarks: string) =>
+    request<{ liquidated: string; returnedExcess: string; balance: string }>("POST", `/reports/${reportId}/expenses/${lineId}/liquidated`, { amount, note, remarks }),
   settle: (reportId: number, lineId: number, input: SettleInput) => {
     const path = `/reports/${reportId}/expenses/${lineId}/settle`;
     if (!input.done) return request<{ line: ExpenseLine }>("POST", path, { done: false, reason: input.reason ?? "" });
@@ -77,6 +79,7 @@ export const api = {
     form.set("returned", input.returned ?? "0");
     form.set("note", input.note ?? "");
     form.set("slip", input.slip ?? "");
+    form.set("remarks", input.remarks ?? "");
     for (const f of input.files ?? []) form.append("proofs", f);
     return request<{ line: ExpenseLine }>("POST", path, form);
   },

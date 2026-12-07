@@ -43,6 +43,13 @@ export const incomeLine = z.object({
   amount,
 });
 
+export const cashInLine = z.object({
+  /** Where the cash came from. */
+  name: text(191),
+  note: text(191).default(""),
+  amount,
+});
+
 export const saveBody = z.object({
   branch: text(80).default(""),
   timeStart: time.default(""),
@@ -53,20 +60,29 @@ export const saveBody = z.object({
   remarks: text(2000).default(""),
   expenses: z.array(expenseLine).max(300),
   incomes: z.array(incomeLine).max(300),
+  cashIns: z.array(cashInLine).max(100).default([]),
 });
 export type SaveBody = z.infer<typeof saveBody>;
 
 /** A flag that arrives as JSON (true) or as a multipart text field ("true"). */
 const flag = z.union([z.boolean(), z.enum(["true", "false"]).transform((v) => v === "true")]);
 
+/** Progress on a Pending expense: the total spent so far and the excess already handed back. */
+export const liquidateBody = z.object({ amount, returned: amount.optional(), remarks: text(191).default(""), /** What was spent, item by item ("Fare 50.00 · Food 120.00"). */ note: text(191).default("") });
+
+/** What the admin actually received when approving; left out means it matched the expected amount. */
+export const approveBody = z.object({ received: amount.optional() });
+
 export const settleBody = z.object({
   done: flag,
-  /** The approval slip number the money was released against (required when marking Done). */
+  /** The cash advance slip number the money was released against (required when marking Done). */
   slip: z.string().trim().max(20).default(""),
   /** Why it is going back to Pending. */
   reason: z.string().trim().max(1000).default(""),
   /** Sukli: how much of the money the person gave back. */
   returned: amount.default("0"),
+  /** Remarks typed while liquidating. */
+  remarks: text(191).default(""),
   /** Required when nothing was returned. */
   note: text(191).default(""),
 });
@@ -86,13 +102,13 @@ const isBlank = (l: { name: string; amount: string }) => l.name === "" && Number
 
 /** Empty lines are scratch rows on the sheet; they are not saved. */
 export function dropBlankLines(b: SaveBody): SaveBody {
-  return { ...b, expenses: b.expenses.filter((l) => !isBlank(l)), incomes: b.incomes.filter((l) => !isBlank(l)) };
+  return { ...b, expenses: b.expenses.filter((l) => !isBlank(l)), incomes: b.incomes.filter((l) => !isBlank(l)), cashIns: b.cashIns.filter((l) => !isBlank(l)) };
 }
 
 /** What must be true before a sheet can be handed to the admin. Returns human-readable problems. */
 export function publishProblems(b: SaveBody): string[] {
   const p: string[] = [];
-  if (b.expenses.length === 0 && b.incomes.length === 0) p.push("The sheet is empty.");
+  if (b.expenses.length === 0 && b.incomes.length === 0 && b.cashIns.length === 0) p.push("The sheet is empty.");
   // Missing names or slip numbers are shown to the encoder as warnings but never stop a submit.
   return p;
 }

@@ -21,10 +21,16 @@ export interface ExpenseLine {
   status: ExpenseStatus;
   /** Sukli: how much of `amount` came back when the line was marked Done. */
   returnedAmount: string;
+  /** How much of `amount` is accounted for with spending so far (the whole of it, less sukli, once Done). */
+  liquidatedAmount: string;
+  /** Excess cash handed back: before the line is Done, and the sukli once it is. */
+  returnedExcess: string;
   returnNote: string;
+  /** Remarks typed while liquidating. */
+  liquidationRemarks: string;
   settledAt: string | null;
   settledBy: Person;
-  /** The approval slip the money was released against (set when the line is Done). */
+  /** The cash advance slip the money was released against (set when the line is Done). */
   slip?: SlipRef | null;
   /** Receipt photos/PDFs attached when the line was marked Done. */
   proofs?: ProofRef[];
@@ -59,27 +65,38 @@ export interface SavePayload {
   remarks: string;
   expenses: ExpenseInput[];
   incomes: IncomeInput[];
+  cashIns: CashInLine[];
 }
 
-export interface Totals { totalBenta: string; cashBenta: string; nonCashBenta: string; totalGastos: string; moneyRemit: string; totalRemitted: string }
+/** Cash that came in but is not a sale: a float or a top-up. Counts toward the remit, not Total Benta. */
+export interface CashInLine { name: string; note: string; amount: string }
+
+export interface Totals { totalBenta: string; cashBenta: string; nonCashBenta: string; totalGastos: string; cashIn: string; moneyRemit: string; totalRemitted: string }
 /** What the encoder says when marking an expense Done or putting it back. */
 export interface SettleInput {
   done: boolean;
   reason?: string;
   returned?: string;
   note?: string;
-  /** Slip number from the printed approval slip (required when done). */
+  remarks?: string;
+  /** Slip number from the printed cash advance slip (required when done). */
   slip?: string;
   /** Receipt photos or PDFs (at least one is needed when done and none are attached yet). */
   files?: File[];
 }
 
 export interface ReportDto extends Omit<SavePayload, "expenses" | "incomes"> {
+  /** True when the starting cash was carried from an earlier approved sheet (then it is read-only). */
+  startingCarried: boolean;
   expenses: ExpenseLine[];
   incomes: IncomeLine[];
   id: number;
   /** Sheet number shown to people (the Nth sheet made), not the database id. */
   no: number;
+  /** Cash the admin confirmed receiving at approval, how far it is from the expected Money Remit, and the automatic note. Null until approved. */
+  receivedCash: string | null;
+  variance: string | null;
+  varianceNote: string;
   reportDate: string;
   status: Status;
   totals: Totals;
@@ -123,6 +140,18 @@ export interface PendingExpense {
   category: ExpenseCategory;
   receiptNo: string;
   amount: string;
+  /** Spending accounted for so far, and what is left of `amount` to account for. */
+  liquidated: string;
+  /** Excess cash already handed back. */
+  returnedExcess: string;
+  balance: string;
+  /** Sheet number as printed, the items spent so far ("Fare 50.00 · Food 120.00"), photos attached, and who last saved progress. */
+  sheetNo: number;
+  note: string;
+  remarks: string;
+  receipts: number;
+  progressAt: string | null;
+  progressBy: string | null;
 }
 
 /** One page of the sheet list. `returned` (encoder) names every sheet the admin sent back, whatever the page. */

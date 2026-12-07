@@ -43,9 +43,11 @@ export interface SheetTotals {
   nonCashBenta: number;
   byPayment: Record<PaymentType, number>;
   allowance: number;
-  /** Allowance + cash sales (the "=" line on the paper form). */
+  /** Starting cash + cash sales (the "=" line on the paper form). */
   cashAvailable: number;
   totalGastos: number;
+  /** Cash that came in but is not a sale. */
+  cashIn: number;
   byCategory: Record<ExpenseCategory, number>;
   /** Expected cash to hand over. */
   moneyRemit: number;
@@ -54,13 +56,14 @@ export interface SheetTotals {
 }
 
 /**
- *   Money Remit = Allowance + Cash Benta - Total Gastos + Sukli
+ *   Money Remit = Starting cash + Cash Benta + Cash in - Total Gastos + Sukli
  * Gas is an expense category, so it is inside Total Gastos (and shown on its own line).
  */
 export function computeSheet(args: {
   incomes: { payment: PaymentType; amount: string }[];
   expenses: { category: ExpenseCategory; amount: string }[];
   allowance: string;
+  cashIns?: { amount: string }[];
   /** Returned sukli of the Done expense lines. */
   returned?: { amount: string }[];
 }): SheetTotals {
@@ -75,7 +78,8 @@ export function computeSheet(args: {
   const allowance = toCents(args.allowance);
   const totalGastos = Object.values(byCategory).reduce((a, b) => a + b, 0);
   const totalRemitted = (args.returned ?? []).reduce((a, r) => a + toCents(r.amount), 0);
-  const moneyRemit = allowance + cashBenta - totalGastos + totalRemitted;
+  const cashIn = (args.cashIns ?? []).reduce((a, r) => a + toCents(r.amount), 0);
+  const moneyRemit = allowance + cashBenta + cashIn - totalGastos + totalRemitted;
 
   return {
     totalBenta,
@@ -85,6 +89,7 @@ export function computeSheet(args: {
     allowance,
     cashAvailable: allowance + cashBenta,
     totalGastos,
+    cashIn,
     byCategory,
     moneyRemit,
     totalRemitted,

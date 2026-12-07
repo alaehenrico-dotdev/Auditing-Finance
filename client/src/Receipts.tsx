@@ -21,12 +21,12 @@ export function ReceiptButtons({ proofs }: { proofs: ProofRef[] }) {
   );
 }
 
-/** Under a Done expense in the Nagastos table: its approval slip number (receipts are on the Remitted card). */
+/** Under a Done expense in the Nagastos table: its cash advance slip number (receipts are on the Remitted card). */
 export function Receipts({ line }: { line: ExpenseLine }) {
   if (!line.slip) return null;
   return (
     <div className="receipts">
-      {line.slip && <span className="slip-tag" title="Approval slip this money was released against">{line.slip.number}</span>}
+      {line.slip && <span className="slip-tag" title="Cash advance slip this money was released against">{line.slip.number}</span>}
     </div>
   );
 }

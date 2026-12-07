@@ -12,6 +12,8 @@ import { DueBadge } from "../DueBadge";
 import { clearSettleDraft } from "../lib/settleDraft";
 import { LIQUIDATION_DAYS } from "../lib/overdue";
 
+const updatedAt = (iso: string) => new Date(iso).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
 const CATEGORY_LABEL: Record<string, string> = { GAS: "Gas", SUPPLIES: "Supplies", FARE: "Fare", FOOD: "Food", ALLOWANCE: "Allowance", OTHER: "Other" };
 
 /**
@@ -27,12 +29,12 @@ export function PendingList({ base, canSettle }: { base: string; canSettle: bool
   const lines = list.data?.lines ?? null;
 
   const [settling, setSettling] = useState<PendingExpense | null>(null);
-  const done = async (l: PendingExpense, returned: string, note: string, slip: string) => {
+  const done = async (l: PendingExpense, returned: string, note: string, slip: string, remarks: string) => {
     setSettling(null);
     setBusyId(l.id);
     setError("");
     try {
-      await api.settle(l.reportId, l.id, { done: true, returned, note, slip });
+      await api.settle(l.reportId, l.id, { done: true, returned, note, slip, remarks });
       clearSettleDraft(l.id);
       list.reload();
     } catch (e) {
@@ -42,13 +44,24 @@ export function PendingList({ base, canSettle }: { base: string; canSettle: bool
     }
   };
 
+  const saveProgress = async (l: PendingExpense, spent: string, note: string, remarks: string) => {
+    setSettling(null);
+    setError("");
+    try {
+      await api.liquidated(l.reportId, l.id, spent, note, remarks);
+      list.reload();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save the liquidation.");
+    }
+  };
+
   const stillOut = toCents(list.data?.totalAmount ?? "0");
 
   return (
     <section className="card">
       <h2>Pending expenses <small>waiting for the person to remit</small></h2>
       {(error || list.error) && <p className="form-error" role="alert">{error || list.error}</p>}
-      {settling && <SettleDialog name={settling.name} amount={settling.amount} reportId={settling.reportId} lineId={settling.id} onCancel={() => setSettling(null)} defaultSlip={settling.receiptNo} onConfirm={(r, n, s) => done(settling, r, n, s)} />}
+      {settling && <SettleDialog name={settling.name} amount={settling.amount} reportId={settling.reportId} lineId={settling.id} onCancel={() => setSettling(null)} defaultSlip={settling.receiptNo} onConfirm={(r, n, s, rm) => done(settling, r, n, s, rm)} savedNote={settling.note} savedRemarks={settling.remarks} onSaveProgress={(spent, note, remarks) => saveProgress(settling, spent, note, remarks)} />}
       {lines === null ? (
         <p className="empty">Loading…</p>
       ) : lines.length === 0 ? (
@@ -59,19 +72,30 @@ export function PendingList({ base, canSettle }: { base: string; canSettle: bool
           <div className="scroll">
             <table className="list">
               <thead>
-                <tr><th>Name</th><th>Category</th><th>Given on</th><th>Deadline</th><th className="num">Amount</th><th /></tr>
+                <tr><th>Name</th><th>Category</th><th>Given on</th><th>Deadline</th><th className="num">Amount</th><th className="num">Liquidated</th><th className="num">Returned excess</th><th className="num">Balance</th><th className="num">Receipts</th><th>Last updated</th><th /></tr>
               </thead>
               <tbody>
                 {lines.map((l) => {
                   return (
                     <tr key={l.id}>
-                      <td><strong>{l.name}</strong></td>
+                      <td>
+                        <strong>{l.name}</strong>
+                        {l.receiptNo && <small className="muted"> · Slip {l.receiptNo}</small>}
+                        {l.note && <div className="muted small">{l.note}</div>}
+                        {l.remarks && <div className="muted small"><em>Remarks: {l.remarks}</em></div>}
+                      </td>
                       <td>{CATEGORY_LABEL[l.category] ?? l.category}</td>
                       <td>
                         <Link to={`${base}/${l.reportId}`}>{longDate(l.date)}</Link>
+                        <div className="muted small">Sheet #{l.sheetNo}</div>
                       </td>
                       <td><DueBadge date={l.date} /></td>
                       <td className="num">₱ {formatPeso(toCents(l.amount))}</td>
+                      <td className="num">₱ {formatPeso(toCents(l.liquidated))}</td>
+                      <td className="num">₱ {formatPeso(toCents(l.returnedExcess))}</td>
+                      <td className="num"><strong className={toCents(l.balance) === 0 ? "" : "due-late-text"}>₱ {formatPeso(toCents(l.balance))}</strong></td>
+                      <td className="num">{l.receipts === 0 ? "-" : l.receipts}</td>
+                      <td>{l.progressAt ? <>{updatedAt(l.progressAt)}<div className="muted small">{l.progressBy}</div></> : <span className="muted">Not started</span>}</td>
                       <td className="num">
                         {canSettle && <button className="mini" disabled={busyId === l.id} onClick={() => setSettling(l)}><Icon name="check" />Mark done</button>}
                       </td>

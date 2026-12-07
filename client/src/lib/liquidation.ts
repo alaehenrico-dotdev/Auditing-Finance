@@ -30,3 +30,9 @@ export function liquidationOf(l: Pick<ExpenseLine, "amount" | "returnedAmount" |
   const sukli = toCents(l.returnedAmount);
   return { given, sukli, spent: Math.max(0, given - sukli), ...parseItems(l.returnNote ?? "") };
 }
+
+/** The same figures for any expense: the final ones once Done, what was saved so far while Pending. */
+export function accountedFor(l: Pick<ExpenseLine, "amount" | "status" | "returnedAmount" | "returnedExcess" | "liquidatedAmount" | "returnNote">): Liquidation {
+  if (l.status === "DONE") return liquidationOf(l);
+  return { given: toCents(l.amount), sukli: toCents(l.returnedExcess), spent: toCents(l.liquidatedAmount), ...parseItems(l.returnNote ?? "") };
+}

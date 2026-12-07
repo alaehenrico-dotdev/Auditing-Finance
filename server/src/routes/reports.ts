@@ -9,7 +9,9 @@ import { displayName, sniffProof, type ProofKind } from "../lib/proofFile.js";
 import { BadImage, optimizeProof } from "../lib/proofImage.js";
 import { removeFiles, writeProof } from "../lib/proofStore.js";
 import { formatSlip, parseSlipNumber } from "../lib/slipNumber.js";
-import { createBody, dropBlankLines, isRealDate, publishProblems, reasonBody, saveBody, settleBody, type SaveBody } from "../lib/schemas.js";
+import { openingCash, previousClosing } from "../lib/cashCarry.js";
+import { varianceNote } from "../lib/variance.js";
+import { approveBody, createBody, dropBlankLines, isRealDate, liquidateBody, publishProblems, reasonBody, saveBody, settleBody, type SaveBody } from "../lib/schemas.js";
 import { canApprove, canEdit, canPublish, canReopen, canReturn, type Check } from "../lib/workflow.js";
 import { requireAuth, requireRole, wrap } from "../middleware/auth.js";
 import { requirePasswordChanged } from "../middleware/passwordGate.js";
@@ -25,8 +27,12 @@ reportsRouter.use(lineProofsRouter);
 
 const toDate = (s: string) => new Date(`${s}T00:00:00.000Z`);
 /** Sheet number as people read it: the Nth sheet made. Database ids skip numbers (test or failed inserts), so they are never shown. */
-async function numbered<T extends { id: number }>(d: T): Promise<T & { no: number }> {
-  return { ...d, no: await prisma.report.count({ where: { id: { lte: d.id } } }) };
+async function numbered<T extends { id: number; reportDate: string }>(d: T): Promise<T & { no: number; startingCarried: boolean }> {
+  const [no, previous] = await Promise.all([
+    prisma.report.count({ where: { id: { lte: d.id } } }),
+    previousClosing(prisma, toDate(d.reportDate), d.id),
+  ]);
+  return { ...d, no, startingCarried: previous !== null };
 }
 
 /** The same numbers for a whole page of rows in one query (instead of one count per row). */
@@ -43,6 +49,8 @@ async function numberedMany<T extends { id: number }>(rows: T[]): Promise<(T & {
  */
 async function applySave(tx: Prisma.TransactionClient, reportId: number, b: SaveBody) {
   const sheet = await tx.report.findUniqueOrThrow({ where: { id: reportId }, select: { reportDate: true } });
+  // Starting cash comes from the previous approved day. Only the first sheet (nothing approved before it) takes the figure typed.
+  const opening = (await previousClosing(tx, sheet.reportDate, reportId)) ?? new Prisma.Decimal(b.allowance);
   const dayOf = (d?: string) => (d ? toDate(d) : sheet.reportDate);
   const existing = await tx.expenseLine.findMany({ where: { reportId } });
   const plan = planExpenseSave(existing, b.expenses);
@@ -91,12 +99,19 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
     });
   }
 
+  // Cash in is not a sale and has no receipts, so its lines are simply replaced.
+  await tx.cashInLine.deleteMany({ where: { reportId } });
+  if (b.cashIns.length) {
+    await tx.cashInLine.createMany({ data: b.cashIns.map((c, i) => ({ reportId, lineNo: i + 1, source: c.name, note: c.note || null, amount: c.amount })) });
+  }
+
   // Sukli comes from the Done expense lines (frozen, so saving never changes it).
   const returned = await tx.expenseLine.findMany({ where: { reportId }, select: { returnedAmount: true } });
   const t = computeReport({
     allowance: b.allowance,
     incomes: b.incomes.map((l) => ({ paymentType: l.paymentType, amount: l.amount })),
     expenses: b.expenses.map((l) => ({ amount: l.amount })),
+    cashIns: b.cashIns.map((c) => ({ amount: c.amount })),
     returned: returned.map((l) => ({ amount: l.returnedAmount })),
   });
 
@@ -107,9 +122,9 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
     data: {
       branch: b.branch || null, timeStart: b.timeStart || null, timeEnd: b.timeEnd || null,
       otApproved: b.otApproved, otApprovedBy: b.otApproved ? b.otApprovedBy || null : null,
-      allowance: b.allowance, remarks: b.remarks || null,
+      allowance: opening, remarks: b.remarks || null,
       totalBenta: t.totalBenta, cashBenta: t.cashBenta, nonCashBenta: t.nonCashBenta,
-      totalGastos: t.totalGastos, moneyRemit: t.moneyRemit,
+      totalGastos: t.totalGastos, cashIn: t.cashIn, moneyRemit: t.moneyRemit,
       totalRemitted: t.totalRemitted,
     },
   });
@@ -125,6 +140,12 @@ function pageParams(req: Request) {
   return { skip: n(req.query.offset, 0), take: Math.min(100, Math.max(1, n(req.query.limit, 20))) };
 }
 
+// A sheet opened and left empty stays in the database (no hard deletes) but is not listed.
+const untouchedDraft: Prisma.ReportWhereInput = {
+  status: "DRAFT", expenses: { none: {} }, incomes: { none: {} },
+  allowance: 0, remarks: null, branch: null, timeStart: null, timeEnd: null,
+};
+
 reportsRouter.get("/", wrap(async (req, res) => {
   const u = req.user!;
   const status = typeof req.query.status === "string" ? req.query.status : undefined;
@@ -133,7 +154,7 @@ reportsRouter.get("/", wrap(async (req, res) => {
   const where: Prisma.ReportWhereInput =
     u.role === "ADMIN"
       ? { status: filter && filter !== "DRAFT" ? filter : { not: "DRAFT" } }
-      : { preparedById: u.id, ...(filter ? { status: filter } : {}) };
+      : { preparedById: u.id, ...(filter ? { status: filter } : {}), NOT: untouchedDraft };
   const { skip, take } = pageParams(req);
   const [rows, total, approved, returned] = await Promise.all([
     prisma.report.findMany({ where, include: reportInclude, orderBy: { reportDate: "desc" }, skip, take }),
@@ -167,7 +188,7 @@ reportsRouter.get("/pending/expenses", wrap(async (req, res) => {
   const [lines, total, sum, overdue] = await Promise.all([
     prisma.expenseLine.findMany({
       where,
-      include: { report: { select: { id: true, reportDate: true, status: true } } },
+      include: { report: { select: { id: true, reportDate: true, status: true } }, progressBy: { select: { name: true } }, proofs: { where: { removedAt: null }, select: { id: true } } },
       orderBy: [{ report: { reportDate: "asc" } }, { lineNo: "asc" }],
       skip, take,
     }),
@@ -175,15 +196,48 @@ reportsRouter.get("/pending/expenses", wrap(async (req, res) => {
     prisma.expenseLine.aggregate({ where, _sum: { amount: true } }),
     prisma.expenseLine.count({ where: overdueWhere }),
   ]);
+  const sheetNos = await numberedMany(lines.map((l) => ({ id: l.report.id })));
   res.json({
     total,
     overdue,
     totalAmount: (sum._sum.amount ?? new Prisma.Decimal(0)).toFixed(2),
-    lines: lines.map((l) => ({
+    lines: lines.map((l, i) => ({
+      sheetNo: sheetNos[i].no,
       id: l.id, reportId: l.report.id, reportDate: l.report.reportDate.toISOString().slice(0, 10), date: (l.lineDate ?? l.report.reportDate).toISOString().slice(0, 10), reportStatus: l.report.status,
       lineNo: l.lineNo, name: l.name, category: l.category, receiptNo: l.receiptNo ?? "", amount: l.amount.toFixed(2),
+      liquidated: l.liquidatedAmount.toFixed(2), returnedExcess: l.returnedExcess.toFixed(2), balance: balanceOf(l).toFixed(2),
+      note: l.returnNote ?? "", remarks: l.liquidationRemarks ?? "", receipts: l.proofs.length, progressAt: l.progressAt?.toISOString() ?? null, progressBy: l.progressBy?.name ?? null,
     })),
   });
+}));
+
+/** What is still unaccounted for: given, less what was spent, less the excess handed back. */
+const balanceOf = (l: { amount: Prisma.Decimal; liquidatedAmount: Prisma.Decimal; returnedExcess: Prisma.Decimal }) =>
+  l.amount.minus(l.liquidatedAmount).minus(l.returnedExcess);
+
+/** Saves how much of a Pending expense is accounted for so far (spent and excess handed back), so the list shows what is still unbalanced. */
+reportsRouter.post("/:id/expenses/:lineId/liquidated", requireRole("ENCODER"), wrap(async (req, res) => {
+  const r = await loadVisible(req, res);
+  if (!r) return;
+  const line = r.expenses.find((l) => l.id === Number(req.params.lineId));
+  if (!line) return fail(res, 404, "Expense line not found on this sheet.");
+  const body = liquidateBody.safeParse(req.body);
+  if (!body.success) return fail(res, 400, body.error.issues[0].message);
+  const spent = new Prisma.Decimal(body.data.amount);
+  if (line.status !== "PENDING") return fail(res, 409, "This line is already marked Done.");
+  // The sukli is worked out when the line is marked Done, so progress only keeps any excess already recorded.
+  const returnedExcess = body.data.returned === undefined ? line.returnedExcess : new Prisma.Decimal(body.data.returned);
+  if (spent.plus(returnedExcess).gt(line.amount)) return fail(res, 400, `Spent plus returned cannot be more than the ${line.amount.toFixed(2)} given.`);
+  const balance = balanceOf({ amount: line.amount, liquidatedAmount: spent, returnedExcess }).toFixed(2);
+  await prisma.$transaction(async (tx) => {
+    const n = await tx.expenseLine.updateMany({ where: { id: line.id, status: "PENDING" }, data: { liquidatedAmount: spent, returnedExcess, returnNote: body.data.note || null, liquidationRemarks: body.data.remarks || null, progressAt: new Date(), progressById: req.user!.id } });
+    if (n.count !== 1) throw new LineError("Someone else just changed this line. Reload.");
+    await audit(tx, req.user!.id, "LIQUIDATE", r.id, {
+      lineNo: line.lineNo, name: line.name, amount: line.amount.toFixed(2),
+      liquidated: spent.toFixed(2), returnedExcess: returnedExcess.toFixed(2), note: body.data.note, balance,
+    });
+  });
+  res.json({ liquidated: spent.toFixed(2), returnedExcess: returnedExcess.toFixed(2), balance });
 }));
 
 /**
@@ -210,12 +264,12 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
   if (!done && reason.length < 3) return fail(res, 400, "Please give a reason for putting it back to Pending.");
   if (!done && files.length) return fail(res, 400, "Receipts can only be attached when marking an expense done.");
 
-  // Marking Done needs the approval slip the money was released against and at least one receipt.
+  // Marking Done needs the cash advance slip the money was released against and at least one receipt.
   let slipId: number | null = null;
   const kinds: ProofKind[] = [];
   if (done) {
     slipId = parseSlipNumber(body.data.slip);
-    if (slipId === null) return fail(res, 400, "Enter the number printed on the approval slip, for example SL-000123.");
+    if (slipId === null) return fail(res, 400, "Enter the number printed on the cash advance slip, for example SL-000123.");
     const slip = await prisma.slip.findUnique({ where: { id: slipId }, include: { expense: { select: { id: true } } } });
     if (!slip) return fail(res, 400, `Slip ${formatSlip(slipId)} does not exist.`);
     if (slip.expense) return fail(res, 409, `Slip ${formatSlip(slipId)} was already used for another expense.`);
@@ -243,8 +297,8 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
       const n = await tx.expenseLine.updateMany({
         where: { id: line.id, status: line.status },
         data: done
-          ? { status: "DONE", settledAt: new Date(), settledById: req.user!.id, returnedAmount: returned, returnNote: note || null, slipId }
-          : { status: "PENDING", settledAt: null, settledById: null, returnedAmount: 0, returnNote: null, slipId: null },
+          ? { status: "DONE", settledAt: new Date(), settledById: req.user!.id, returnedAmount: returned, liquidatedAmount: line.amount.minus(returned), returnedExcess: returned, returnNote: note || null, liquidationRemarks: body.data.remarks || null, slipId }
+          : { status: "PENDING", settledAt: null, settledById: null, returnedAmount: 0, liquidatedAmount: 0, returnedExcess: 0, returnNote: null, liquidationRemarks: null, progressAt: null, progressById: null, slipId: null },
       });
       if (n.count !== 1) throw new LineError("Someone else just changed this line. Reload.");
       for (const p of stored) {
@@ -264,10 +318,10 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
       // Sukli is part of the expected Money Remit, so the sheet's stored figures follow it.
       const sukli = (await tx.expenseLine.aggregate({ where: { reportId: r.id }, _sum: { returnedAmount: true } }))._sum.returnedAmount ?? new Prisma.Decimal(0);
       // Read the sheet's own figures now, not the copy loaded before the transaction: a save may have landed in between.
-      const live = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { allowance: true, cashBenta: true, totalGastos: true } });
+      const live = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { allowance: true, cashBenta: true, cashIn: true, totalGastos: true } });
       await tx.report.update({
         where: { id: r.id },
-        data: { totalRemitted: sukli, moneyRemit: live.allowance.plus(live.cashBenta).minus(live.totalGastos).plus(sukli) },
+        data: { totalRemitted: sukli, moneyRemit: live.allowance.plus(live.cashBenta).plus(live.cashIn).minus(live.totalGastos).plus(sukli) },
       });
       return tx.expenseLine.findUniqueOrThrow({
         where: { id: line.id },
@@ -301,7 +355,8 @@ reportsRouter.post("/", requireRole("ENCODER"), wrap(async (req, res) => {
   }
   try {
     const id = await prisma.$transaction(async (tx) => {
-      const r = await tx.report.create({ data: { reportDate: date, preparedById: u.id } });
+      const opening = await openingCash(tx, date);
+      const r = await tx.report.create({ data: { reportDate: date, preparedById: u.id, allowance: opening, moneyRemit: opening } });
       await audit(tx, u.id, "CREATE", r.id, { date: body.data.date });
       return r.id;
     });
@@ -330,7 +385,7 @@ reportsRouter.put("/:id", requireRole("ENCODER"), wrap(async (req, res) => {
     await prisma.$transaction(async (tx) => {
       const t = await applySave(tx, r.id, b);
       await audit(tx, req.user!.id, "SAVE", r.id, {
-        expenses: b.expenses.length, incomes: b.incomes.length, 
+        expenses: b.expenses.length, incomes: b.incomes.length, cashIns: b.cashIns.length,
         moneyRemit: t.moneyRemit.toFixed(2), sukli: t.totalRemitted.toFixed(2),
       });
     });
@@ -355,6 +410,10 @@ reportsRouter.post("/:id/publish", requireRole("ENCODER"), wrap(async (req, res)
       // check, so what is validated and snapshotted below is exactly what gets published.
       const n = await tx.report.updateMany({ where: { id: r.id, status: { in: ["DRAFT", "RETURNED"] } }, data: { status: "PUBLISHED", publishedAt: new Date(), returnReason: null } });
       if (n.count !== 1) throw new LineError("This sheet was already published. Reload.");
+      // Yesterday may have been approved after this sheet was last saved, so take the starting cash again.
+      const live = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { reportDate: true, allowance: true, cashBenta: true, cashIn: true, totalGastos: true, totalRemitted: true } });
+      const opening = (await previousClosing(tx, live.reportDate, r.id)) ?? live.allowance;
+      await tx.report.update({ where: { id: r.id }, data: { allowance: opening, moneyRemit: opening.plus(live.cashBenta).plus(live.cashIn).minus(live.totalGastos).plus(live.totalRemitted) } });
       // Validate what is stored (not what the browser thinks it saved).
       const stored = toDto((await tx.report.findUniqueOrThrow({ where: { id: r.id }, include: reportInclude })));
       const problems = publishProblems(saveBody.parse(stored));
@@ -375,15 +434,22 @@ reportsRouter.post("/:id/publish", requireRole("ENCODER"), wrap(async (req, res)
 reportsRouter.post("/:id/approve", requireRole("ADMIN"), wrap(async (req, res) => {
   const r = await loadVisible(req, res);
   if (!r || denied(res, canApprove(r.status, req.user!.id, r.preparedById))) return;
+  const body = approveBody.safeParse(req.body ?? {});
+  if (!body.success) return fail(res, 400, body.error.issues[0].message);
+  const received = body.data.received === undefined ? r.moneyRemit : new Prisma.Decimal(body.data.received);
+  const pending = r.expenses.filter((l) => l.status === "PENDING").reduce((n, l) => n.plus(l.amount), new Prisma.Decimal(0));
   try {
     await prisma.$transaction(async (tx) => {
       // updateMany with the status in the filter: if two admins click at once, only one wins.
       const n = await tx.report.updateMany({
         where: { id: r.id, status: "PUBLISHED" },
-        data: { status: "APPROVED", approvedById: req.user!.id, approvedAt: new Date() },
+        data: { status: "APPROVED", approvedById: req.user!.id, approvedAt: new Date(), receivedCash: received },
       });
       if (n.count !== 1) throw new LineError("Someone else just handled this sheet. Reload.");
-      await audit(tx, req.user!.id, "APPROVE", r.id, { moneyRemit: r.moneyRemit.toFixed(2), sukli: r.totalRemitted.toFixed(2) });
+      await audit(tx, req.user!.id, "APPROVE", r.id, {
+        moneyRemit: r.moneyRemit.toFixed(2), sukli: r.totalRemitted.toFixed(2),
+        received: received.toFixed(2), variance: received.minus(r.moneyRemit).toFixed(2), note: varianceNote(r.moneyRemit, received, pending),
+      });
     });
   } catch (e) {
     if (e instanceof LineError) return fail(res, e.status, e.message);
@@ -403,7 +469,7 @@ async function sendBack(req: Request, res: Response, action: "RETURN" | "REOPEN"
         where: { id: r.id, status: from },
         data: {
           status: "RETURNED", returnedById: req.user!.id, returnedAt: new Date(), returnReason: body.data.reason,
-          approvedById: null, approvedAt: null,
+          approvedById: null, approvedAt: null, receivedCash: null,
         },
       });
       if (n.count !== 1) throw new LineError("Someone else just handled this sheet. Reload.");
