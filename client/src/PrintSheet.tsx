@@ -1,14 +1,18 @@
 import { useEffect, useRef } from "react";
 import { formatPeso, toCents, type SheetTotals } from "./lib/money";
 import { CATEGORY_LABEL, PAYMENT_LABEL } from "./lib/labels";
-import { liquidationOf } from "./lib/liquidation";
-import type { ExpenseLine, IncomeLine, ReportDto } from "./types";
+import { accountedFor } from "./lib/liquidation";
+import type { CashInLine, ExpenseLine, IncomeLine, ReportDto } from "./types";
 import "./print-sheet.css";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const peso = (c: number) => `₱ ${formatPeso(c)}`;
 const cell = (a: string) => (toCents(a) === 0 ? "-" : formatPeso(toCents(a)));
 const short = (iso: string) => new Date(iso + "T00:00:00").toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
+// What is left of the amount to account for: given, less what was spent, less the excess handed back.
+const balanceOf = (l: ExpenseLine) => String(Math.max(0, toCents(l.amount) - toCents(l.liquidatedAmount) - toCents(l.returnedExcess)) / 100);
+const sumCents = (ls: ExpenseLine[], f: (l: ExpenseLine) => number) => ls.reduce((n, l) => n + f(l), 0);
+const receiptsNote = (l: ExpenseLine) => ((l.proofs?.length ?? 0) > 0 ? ` (${l.proofs!.length} receipt${l.proofs!.length > 1 ? "s" : ""})` : "");
 const used = (l: { name: string; amount: string }) => l.name.trim() !== "" || toCents(l.amount) !== 0;
 
 interface Props {
@@ -20,6 +24,7 @@ interface Props {
   otBy: string;
   expenses: ExpenseLine[];
   incomes: IncomeLine[];
+  cashIns: CashInLine[];
   totals: SheetTotals;
   remarks: string;
   /** True when some expense is already Done (Mark done is parked otherwise): then sukli and Pending are printed too. */
@@ -45,8 +50,10 @@ export function PrintSheet(p: Props) {
     return () => window.removeEventListener("beforeprint", set);
   }, []);
   const exps = p.expenses.filter(used);
-  const done = p.expenses.filter((l) => l.status === "DONE");
+  // Done lines, and Pending ones that already have progress saved.
+  const accounted = exps.filter((l) => l.status === "DONE" || toCents(l.liquidatedAmount) > 0 || l.returnNote !== "");
   const incs = p.incomes.filter(used);
+  const ins = p.cashIns.filter(used);
 
   return (
     <section className="print-sheet" aria-hidden="true">
@@ -84,48 +91,70 @@ export function PrintSheet(p: Props) {
         </table>
       </section>
 
+      {ins.length > 0 && (
+        <section className="ps-section">
+          <h2>Cash in <small>float or top-up, not a sale</small></h2>
+          <table className="ps-table">
+            <colgroup><col className="n" /><col /><col /><col className="amt" /></colgroup>
+            <thead><tr><th className="n">#</th><th>From</th><th>Note</th><th className="amt">Amount</th></tr></thead>
+            <tbody>
+              {ins.map((c, i) => (
+                <tr key={i}><td className="n">{i + 1}</td><td>{c.name}</td><td>{c.note}</td><td className="amt">{cell(c.amount)}</td></tr>
+              ))}
+            </tbody>
+            <tfoot><tr><td colSpan={3}>Total Cash in</td><td className="amt">{peso(t.cashIn)}</td></tr></tfoot>
+          </table>
+        </section>
+      )}
+
       <section className="ps-section">
         <h2>Nagastos <small>expenses: money released</small></h2>
         <table className="ps-table">
-          <colgroup><col className="n" /><col className="dt" /><col /><col className="cat" /><col className="ref" /><col className="amt" />{p.showStatus && <col className="st" />}</colgroup>
-          <thead><tr><th className="n">#</th><th>Date</th><th>Name</th><th>Category</th><th>Slip #</th><th className="amt">Amount</th>{p.showStatus && <th>Status</th>}</tr></thead>
+          <colgroup><col className="n" /><col className="dt" /><col /><col className="cat" /><col className="sl" /><col className={p.showStatus ? "amt-s" : "amt"} />{p.showStatus && <><col className="amt-s" /><col className="amt-s" /><col className="amt-s" /><col className="st" /></>}</colgroup>
+          <thead><tr><th className="n">#</th><th>Date</th><th>Name</th><th>Category</th><th>Slip #</th><th className={p.showStatus ? "amt-s" : "amt"}>Amount</th>{p.showStatus && <><th className="amt-s">Liquidated</th><th className="amt-s">Returned</th><th className="amt-s">Balance</th><th>Status</th></>}</tr></thead>
           <tbody>
-            {exps.length === 0 ? <tr><td colSpan={p.showStatus ? 7 : 6} className="none">No entries.</td></tr> : exps.map((l, i) => (
+            {exps.length === 0 ? <tr><td colSpan={p.showStatus ? 10 : 6} className="none">No entries.</td></tr> : exps.map((l, i) => (
               <tr key={i}>
                 <td className="n">{i + 1}</td>
                 <td className="dt">{short(l.date || r.reportDate)}</td>
                 <td>{l.name}</td>
                 <td>{CATEGORY_LABEL[l.category]}</td>
-                <td>{l.status === "DONE" && l.slip ? l.slip.number : l.receiptNo}</td>
-                <td className="amt">{cell(l.amount)}</td>
-                {p.showStatus && <td>{l.status === "DONE" ? "Done" : "Pending"}</td>}
+                <td>{l.status === "DONE" && l.slip ? l.slip.number : l.receiptNo}{receiptsNote(l)}</td>
+                <td className={p.showStatus ? "amt-s" : "amt"}>{cell(l.amount)}</td>
+                {p.showStatus && <>
+                  <td className="amt-s">{cell(l.liquidatedAmount)}</td>
+                  <td className="amt-s">{cell(l.returnedExcess)}</td>
+                  <td className="amt-s">{cell(balanceOf(l))}</td>
+                  <td>{l.status === "DONE" ? "Done" : "Pending"}</td>
+                </>}
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><td colSpan={5}>Total Gastos</td><td className="amt">{peso(t.totalGastos)}</td>{p.showStatus && <td />}</tr></tfoot>
+          <tfoot><tr><td colSpan={5}>Total Gastos</td><td className={p.showStatus ? "amt-s" : "amt"}>{peso(t.totalGastos)}</td>{p.showStatus && <><td className="amt-s">{peso(sumCents(exps, (l) => toCents(l.liquidatedAmount)))}</td><td className="amt-s">{peso(sumCents(exps, (l) => toCents(l.returnedExcess)))}</td><td className="amt-s">{peso(sumCents(exps, (l) => toCents(balanceOf(l))))}</td><td /></>}</tr></tfoot>
         </table>
       </section>
 
-      {p.showStatus && done.length > 0 && (
+      {p.showStatus && accounted.length > 0 && (
         <section className="ps-section">
           <h2>Liquidation <small>money released, what was spent, sukli returned</small></h2>
           <table className="ps-table">
-            <colgroup><col className="n" /><col /><col className="ref" /><col className="amt" /><col /><col className="amt" /><col className="amt" /></colgroup>
-            <thead><tr><th className="n">#</th><th>Name</th><th>Slip #</th><th className="amt">Given</th><th>Spent on</th><th className="amt">Spent</th><th className="amt">Sukli</th></tr></thead>
+            <colgroup><col className="n" /><col /><col className="ref" /><col className="amt" /><col /><col className="amt" /><col className="amt" /><col className="cat" /></colgroup>
+            <thead><tr><th className="n">#</th><th>Name</th><th>Slip #</th><th className="amt">Given</th><th>Spent on</th><th className="amt">Spent</th><th className="amt">Sukli</th><th>Settled</th></tr></thead>
             <tbody>
-              {done.map((l, i) => { const q = liquidationOf(l); return (
+              {accounted.map((l, i) => { const q = accountedFor(l); return (
                 <tr key={i}>
                   <td className="n">{i + 1}</td>
                   <td>{l.name}</td>
                   <td>{l.slip?.number ?? l.receiptNo}</td>
                   <td className="amt">{peso(q.given)}</td>
-                  <td>{q.items.length ? q.items.map((it) => `${it.label} ${peso(it.cents)}`).join(", ") : q.text}</td>
+                  <td>{q.items.length ? q.items.map((it) => `${it.label} ${peso(it.cents)}`).join(", ") : q.text}{l.liquidationRemarks && <div><em>Remarks: {l.liquidationRemarks}</em></div>}</td>
                   <td className="amt">{peso(q.spent)}</td>
                   <td className="amt">{peso(q.sukli)}</td>
+                  <td>{l.status === "DONE" && l.settledAt ? `${short(l.settledAt.slice(0, 10))}${l.settledBy ? ` · ${l.settledBy.name}` : ""}` : "Pending"}</td>
                 </tr>
               ); })}
             </tbody>
-            <tfoot><tr><td colSpan={3}>Total</td><td className="amt">{peso(done.reduce((n, l) => n + liquidationOf(l).given, 0))}</td><td /><td className="amt">{peso(done.reduce((n, l) => n + liquidationOf(l).spent, 0))}</td><td className="amt">{peso(done.reduce((n, l) => n + liquidationOf(l).sukli, 0))}</td></tr></tfoot>
+            <tfoot><tr><td colSpan={3}>Total</td><td className="amt">{peso(accounted.reduce((n, l) => n + accountedFor(l).given, 0))}</td><td /><td className="amt">{peso(accounted.reduce((n, l) => n + accountedFor(l).spent, 0))}</td><td className="amt">{peso(accounted.reduce((n, l) => n + accountedFor(l).sukli, 0))}</td><td /></tr></tfoot>
           </table>
         </section>
       )}
@@ -138,17 +167,25 @@ export function PrintSheet(p: Props) {
         <div>
           <h2>Cash summary</h2>
           <dl className="ps-sum">
-            <div><dt>Allowance (starting cash)</dt><dd>{peso(t.allowance)}</dd></div>
+            {t.allowance !== 0 && <div><dt>Starting cash</dt><dd>{peso(t.allowance)}</dd></div>}
             <div><dt>Total Benta (all sales)</dt><dd>{peso(t.totalBenta)}</dd></div>
             <div className="sub"><dt>less: not cash (GCash / bank / utang)</dt><dd>- {peso(t.nonCashBenta)}</dd></div>
             <div><dt>Cash Benta</dt><dd>{peso(t.cashBenta)}</dd></div>
-            <div className="rule"><dt>Allowance + Cash Benta</dt><dd>{peso(t.cashAvailable)}</dd></div>
+            {t.cashIn !== 0 && <div><dt>plus: Cash in (not sales)</dt><dd>+ {peso(t.cashIn)}</dd></div>}
+            <div className="rule"><dt>Cash available</dt><dd>{peso(t.cashAvailable + t.cashIn)}</dd></div>
             <div><dt>less: Total Gastos</dt><dd>- {peso(t.totalGastos)}</dd></div>
             <div className="sub"><dt>of which Gas</dt><dd>{peso(t.byCategory.GAS)}</dd></div>
             {p.showStatus && <div className="sub"><dt>of which still Pending</dt><dd>{peso(p.pendingCents)}</dd></div>}
             {p.showStatus && <div><dt>plus: Sukli returned</dt><dd>+ {peso(t.totalRemitted)}</dd></div>}
-            <div className="big"><dt>MONEY REMIT (expected)</dt><dd>{peso(t.moneyRemit)}</dd></div>
+            {r.receivedCash === null
+              ? <div className="big"><dt>MONEY REMIT (expected)</dt><dd>{peso(t.moneyRemit)}</dd></div>
+              : <>
+                  <div className="sub"><dt>Expected</dt><dd>{peso(t.moneyRemit)}</dd></div>
+                  <div className="sub"><dt>Over / short</dt><dd>{toCents(r.variance ?? "0") > 0 ? "+ " : ""}{peso(toCents(r.variance ?? "0"))}</dd></div>
+                  <div className="big"><dt>MONEY REMIT (received)</dt><dd>{peso(toCents(r.receivedCash))}</dd></div>
+                </>}
           </dl>
+          {r.receivedCash !== null && <p className="ps-note">{r.varianceNote}</p>}
         </div>
       </section>
 

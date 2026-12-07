@@ -14,6 +14,7 @@ cp .env.example server/.env      # then set DATABASE_URL (a MySQL database you c
 npm run db:migrate               # creates the schema
 SEED_ADMIN_PASSWORD=... SEED_ENCODER_PASSWORD=... npm run seed   # users "admin" and "encoder"
 npm run dev                      # API :4100, client :5174
+npm run seed:dev                 # optional: demo sheets for a LOCAL database only (refuses anything else)
 ```
 
 ## Who does what
@@ -21,7 +22,7 @@ npm run dev                      # API :4100, client :5174
 | Role | Can |
 |---|---|
 | **Encoder** | Open the day's sheet, save drafts, publish to the admin. Fixes a sheet the admin returned. |
-| **Admin** | Sees published sheets only. Approves, or returns with a reason. Can reopen an approved sheet with a reason. Never edits lines, and cannot approve a sheet they prepared. |
+| **Admin** | Sees published sheets only, plus a Dashboard (`/admin/dashboard`: sales, expenses, cash received vs expected, open cash advances, receipt gaps and recent activity). Approves, or returns with a reason. Can reopen an approved sheet with a reason. Never edits lines, and cannot approve a sheet they prepared. |
 
 Lifecycle: `DRAFT -> PUBLISHED -> APPROVED`; the admin can send `PUBLISHED` or `APPROVED` back to `RETURNED`,
 and the encoder republishes. One sheet per date. Every step is written to the append-only audit log.
@@ -30,7 +31,8 @@ and the encoder republishes. One sheet per date. Every step is written to the ap
 
 ```
 Total Benta = every sale;  Cash Benta = sales paid in cash (GCash / bank / utang are recorded, not remitted)
-Money Remit = Allowance + Cash Benta - Total Gastos      (gas is an expense category, so it is inside Gastos)
+Money Remit = Starting cash + Cash Benta + Cash in - Total Gastos + Sukli   (gas is inside Gastos)
+Starting cash = the previous approved day's cash received (typed once on the very first sheet)
 ```
 
 ## Layout

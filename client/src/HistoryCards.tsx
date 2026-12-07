@@ -2,16 +2,16 @@ import { useState } from "react";
 import { Icon } from "./Icon";
 import { shortDate } from "./lib/dates";
 
-export interface HistItem { date: string; p: number; kind: "e" | "i"; status: "pending" | "done" | "sale"; late: boolean; name: string; slip: string; amount: string; sub: string; extra: string }
-type HistFilter = "all" | "pending" | "overdue" | "done" | "nagastos" | "pumasok";
-const FILTERS: { id: HistFilter; label: string }[] = [{ id: "all", label: "All" }, { id: "pending", label: "Pending" }, { id: "overdue", label: "Overdue" }, { id: "done", label: "Done" }, { id: "pumasok", label: "Pumasok" }];
-const FILTERS_PLAIN: { id: HistFilter; label: string }[] = [{ id: "all", label: "All" }, { id: "nagastos", label: "Nagastos" }, { id: "pumasok", label: "Pumasok" }];
+export interface HistItem { date: string; p: number; kind: "e" | "i" | "c" | "s"; status: "pending" | "done" | "sale" | "cash"; late: boolean; name: string; slip: string; amount: string; sub: string; extra: string }
+type HistFilter = "all" | "pending" | "overdue" | "done" | "nagastos" | "pumasok" | "cash";
+const FILTERS: { id: HistFilter; label: string }[] = [{ id: "all", label: "All" }, { id: "pending", label: "Pending" }, { id: "overdue", label: "Overdue" }, { id: "done", label: "Done" }, { id: "pumasok", label: "Pumasok" }, { id: "cash", label: "Cash" }];
+const FILTERS_PLAIN: { id: HistFilter; label: string }[] = [{ id: "all", label: "All" }, { id: "nagastos", label: "Nagastos" }, { id: "pumasok", label: "Pumasok" }, { id: "cash", label: "Cash" }];
 
 /** Every card on the sheet as a small entry: filter by status, search by anything on it, click to bring it forward. */
 export function HistoryCards({ withStatus, items, current, onPick, onAudit }: { withStatus: boolean; items: HistItem[]; current: number; onPick: (p: number) => void; onAudit?: () => void }) {
   const [filter, setFilter] = useState<HistFilter>("all");
   const [q, setQ] = useState("");
-  const count = (f: HistFilter) => items.filter((i) => (f === "all" ? true : f === "pending" ? i.status === "pending" : f === "overdue" ? i.late : f === "done" ? i.status === "done" : f === "nagastos" ? i.kind === "e" : i.kind === "i")).length;
+  const count = (f: HistFilter) => items.filter((i) => (f === "all" ? true : f === "pending" ? i.status === "pending" : f === "overdue" ? i.late : f === "done" ? i.status === "done" : f === "nagastos" ? i.kind === "e" : f === "cash" ? i.kind === "c" || i.kind === "s" : i.kind === "i")).length;
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const shownItems = items.filter((i) => {
     if (filter === "pending" && i.status !== "pending") return false;
@@ -19,8 +19,9 @@ export function HistoryCards({ withStatus, items, current, onPick, onAudit }: { 
     if (filter === "done" && i.status !== "done") return false;
     if (filter === "pumasok" && i.kind !== "i") return false;
     if (filter === "nagastos" && i.kind !== "e") return false;
+    if (filter === "cash" && i.kind !== "c" && i.kind !== "s") return false;
     if (!words.length) return true;
-    const hay = [i.kind === "e" ? "nagastos expense" : "pumasok sale", i.status, i.late ? "overdue late" : "", i.name, i.slip, i.slip.replace(/\D/g, "").replace(/^0+/, ""), i.amount, i.sub, i.extra, i.date, shortDate(i.date), `card ${i.p + 1}`].join(" ").toLowerCase();
+    const hay = [i.kind === "e" ? "nagastos expense" : i.kind === "c" ? "cash in" : i.kind === "s" ? "starting cash opening" : "pumasok sale", i.status, i.late ? "overdue late" : "", i.name, i.slip, i.slip.replace(/\D/g, "").replace(/^0+/, ""), i.amount, i.sub, i.extra, i.date, shortDate(i.date), `card ${i.p + 1}`].join(" ").toLowerCase();
     return words.every((w) => hay.includes(w));
   });
   return (
@@ -39,7 +40,7 @@ export function HistoryCards({ withStatus, items, current, onPick, onAudit }: { 
             <button className={`hist-card ${i.status} ${i.p === current ? "on" : ""}`} onClick={() => onPick(i.p)} title={`#${i.p + 1} · ${i.name.trim() || "(no name)"}${i.sub ? ` · ${i.sub}` : ""} · ${shortDate(i.date)}`}>
               <span className="hist-top"><strong>{i.name.trim() || "(no name)"}</strong><b>{i.amount}</b></span>
               <span className="hist-sub">
-                <span className={`hist-tag ${i.late ? "late" : i.status}`}>{i.status === "done" ? "Done" : i.late ? "Overdue" : i.status === "pending" ? (withStatus ? "Pending" : "Nagastos") : "Pumasok"}</span>
+                <span className={`hist-tag ${i.late ? "late" : i.status}`}>{i.status === "done" ? "Done" : i.late ? "Overdue" : i.status === "pending" ? (withStatus ? "Pending" : "Nagastos") : i.kind === "c" ? "Cash in" : i.kind === "s" ? "Starting cash" : "Pumasok"}</span>
                 {i.slip && <span className="slip-tag">{i.slip}</span>}
                 <span className="muted hist-date">{shortDate(i.date)}</span>
                 {i.sub && <span className="muted hist-cat">{i.sub}</span>}

@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
-export type AuditAction = "CREATE" | "SAVE" | "SETTLE" | "UNSETTLE" | "PUBLISH" | "APPROVE" | "RETURN" | "REOPEN" | "RECEIPT";
+export type AuditAction = "CREATE" | "SAVE" | "SETTLE" | "UNSETTLE" | "LIQUIDATE" | "PUBLISH" | "APPROVE" | "RETURN" | "REOPEN" | "RECEIPT";
 
 /** Always written inside the same transaction as the change it describes. The table is append-only. */
 export function audit(

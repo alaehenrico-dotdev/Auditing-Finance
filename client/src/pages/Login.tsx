@@ -9,6 +9,7 @@ export function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState(false);
 
   if (user) return <Navigate to="/" replace />;
 
@@ -27,17 +28,22 @@ export function Login() {
 
   return (
     <div className="login-wrap">
-      <form className="card login" onSubmit={submit}>
+      <form className="login" onSubmit={submit}>
         <img src="/alaeh-logo.png" alt="Ala Eh Product Ventures" />
         <h1>Ala Eh Product Ventures</h1>
         <p className="muted login-sub">Auditing & Finance System</p>
         <label className="field">
           <span>Username</span>
-          <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus />
+          <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus />
         </label>
         <label className="field">
           <span>Password</span>
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+          <span className="login-pass">
+            <input type={show ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+            <button type="button" className="login-eye" aria-label={show ? "Hide password" : "Show password"} aria-pressed={show} title={show ? "Hide password" : "Show password"} onClick={() => setShow((v) => !v)}>
+              <span key={String(show)} className="ico-swap"><Icon name={show ? "eyeOff" : "eye"} size={18} /></span>
+            </button>
+          </span>
         </label>
         {error && <p className="form-error" role="alert">{error}</p>}
         <button disabled={busy || !username || !password}>{busy ? "Signing in…" : <><Icon name="login" />Sign in</>}</button>

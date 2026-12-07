@@ -9,7 +9,7 @@
   .page.sheet-page { padding: 0 !important; max-width: none !important; margin: 0 !important; }
   .fr { display: block; }
 
-  .print-sheet { display: block; color: #000; background: #fff; color-scheme: light; font: 10.5px/1.35 system-ui, "Segoe UI", Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-sheet { display: block; color: #000; background: #fff; color-scheme: light; font: 10.5px/1.35 "Inter Variable", "Segoe UI", system-ui, -apple-system, Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .print-sheet h1 { margin: 0; font-size: 18px; letter-spacing: .6px; }
   .print-sheet h2 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; break-after: avoid; }
   .print-sheet h2 small { font-weight: 400; text-transform: none; letter-spacing: 0; color: #555; margin-left: 4px; }
@@ -33,8 +33,11 @@
   .ps-table .amt { width: 27mm; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .ps-table .pay { width: 22mm; }
   .ps-table .ref { width: 30mm; }
-  .ps-table .cat { width: 26mm; }
-  .ps-table .st { width: 18mm; }
+  .ps-table .cat { width: 22mm; }
+  .ps-table .sl { width: 22mm; }
+  .ps-table .amt-s { width: 20mm; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ps-table .st { width: 16mm; }
+  .ps-note { margin: 4px 0 0; font-size: 9.5px; color: #333; }
   .ps-table td.none { text-align: center; color: #666; font-style: italic; padding: 8px; }
   .ps-table tfoot td { font-weight: 700; border-top: 1.5px solid #000; border-bottom: 0; padding-top: 4px; }
 

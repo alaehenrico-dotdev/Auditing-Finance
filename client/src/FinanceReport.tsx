@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Icon } from "./Icon";
 import { Field, Sign } from "./SheetParts";
 import { HistoryCards, type HistItem } from "./HistoryCards";
 import { dayValue, longDate, shortDate } from "./lib/dates";
-import { buildDeck, buildPayload, expenseRows, isBlankLine, newExpense, newIncome, seedFields, shown, type Fields, type Slot } from "./lib/sheetFields";
+import { buildDeck, buildPayload, expenseRows, isBlankLine, newCashIn, newExpense, newIncome, seedFields, shown, type Fields, type Slot } from "./lib/sheetFields";
 import {
   EXPENSE_CATEGORIES,
   PAYMENT_TYPES,
@@ -37,7 +37,7 @@ import { LiquidationDialog } from "./LiquidationDialog";
 import { useAuth } from "./auth";
 import { clearDraft, loadDraft, saveDraft } from "./lib/draftStore";
 import { useAutosave, type RunResult } from "./lib/useAutosave";
-import type { ExpenseCategory, ExpenseLine, IncomeInput, IncomeLine, PaymentType, PendingExpense, ReportDto, SavePayload, SettleInput } from "./types";
+import type { CashInLine, ExpenseCategory, ExpenseLine, IncomeInput, IncomeLine, PaymentType, PendingExpense, ReportDto, SavePayload, SettleInput } from "./types";
 import "./finance-report.css";
 
 const money = (c: number) => `₱ ${formatPeso(c)}`;
@@ -85,11 +85,12 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const [remarks, setRemarks] = useState(init.remarks);
   const [expenses, setExpenses] = useState<ExpenseLine[]>(init.expenses);
   const [incomes, setIncomes] = useState<IncomeLine[]>(init.incomes);
-  const [deckRaw, setDeck] = useState<Slot[]>(() => buildDeck(init.expenses, init.incomes));
+  const [cashIns, setCashIns] = useState<CashInLine[]>(init.cashIns);
+  const [deckRaw, setDeck] = useState<Slot[]>(() => buildDeck(init.expenses, init.incomes, init.cashIns, toCents(init.allowance) !== 0));
   /** A card can only point at a line that exists (a line removed in the Classic layout must never crash the Cards one). */
   const deck = useMemo(
-    () => deckRaw.filter((d) => d.idx < (d.kind === "e" ? expenses.length : incomes.length)),
-    [deckRaw, expenses.length, incomes.length],
+    () => deckRaw.filter((d) => d.idx < (d.kind === "e" ? expenses.length : d.kind === "i" ? incomes.length : d.kind === "c" ? cashIns.length : 1)),
+    [deckRaw, expenses.length, incomes.length, cashIns.length],
   );
   /** Mark done / sukli is parked (lib/features.ts). A sheet that already has Done lines still shows them, so no figure is hidden. */
   const hasDone = expenses.some((l) => l.status === "DONE");
@@ -118,7 +119,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   /** Which card is in front. deck.length is the "Nagastos? / Pumasok?" card that starts a new slip. */
   const [pos, setPos] = useState(0);
 
-  const fields: Fields = { branch, timeStart, timeEnd, otApproved, otBy, allowance, remarks, expenses, incomes };
+  const fields: Fields = { branch, timeStart, timeEnd, otApproved, otBy, allowance, remarks, expenses, incomes, cashIns };
   const payload = buildPayload(fields);
 
   // "Dirty" = differs from what the server last confirmed. The server's version starts as the sheet as loaded.
@@ -168,8 +169,8 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const useServerVersion = () => {
     const f = seedFields(report, null);
     setBranch(f.branch); setTimeStart(f.timeStart); setTimeEnd(f.timeEnd); setOtApproved(f.otApproved); setOtBy(f.otBy);
-    setAllowance(f.allowance); setRemarks(f.remarks); setExpenses(f.expenses); setIncomes(f.incomes);
-    setDeck(buildDeck(f.expenses, f.incomes)); setPos(0);
+    setAllowance(f.allowance); setRemarks(f.remarks); setExpenses(f.expenses); setIncomes(f.incomes); setCashIns(f.cashIns);
+    setDeck(buildDeck(f.expenses, f.incomes, f.cashIns, toCents(f.allowance) !== 0)); setPos(0);
     clearDraft(uid, report.id);
     setDraft(null);
   };
@@ -180,9 +181,10 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       incomes: incomes.map((l) => ({ payment: l.paymentType, amount: l.amount })),
       expenses: expenses.map((l) => ({ category: l.category, amount: l.amount })),
       allowance,
+      cashIns,
       returned: expenses.filter((l) => l.status === "DONE").map((l) => ({ amount: l.returnedAmount })),
     }),
-    [incomes, expenses, allowance],
+    [incomes, expenses, allowance, cashIns],
   );
   const pendingCents = expenses.filter((l) => l.status === "PENDING").reduce((a, l) => a + toCents(l.amount), 0);
   const doneCents = expenses.filter((l) => l.status === "DONE").reduce((a, l) => a + toCents(l.amount), 0);
@@ -211,7 +213,47 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const incRows = incomes.flatMap((r, i) => (incMatch(r, incFilter) ? [{ r, i }] : []));
   const incPage = useLocalPage(incRows.length);
   const doneLines = expenses.filter((l) => l.status === "DONE");
+  // Remitted cards fold open and shut; the first one starts open.
+  const [remOpen, setRemOpen] = useState<Record<number, boolean>>({});
   const remPage = useLocalPage(doneLines.length);
+  // Cards layout: when the input card leaves a big empty space above the sign-off, History moves into it.
+  const cardsRef = useRef<HTMLDivElement>(null);
+  const [histWide, setHistWide] = useState(false);
+  const wideKey = [deckRaw.length, expenses.length, incomes.length, cashIns.length, doneLines.length].join(":");
+  useLayoutEffect(() => {
+    const el = cardsRef.current;
+    if (!el) return;
+    const measure = () => {
+      // Measure in the normal arrangement so the answer never depends on the previous one.
+      const had = el.classList.contains("hist-wide");
+      el.classList.remove("hist-wide");
+      const input = el.querySelector<HTMLElement>(":scope > .input-card");
+      const sign = el.querySelector<HTMLElement>(":scope > .cards-sign");
+      const twoUp = window.matchMedia("(min-width: 1100px)").matches;
+      const gap = input && sign && twoUp ? sign.getBoundingClientRect().top - input.getBoundingClientRect().bottom : 0;
+      const want = gap >= 320;
+      if (want && had) el.classList.add("hist-wide");
+      setHistWide(want);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [wideKey, pos]);
+  // Smart search on the Remitted cards: every word must match somewhere (name, slip #, item, note, amount, receipts).
+  const [remQ, setRemQ] = useState("");
+  const remRows = useMemo(() => {
+    const words = remQ.toLowerCase().split(/s+/).filter(Boolean);
+    return doneLines.flatMap((l, i) => {
+      if (!words.length) return [{ l, i }];
+      const q = liquidationOf(l);
+      const slip = String(l.slip?.number ?? l.receiptNo ?? "");
+      const hay = [l.name, slip, slip.replace(/D/g, "").replace(/^0+/, ""), q.text, ...q.items.map((it) => it.label + " " + money(it.cents) + " " + (it.cents / 100)),
+        money(q.given), String(q.given / 100), money(q.spent), String(q.spent / 100), money(q.sukli), String(q.sukli / 100),
+        q.sukli === 0 ? "exact no sukli zero" : "sukli returned", (l.proofs ?? []).length ? "receipt" : "no receipt", `#${i + 1}`].join(" ").toLowerCase();
+      return words.every((w) => hay.includes(w)) ? [{ l, i }] : [];
+    });
+  }, [doneLines, remQ]);
+  const remCardsPage = useLocalPage(remRows.length);
   const addExpense = () => {
     setExpFilter("all");
     expPage.goLast();
@@ -277,7 +319,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     const updated = await onSettle(line.id, input);
     if (updated && input.done) clearSettleDraft(line.id); // the typed liquidation is kept until the line is really Done
     slips.reload(); // a slip was just used or freed
-    if (updated) setExpenses((prev) => prev.map((r) => (r.id === updated.id ? { ...r, status: updated.status, returnedAmount: updated.returnedAmount, returnNote: updated.returnNote, settledAt: updated.settledAt, settledBy: updated.settledBy, slip: updated.slip, proofs: updated.proofs } : r)));
+    if (updated) setExpenses((prev) => prev.map((r) => (r.id === updated.id ? { ...r, status: updated.status, returnedAmount: updated.returnedAmount, liquidatedAmount: updated.liquidatedAmount, returnedExcess: updated.returnedExcess, returnNote: updated.returnNote, liquidationRemarks: updated.liquidationRemarks, settledAt: updated.settledAt, settledBy: updated.settledBy, slip: updated.slip, proofs: updated.proofs } : r)));
   };
   /** Done opens the sukli dialog; putting a line back needs a reason. */
   const settle = async (i: number, done: boolean) => {
@@ -336,7 +378,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
             <col className="c-no" /><col className="c-date" /><col /><col className="c-cat" /><col className="c-ref" /><col className="c-amt" />{showStatus && <col className="c-status" />}<col className="c-x" />
           </colgroup>
           <thead>
-            <tr><th className="ctr">#</th><th title="The day the money was released (the sheet's date)">Date</th><th>Name</th><th>Category</th><th title="Approval slip number, for example SL-000123">Slip #</th><th className="num">Amount</th>{showStatus && <th className="ctr">Status</th>}<th className="no-print" /></tr>
+            <tr><th className="ctr">#</th><th title="The day the money was released (the sheet's date)">Date</th><th>Name</th><th>Category</th><th title="Cash advance slip number, for example SL-000123">Slip #</th><th className="num">Amount</th>{showStatus && <th className="ctr">Status</th>}<th className="no-print" /></tr>
           </thead>
           <tbody>
             {expRows.length === 0 && <tr><td colSpan={showStatus ? 8 : 7} className="empty-row">No {expFilter} expenses.</td></tr>}
@@ -451,27 +493,37 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const goNext = () => setPos(deck.length);
   const goBack = () => setPos(Math.max(0, cur - 1));
   /** A type was chosen: reuse an unused blank line of that type, or start a new one, and bring its card forward. */
-  const choose = (kind: "e" | "i") => {
-    const list: { name: string; amount: string; status?: string }[] = kind === "e" ? expenses : incomes;
+  const choose = (kind: Slot["kind"]) => {
+    if (kind === "s") {
+      pendingFocus.current = "Opening cash";
+      setDeck((d) => (d.some((x) => x.kind === "s") ? d : [...d, { kind: "s", idx: 0 }]));
+      setPos(deck.length);
+      return;
+    }
+    const list: { name: string; amount: string; status?: string }[] = kind === "e" ? expenses : kind === "i" ? incomes : cashIns;
     const used = new Set(deck.filter((d) => d.kind === kind).map((d) => d.idx));
     let idx = list.findIndex((l, i) => !used.has(i) && isBlankLine(l) && l.status !== "DONE");
     if (idx < 0) {
       idx = list.length;
-      if (kind === "e") setExpenses((p) => [...p, newExpense()]); else setIncomes((p) => [...p, newIncome()]);
+      if (kind === "e") setExpenses((p) => [...p, newExpense()]);
+      else if (kind === "i") setIncomes((p) => [...p, newIncome()]);
+      else setCashIns((p) => [...p, newCashIn()]);
     }
-    pendingFocus.current = kind === "e" ? `Expense ${idx + 1} name` : `Sale ${idx + 1} name`;
+    pendingFocus.current = kind === "e" ? `Expense ${idx + 1} name` : kind === "i" ? `Sale ${idx + 1} name` : `Cash in ${idx + 1} from`;
     setDeck((d) => [...d, { kind, idx }]);
     setPos(deck.length);
   };
   const removeSlot = async (p: number) => {
     const { kind, idx } = deck[p];
-    const r = kind === "e" ? expenses[idx] : incomes[idx];
+    const r = kind === "e" ? expenses[idx] : kind === "i" ? incomes[idx] : kind === "c" ? cashIns[idx] : { name: "Starting cash", amount: allowance };
     if ((r.name.trim() || toCents(r.amount) !== 0) && !(await dialog.confirm({
       title: "Remove this slip?", message: r.name.trim() ? `${r.name.trim()} will be taken off this sheet.` : "This slip will be taken off this sheet.",
       confirmLabel: "Remove", danger: true, icon: "x",
     }))) return;
     if (kind === "e") setExpenses((prev) => (prev.length <= 1 ? [newExpense()] : prev.filter((_, n) => n !== idx)));
-    else setIncomes((prev) => (prev.length <= 1 ? [newIncome()] : prev.filter((_, n) => n !== idx)));
+    else if (kind === "i") setIncomes((prev) => (prev.length <= 1 ? [newIncome()] : prev.filter((_, n) => n !== idx)));
+    else if (kind === "c") setCashIns((prev) => prev.filter((_, n) => n !== idx));
+    else setAllowance("");
     setDeck((d) => d.filter((_, n) => n !== p).map((x) => (x.kind === kind && x.idx > idx ? { ...x, idx: x.idx - 1 } : x)));
     setPos(Math.min(p, deck.length - 1));
   };
@@ -546,11 +598,35 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       </article>
     );
   };
+  const startSlip = (p: number) => (
+    <article key="s" className={`req-slip ${p === cur ? "" : "is-off"}`}>
+      {slipHead("STARTING CASH", report.startingCarried ? "Carried" : "Opening", "")}
+      {report.startingCarried
+        ? <div className="req-line"><span>Amount ₱</span><strong className="start-amount">{money(t.allowance)}</strong></div>
+        : <label className="req-line"><span>Opening cash ₱</span><input className="num" inputMode="decimal" placeholder="0.00" value={allowance} disabled={readOnly} onChange={(e) => setAllowance(cleanAmount(e.target.value))} aria-label="Opening cash" onKeyDown={(e) => { if (e.key === "Enter" && toCents(allowance) !== 0) { e.preventDefault(); goNext(); } }} /></label>}
+      {report.startingCarried && <p className="muted small">From the previous day's received cash. It can't be edited here.</p>}
+      {slipNav(readOnly || report.startingCarried || toCents(allowance) !== 0, p, readOnly || report.startingCarried ? undefined : () => removeSlot(p))}
+    </article>
+  );
+  const cashInSlip = (c: CashInLine, i: number, p: number) => (
+    <article key={`c-${i}`} className={`req-slip ${p === cur ? "" : "is-off"} ${toCents(c.amount) !== 0 && !c.name.trim() ? "warn" : ""}`}>
+      {slipHead("CASH IN SLIP", i + 1)}
+      <label className="req-line"><span>From</span><input value={c.name} disabled={readOnly} onChange={(e) => patch(setCashIns, i, { name: e.target.value })} aria-label={`Cash in ${i + 1} from`} /></label>
+      <label className="req-line"><span>Note</span><input value={c.note} maxLength={191} disabled={readOnly} onChange={(e) => patch(setCashIns, i, { note: e.target.value })} aria-label={`Cash in ${i + 1} note`} /></label>
+      <label className="req-line"><span>Amount ₱</span><input className="num" inputMode="decimal" value={c.amount} disabled={readOnly} onChange={(e) => patch(setCashIns, i, { amount: cleanAmount(e.target.value) })} aria-label={`Cash in ${i + 1} amount`} onKeyDown={(e) => { if (e.key === "Enter" && lineReady(c)) { e.preventDefault(); goNext(); } }} /></label>
+      {slipNav(readOnly || lineReady(c), p, readOnly ? undefined : () => removeSlot(p))}
+    </article>
+  );
   const historyItems: HistItem[] = layout !== "cards" ? [] : deck.map((d, p) => {
     if (d.kind === "e") {
       const r = expenses[d.idx];
       return { date: r.date || report.reportDate, p, kind: "e", status: r.status === "DONE" ? "done" : "pending", late: r.status !== "DONE" && toCents(r.amount) !== 0 && dueState(r.date || report.reportDate).kind === "late", name: r.name, slip: r.status === "DONE" && r.slip ? r.slip.number : r.receiptNo, amount: money(toCents(r.amount)), sub: CATEGORY_LABEL[r.category], extra: "" };
     }
+    if (d.kind === "c") {
+      const c = cashIns[d.idx];
+      return { date: report.reportDate, p, kind: "c", status: "cash", late: false, name: c.name, slip: "", amount: money(toCents(c.amount)), sub: c.note, extra: "" };
+    }
+    if (d.kind === "s") return { date: report.reportDate, p, kind: "s", status: "cash", late: false, name: "Starting cash", slip: "", amount: money(t.allowance), sub: report.startingCarried ? "From the previous day" : "Opening cash", extra: "" };
     const r = incomes[d.idx];
     return { date: r.date || report.reportDate, p, kind: "i", status: "sale", late: false, name: r.name, slip: "", amount: money(toCents(r.amount)), sub: [r.area, r.vehicle, PAYMENT_LABEL[r.paymentType]].filter(Boolean).join(" · "), extra: r.ref };
   });
@@ -558,7 +634,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     <section className="input-card deck" aria-label="Input">
       <div className="deck-stack">
         <div className="deck-front">
-          {deck.map((d, p) => (d.kind === "e" ? expenseSlip(expenses[d.idx], d.idx, p) : incomeSlip(incomes[d.idx], d.idx, p)))}
+          {deck.map((d, p) => (d.kind === "e" ? expenseSlip(expenses[d.idx], d.idx, p) : d.kind === "i" ? incomeSlip(incomes[d.idx], d.idx, p) : d.kind === "c" ? cashInSlip(cashIns[d.idx], d.idx, p) : startSlip(p)))}
           {onChooser && (
             <article className="req-slip chooser no-print">
               {slipHead("NEW SLIP", deck.length + 1)}
@@ -569,6 +645,8 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
                     <div className="chooser-box">
                       <button onClick={() => choose("e")}>Nagastos?</button>
                       <button onClick={() => choose("i")}>Pumasok?</button>
+                      <button onClick={() => choose("c")}>Cash in?</button>
+                      {!report.startingCarried && !deck.some((d) => d.kind === "s") && <button onClick={() => choose("s")}>Starting cash?</button>}
                     </div>
                   </>
                 )}
@@ -581,6 +659,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       <div className="deck-totals no-print">
         <span>Total Gastos <strong>{money(t.totalGastos)}</strong> {showStatus && <em title={`Done ${money(doneCents)}`}>Pending {money(pendingCents)}</em>}</span>
         <span>Total Benta <strong>{money(t.totalBenta)}</strong></span>
+        {t.cashIn !== 0 && <span>Cash in <strong>{money(t.cashIn)}</strong></span>}
         <span className="muted">{deck.length} slip(s){showStatus && pendingCount > 0 ? ` · ${pendingCount} pending` : ""}</span>
       </div>
     </section>
@@ -589,23 +668,29 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const remittedCards = (
     <section className="card remitted-card">
       <h2>Remitted <small>sukli returned from Nagastos</small></h2>
+      {doneLines.length > 0 && <input className="hist-search" type="search" value={remQ} onChange={(e) => setRemQ(e.target.value)} placeholder="Search name, slip #, item, amount…" aria-label="Search remitted cards" />}
       {doneLines.length === 0 ? (
         <p className="muted small hist-empty">Nothing returned yet. A person appears here when their Nagastos line is marked Done.</p>
       ) : (
         <ol className="rem-list">
-          {doneLines.slice(remPage.start, remPage.end).map((l, j) => (
-            <li key={l.id} className="rem-item">
-              {(() => { const q = liquidationOf(l); return (
+          {remRows.length === 0 && <li className="muted small hist-empty">No card matches.</li>}
+          {remRows.slice(remCardsPage.start, remCardsPage.end).map(({ l, i }) => (
+            <li key={l.id ?? i} className="rem-item">
+              {(() => { const q = liquidationOf(l); const open = remOpen[i] ?? i === 0; return (
                 <>
-                  <span className="hist-top"><strong>{l.name.trim() || "(no name)"}</strong><b title="Sukli returned">{q.sukli === 0 ? "-" : money(q.sukli)}</b></span>
+                  <button type="button" className="rem-toggle" aria-expanded={open} onClick={() => setRemOpen((m) => ({ ...m, [i]: !open }))}>
+                    <span className="hist-top"><strong>{l.name.trim() || "(no name)"}</strong><b title="Sukli returned">{q.sukli === 0 ? "-" : money(q.sukli)}</b><span className={`rem-chev ${open ? "open" : ""}`} aria-hidden="true">▾</span></span>
+                  </button>
                   <span className="liq-line"><span>Given <strong>{money(q.given)}</strong></span><span>Spent <strong>{money(q.spent)}</strong></span><span>Sukli <strong>{money(q.sukli)}</strong></span></span>
+                  {open && <>
                   {q.items.length > 0 && <ul className="liq-spent">{q.items.map((it, k) => <li key={k}><span>{it.label}</span><b>{money(it.cents)}</b></li>)}</ul>}
                   {q.text && <span className="muted small">{q.text}</span>}
                   <span className="hist-sub">
                     {(l.slip?.number ?? l.receiptNo) && <span className="slip-tag">{l.slip?.number ?? l.receiptNo}</span>}
                     <ReceiptButtons proofs={l.proofs ?? []} />
-                    <span className="hist-no">#{remPage.start + j + 1}</span>
+                    <span className="hist-no">#{i + 1}</span>
                   </span>
+                  </>}
                 </>
               ); })()}
             </li>
@@ -613,7 +698,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
         </ol>
       )}
       <p className="rem-total"><span>Given <strong>{money(doneLines.reduce((n, l) => n + liquidationOf(l).given, 0))}</strong></span><span>Spent <strong>{money(doneLines.reduce((n, l) => n + liquidationOf(l).spent, 0))}</strong></span><span>Sukli <strong>{money(t.totalRemitted)}</strong></span></p>
-      <Pager page={remPage.page} pageSize={remPage.pageSize} total={doneLines.length} onPage={remPage.goToPage} onPageSize={remPage.setPageSize} />
+      <Pager page={remCardsPage.page} pageSize={remCardsPage.pageSize} total={remRows.length} onPage={remCardsPage.goToPage} onPageSize={remCardsPage.setPageSize} />
     </section>
   );
   const remittedCard = (
@@ -623,7 +708,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
         <table className="ledger remitted">
           <colgroup><col className="c-no" /><col /><col className="c-ref" /><col className="c-remarks" /><col className="c-ref" /><col className="c-amt" /></colgroup>
           <thead>
-            <tr><th className="ctr">#</th><th>Name</th><th title="Approval slip number, for example SL-000123">Slip #</th><th>Remarks</th><th>Receipt</th><th className="num">Amount</th></tr>
+            <tr><th className="ctr">#</th><th>Name</th><th title="Cash advance slip number, for example SL-000123">Slip #</th><th>Remarks</th><th>Receipt</th><th className="num">Amount</th></tr>
           </thead>
           <tbody>
             {doneLines.length === 0 ? (
@@ -653,23 +738,64 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     <Sign label="Approved by" name={report.approvedBy?.name ?? ""} note={report.approvedAt ? new Date(report.approvedAt).toLocaleString("en-PH") : ""} />
     </section>
   );
+  // Starting cash now comes in as a line in Pumasok na Pera. An older sheet that still has an Allowance keeps showing it, so no figure is hidden.
+  const hasAllowance = toCents(allowance) !== 0;
+  // Starting cash: carried from the previous approved day, or typed once on the very first sheet.
+  const startCard = (
+    <section className="card start-card">
+      <h2>Starting cash <small>{report.startingCarried ? "from the previous day" : "opening cash, entered once"}</small></h2>
+      {report.startingCarried
+        ? <p className="start-amount">{money(t.allowance)}</p>
+        : (
+          <label className="field">
+            <span>Opening cash (₱)</span>
+            <input className="num" inputMode="decimal" placeholder="0.00" value={allowance} disabled={readOnly} onChange={(e) => setAllowance(cleanAmount(e.target.value))} />
+          </label>
+        )}
+    </section>
+  );
+  // Cash that came in but is not a sale (a float or a top-up). It counts toward the remit, not Total Benta.
+  const cashInCard = (
+    <section className="card cashin-card">
+      <h2>Cash in <small>float or top-up, not a sale</small></h2>
+      {cashIns.length === 0 && <p className="muted small">Nothing yet.</p>}
+      <ul className="cashin-list">
+        {cashIns.map((c, i) => (
+          <li key={i}>
+            <input placeholder="From (e.g. Admin float)" maxLength={191} value={c.name} disabled={readOnly} aria-label={`Cash in ${i + 1} from`} onChange={(e) => patch(setCashIns, i, { name: e.target.value })} />
+            <input className="num" inputMode="decimal" placeholder="0.00" value={c.amount} disabled={readOnly} aria-label={`Cash in ${i + 1} amount`} onChange={(e) => patch(setCashIns, i, { amount: cleanAmount(e.target.value) })} />
+            {!readOnly && <button type="button" className="rm" aria-label={`Remove cash in ${i + 1}`} onClick={() => setCashIns((prev) => prev.filter((_, j) => j !== i))}><Icon name="x" /></button>}
+            <input className="cashin-note" placeholder="Note (optional)" maxLength={191} value={c.note} disabled={readOnly} aria-label={`Cash in ${i + 1} note`} onChange={(e) => patch(setCashIns, i, { note: e.target.value })} />
+          </li>
+        ))}
+      </ul>
+      {!readOnly && <button type="button" className="ghost dark mini" onClick={() => setCashIns((prev) => [...prev, newCashIn()])}>+ Add cash in</button>}
+      <p className="cashin-total">Total cash in <strong>{money(t.cashIn)}</strong></p>
+    </section>
+  );
   const cashCard = (
     <section className="card cash-card">
       <h2>Cash summary</h2>
       <dl className="sum">
-        <div><dt>Allowance (starting cash)</dt><dd>
-          <input className="num inline" inputMode="decimal" value={allowance} disabled={readOnly} onChange={(e) => setAllowance(cleanAmount(e.target.value))} aria-label="Allowance" placeholder="0.00" />
-        </dd></div>
+        {hasAllowance && <div><dt>Starting cash</dt><dd>{money(t.allowance)}</dd></div>}
         <div><dt>Total Benta (all sales)</dt><dd>{money(t.totalBenta)}</dd></div>
         <div className="sub"><dt>less: not cash (GCash / bank / utang)</dt><dd>- {money(t.nonCashBenta)}</dd></div>
         <div><dt>Cash Benta</dt><dd>{money(t.cashBenta)}</dd></div>
-        <div className="rule"><dt>Allowance + Cash Benta</dt><dd>{money(t.cashAvailable)}</dd></div>
+        {t.cashIn !== 0 && <div><dt>plus: Cash in (not sales)</dt><dd>+ {money(t.cashIn)}</dd></div>}
+        <div className="rule"><dt>Cash available</dt><dd>{money(t.cashAvailable + t.cashIn)}</dd></div>
         <div><dt>less: Total Gastos</dt><dd>- {money(t.totalGastos)}</dd></div>
         <div className="sub"><dt>of which Gas</dt><dd>{money(t.byCategory.GAS)}</dd></div>
         {showStatus && <div className="sub"><dt>of which still Pending (not yet remitted)</dt><dd>{money(pendingCents)}</dd></div>}
         {showStatus && <div><dt>plus: Sukli returned (see Remitted)</dt><dd>+ {money(t.totalRemitted)}</dd></div>}
-        <div className="big"><dt>MONEY REMIT (expected)</dt><dd>{money(t.moneyRemit)}</dd></div>
+        {report.receivedCash === null
+          ? <div className="big"><dt>MONEY REMIT (expected)</dt><dd>{money(t.moneyRemit)}</dd></div>
+          : <>
+              <div className="sub"><dt>Expected</dt><dd>{money(t.moneyRemit)}</dd></div>
+              <div className="sub"><dt>Over / short</dt><dd>{toCents(report.variance ?? "0") > 0 ? "+ " : ""}{money(toCents(report.variance ?? "0"))}</dd></div>
+              <div className="big"><dt>MONEY REMIT (received)</dt><dd>{money(toCents(report.receivedCash))}</dd></div>
+            </>}
       </dl>
+      {report.receivedCash !== null && <p className="muted small">{report.varianceNote}</p>}
       <label className="remarks">
         Remarks
         <textarea rows={3} value={remarks} disabled={readOnly} onChange={(e) => setRemarks(e.target.value)} />
@@ -691,7 +817,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       </div>
       {summary !== null && expenses[summary] && <LiquidationDialog line={expenses[summary]} date={expenses[summary].date || report.reportDate} onClose={() => setSummary(null)} />}
       {settling !== null && onSettle && (
-        <SettleDialog name={expenses[settling].name} amount={expenses[settling].amount} busy={busy} onCancel={() => setSettling(null)} defaultSlip={expenses[settling].receiptNo} reportId={report.id} lineId={expenses[settling].id!} proofs={expenses[settling].proofs ?? []} onProofs={(p) => setExpenses((prev) => prev.map((r) => (r.id === expenses[settling].id ? { ...r, proofs: p } : r)))} onConfirm={(returned, note, slip) => apply(expenses[settling], { done: true, returned, note, slip })} />
+        <SettleDialog name={expenses[settling].name} amount={expenses[settling].amount} busy={busy} onCancel={() => setSettling(null)} defaultSlip={expenses[settling].receiptNo} reportId={report.id} lineId={expenses[settling].id!} proofs={expenses[settling].proofs ?? []} onProofs={(p) => setExpenses((prev) => prev.map((r) => (r.id === expenses[settling].id ? { ...r, proofs: p } : r)))} onConfirm={(returned, note, slip, remarks) => apply(expenses[settling], { done: true, returned, note, slip, remarks })} />
       )}
 
       <div className="fr-actionbar no-print">
@@ -710,7 +836,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
         </div>
         <div className="fr-actions">
           {onHistory && <button className="ghost dark" onClick={onHistory}><Icon name="history" />History</button>}
-          <Link to={user?.role === "ADMIN" ? "/admin/slips" : "/slips"} className="slips-btn" title="Approval slips">Slips</Link>
+          <Link to={user?.role === "ADMIN" ? "/admin/slips" : "/slips"} className="slips-btn" title="Cash advance slips">Slips</Link>
           <button className="ghost dark" onClick={printSheet} title="Opens the print dialog. Choose Save as PDF there for a file."><Icon name="print" />Print / PDF</button>
           {!readOnly && (
             <>
@@ -735,12 +861,12 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
         </div>
       )}
 
-      <PrintSheet report={report} branch={branch} timeStart={timeStart} timeEnd={timeEnd} otApproved={otApproved} otBy={otBy} expenses={expenses} incomes={incomes} totals={t} remarks={remarks} showStatus={showStatus} pendingCents={pendingCents} />
+      <PrintSheet report={report} branch={branch} timeStart={timeStart} timeEnd={timeEnd} otApproved={otApproved} otBy={otBy} expenses={expenses} incomes={incomes} cashIns={cashIns} totals={t} remarks={remarks} showStatus={showStatus} pendingCents={pendingCents} />
 
       <div className="fr-sheet">
       <RowPeek />
         {layout === "cards" ? (
-          <div className={`cards-layout ${showStatus ? "" : "no-remit"}`}>
+          <div ref={cardsRef} className={`cards-layout ${showStatus ? "" : "no-remit"} ${histWide ? "hist-wide" : ""}`}>
             {deckCard}
             {showStatus && <div className="cards-remitted">{remittedCards}</div>}
             <div className="cards-cash">{cashCard}</div>
@@ -753,6 +879,10 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
             <div className="ledgers">
               {expensesCard}
               {incomesCard}
+            </div>
+            <div className="ledgers">
+              {startCard}
+              {cashInCard}
             </div>
 
             {/* ---------- Remitted + Summary ---------- */}

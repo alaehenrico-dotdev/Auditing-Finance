@@ -57,6 +57,7 @@ model User {
 
   prepared      Report[]       @relation("PreparedBy")
   settled       ExpenseLine[]  @relation("SettledBy")
+  progressed    ExpenseLine[]  @relation("ProgressBy")
   approved      Report[]       @relation("ApprovedBy")
   returned      Report[]       @relation("ReturnedBy")
   audits        AuditLog[]
@@ -88,6 +89,10 @@ model Report {
   nonCashBenta  Decimal @default(0) @db.Decimal(12, 2) // GCash + bank + utang
   totalGastos   Decimal @default(0) @db.Decimal(12, 2) // every expense, gas included
   moneyRemit    Decimal @default(0) @db.Decimal(12, 2) // allowance + cashBenta - totalGastos + totalRemitted (expected)
+  /// What the admin confirmed receiving when approving. Null until approved; it is the next day's starting cash.
+  receivedCash  Decimal? @db.Decimal(12, 2)
+  /// Cash that came in but is not a sale (a float or top-up). Counts toward Money Remit, not Total Benta.
+  cashIn        Decimal @default(0) @db.Decimal(12, 2)
   totalRemitted Decimal @default(0) @db.Decimal(12, 2) // sukli: change the people returned (sum of ExpenseLine.returnedAmount)
 
   preparedById Int
@@ -108,6 +113,7 @@ model Report {
 
   expenses ExpenseLine[]
   incomes  IncomeLine[]
+  cashIns  CashInLine[]
 
   @@index([status])
 }
@@ -128,9 +134,19 @@ model ExpenseLine {
   settledById    Int?
   /// Sukli: the part of `amount` the person gave back when marked Done.
   returnedAmount Decimal         @default(0) @db.Decimal(12, 2)
+  /// How much of `amount` is accounted for with spending so far. Balance = amount - liquidatedAmount.
+  liquidatedAmount Decimal       @default(0) @db.Decimal(12, 2)
+  /// Excess cash handed back so far, before the line is Done. Balance = amount - liquidatedAmount - returnedExcess.
+  returnedExcess   Decimal       @default(0) @db.Decimal(12, 2)
+  /// When, and by whom, the liquidation progress of a Pending line was last saved. The items are kept in returnNote.
+  progressAt       DateTime?
+  /// Free-text remarks the encoder adds while liquidating.
+  liquidationRemarks String?     @db.VarChar(191)
+  progressById     Int?
+  progressBy       User?         @relation("ProgressBy", fields: [progressById], references: [id], onDelete: Restrict)
   /// Required when nothing was returned.
   returnNote     String?
-  /// The approval slip this money was released against; set when marked Done, freed again on Undo. A slip is used once.
+  /// The cash advance slip this money was released against; set when marked Done, freed again on Undo. A slip is used once.
   slipId         Int?            @unique
   slip           Slip?           @relation(fields: [slipId], references: [id], onDelete: Restrict)
   proofs         ProofFile[]
@@ -165,6 +181,20 @@ model IncomeLine {
   @@unique([reportId, lineNo])
 }
 
+/// Cash handed in that is not a sale, for example the morning float or a top-up from the admin.
+model CashInLine {
+  id       Int     @id @default(autoincrement())
+  reportId Int
+  lineNo   Int
+  /// Where the cash came from.
+  source   String
+  note     String? @db.VarChar(191)
+  amount   Decimal @db.Decimal(12, 2)
+  report   Report  @relation(fields: [reportId], references: [id], onDelete: Restrict)
+
+  @@unique([reportId, lineNo])
+}
+
 /// Append-only: rows are never updated or deleted by the app.
 model AuditLog {
   id        Int      @id @default(autoincrement())
@@ -180,7 +210,7 @@ model AuditLog {
   @@index([createdAt])
 }
 
-/// One print run of approval slips (8 per A4 sheet). Never deleted.
+/// One print run of cash advance slips (8 per A4 sheet). Never deleted.
 model SlipBatch {
   id          Int      @id @default(autoincrement())
   count       Int
@@ -190,7 +220,7 @@ model SlipBatch {
   slips       Slip[]
 }
 
-/// A numbered approval slip. The number is the id, printed as SL-000123. It counts as used when an ExpenseLine references it.
+/// A numbered cash advance slip. The number is the id, printed as SL-000123. It counts as used when an ExpenseLine references it.
 model Slip {
   id        Int          @id @default(autoincrement())
   batchId   Int

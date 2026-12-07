@@ -8,6 +8,7 @@ import { useDialog } from "../Dialogs";
 import { FinanceReport, type AutosaveReply } from "../FinanceReport";
 import { recallReport, rememberReport } from "../lib/draftStore";
 import { ACTION_LABEL } from "../lib/auditLabels";
+import { cleanAmount, formatPeso, toCents } from "../lib/money";
 import type { AuditEvent, ExpenseLine, IncomeLine, ReportDto, SavePayload, SettleInput } from "../types";
 
 function History({ id, version, onClose }: { id: number; version: string; onClose: () => void }) {
@@ -42,7 +43,9 @@ function ReviewBar({ report, busy, run }: { report: ReportDto; busy: boolean; ru
   const { user } = useAuth();
   const dialog = useDialog();
   const [reason, setReason] = useState("");
+  const [received, setReceived] = useState(report.totals.moneyRemit);
   const own = user?.id === report.preparedBy.id;
+  const gap = toCents(received) - toCents(report.totals.moneyRemit);
 
   if (report.status === "PUBLISHED") {
     return (
@@ -50,11 +53,16 @@ function ReviewBar({ report, busy, run }: { report: ReportDto; busy: boolean; ru
         <h2>Review</h2>
         {own && <p className="form-error">You prepared this sheet, so someone else has to approve it.</p>}
         <label className="field">
+          <span>Cash received (expected ₱ {formatPeso(toCents(report.totals.moneyRemit))})</span>
+          <input className="num" inputMode="decimal" value={received} onChange={(e) => setReceived(cleanAmount(e.target.value))} aria-label="Cash received" />
+          {gap !== 0 && <small className="muted">{gap < 0 ? "Short" : "Over"} by ₱ {formatPeso(Math.abs(gap))}. The report records the reason automatically.</small>}
+        </label>
+        <label className="field">
           <span>Reason (required to send it back)</span>
           <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
         </label>
         <div className="review-actions">
-          <button disabled={busy || own} onClick={async () => { if (await dialog.confirm({ title: "Approve this sheet?", message: "It becomes final. To change it later you must reopen it with a reason.", confirmLabel: "Approve", icon: "approve" })) run(() => api.approve(report.id).then((r) => r.report)); }}><Icon name="approve" />Approve</button>
+          <button disabled={busy || own} onClick={async () => { if (await dialog.confirm({ title: "Approve this sheet?", message: "It becomes final. To change it later you must reopen it with a reason.", confirmLabel: "Approve", icon: "approve" })) run(() => api.approve(report.id, received).then((r) => r.report)); }}><Icon name="approve" />Approve</button>
           <button className="danger" disabled={busy || reason.trim().length < 3} onClick={() => run(() => api.sendBack(report.id, reason).then((r) => r.report))}><Icon name="back" />Return to encoder</button>
         </div>
       </section>

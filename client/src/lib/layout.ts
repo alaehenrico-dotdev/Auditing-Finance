@@ -1,12 +1,12 @@
 import { useSyncExternalStore } from "react";
 
-/** Which arrangement the sheet uses. "classic" is the original page; "cards" is the card-style layout. Kept per device. */
+/** Which arrangement the sheet uses. "cards" is the card-style layout and the default; "classic" is the original page. Kept per device. */
 export type SheetLayout = "classic" | "cards";
 const KEY = "finance.layout";
 const EVENT = "finance-layout-change";
 
 export function currentLayout(): SheetLayout {
-  try { return localStorage.getItem(KEY) === "cards" ? "cards" : "classic"; } catch { return "classic"; }
+  try { return localStorage.getItem(KEY) === "classic" ? "classic" : "cards"; } catch { return "cards"; }
 }
 
 export function setLayout(l: SheetLayout): void {
@@ -21,5 +21,5 @@ const subscribe = (cb: () => void) => {
 };
 
 export function useLayout(): SheetLayout {
-  return useSyncExternalStore(subscribe, currentLayout, () => "classic");
+  return useSyncExternalStore(subscribe, currentLayout, () => "cards");
 }

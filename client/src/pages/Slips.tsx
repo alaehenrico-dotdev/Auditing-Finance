@@ -11,7 +11,7 @@ import { longDate } from "./ReportTable";
 const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" });
 
 /**
- * Approval slips. The encoder generates a numbered batch (8 to an A4 sheet) and prints it; the numbers are saved,
+ * Cash advance slips. The encoder generates a numbered batch (8 to an A4 sheet) and prints it; the numbers are saved,
  * so a slip number typed when marking an expense Done can be matched against this record. The admin sees the same
  * list, read only.
  */
@@ -48,7 +48,7 @@ export function Slips({ canGenerate }: { canGenerate: boolean }) {
 
       {canGenerate && (
         <section className="card">
-          <h2>Generate approval slips</h2>
+          <h2>Generate cash advance slips</h2>
           <p className="muted small">Each slip gets its own number, saved here. They print 8 to an A4 sheet; cut along the dashed lines.</p>
           <div className="open-row">
             <label className="field">

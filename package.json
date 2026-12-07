@@ -1,7 +1,7 @@
 {
   "name": "ala-eh-finance-report",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "Ala Eh Product Ventures - Auditing & Finance System (monorepo root)",
   "workspaces": [
     "server",
@@ -17,6 +17,7 @@
     "db:migrate": "npm run prisma:migrate --workspace server",
     "db:deploy": "npm run prisma:migrate:deploy --workspace server",
     "seed": "npm run seed --workspace server",
+    "seed:dev": "npm run seed:dev --workspace server",
     "db:up": "docker compose up -d --wait db",
     "db:down": "docker compose down"
   },
