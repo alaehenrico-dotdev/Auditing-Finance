@@ -13,7 +13,7 @@ export function ThemeToggle() {
       title={`Switch to ${next} mode`}
       onClick={() => { setTheme(next); setLocal(next); }}
     >
-      <Icon name={theme === "dark" ? "sun" : "moon"} size={16} />
+      <span key={theme} className="ico-swap"><Icon name={theme === "dark" ? "sun" : "moon"} size={16} /></span>
     </button>
   );
 }

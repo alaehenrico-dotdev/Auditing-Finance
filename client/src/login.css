@@ -1,0 +1,44 @@
+/* Sign-in: the header's glass look. Warm-dark translucent card, pill fields and button, show/hide eye. Same in light and dark. */
+.login-wrap { min-height: 100dvh; }
+.login {
+  max-width: 380px; gap: 12px; padding: 30px 28px 28px; border-radius: 28px; color: #f4efe6;
+  border: 1px solid rgba(255, 255, 255, .08); background: rgba(36, 31, 24, .72);
+  backdrop-filter: blur(12px) saturate(1.1); -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .25); animation: login-in .4s ease both;
+}
+@keyframes login-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.login img { width: 76px; height: 76px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 255, 255, .2); }
+.login h1 { margin: 6px 0 0; font-size: 20px; font-weight: 650; letter-spacing: -.2px; color: #f4efe6; }
+.login .login-sub { margin: -4px 0 8px; color: #b9b1a1; }
+
+/* Fields: `:root` raises the specificity above the shared dark-mode field rules, which would make them transparent. */
+.login .field { gap: 5px; }
+.login .field > span:first-child { padding-left: 16px; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: #b9b1a1; transition: color .15s; }
+.login .field:focus-within > span:first-child { color: var(--gold); }
+:root .login .field input, :root[data-theme] .login .field input {
+  width: 100%; box-sizing: border-box; height: 44px; padding: 0 16px; border: 1px solid transparent; border-radius: 999px;
+  background: rgba(255, 255, 255, .09); color: #f4efe6; font-size: 15px; transition: background .15s;
+}
+:root .login .field input:hover, :root[data-theme] .login .field input:hover { background: rgba(255, 255, 255, .12); }
+:root .login .field input:focus, :root[data-theme] .login .field input:focus { outline: none; background: rgba(255, 255, 255, .15); }
+.login input:-webkit-autofill, .login input:-webkit-autofill:focus { -webkit-text-fill-color: #f4efe6; caret-color: #f4efe6; -webkit-box-shadow: 0 0 0 100px #3a342a inset; transition: background-color 9999s; }
+
+.login-pass { position: relative; display: block; }
+:root .login .login-pass input, :root[data-theme] .login .login-pass input { padding-right: 48px; }
+.login .login-eye {
+  position: absolute; top: 50%; right: 6px; width: 34px; height: 34px; padding: 0; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%;
+  background: transparent; color: #b9b1a1; transition: background .15s, color .15s;
+}
+.login .login-eye:hover, .login .login-eye:focus-visible { outline: none; background: rgba(255, 255, 255, .14); color: #fff; }
+
+.login > button:not(.login-eye) {
+  height: 44px; margin-top: 6px; border-radius: 999px; font-size: 15px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: transform .12s, filter .15s, opacity .15s;
+}
+.login > button:not(.login-eye):hover:not(:disabled) { filter: brightness(1.07); }
+.login > button:not(.login-eye):active:not(:disabled) { transform: scale(.97); }
+.login > button:not(.login-eye):disabled { opacity: .45; cursor: not-allowed; }
+.login .form-error { margin: 0; padding: 8px 14px; border-radius: 999px; background: rgba(198, 40, 40, .18); color: #f2b3b0; font-size: 13px; }
+
+@media (prefers-reduced-motion: reduce) { .login { animation: none; } }

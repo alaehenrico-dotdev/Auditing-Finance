@@ -9,7 +9,7 @@
   .page.sheet-page { padding: 0 !important; max-width: none !important; margin: 0 !important; }
   .fr { display: block; }
 
-  .print-sheet { display: block; color: #000; background: #fff; color-scheme: light; font: 10.5px/1.35 system-ui, "Segoe UI", Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-sheet { display: block; color: #000; background: #fff; color-scheme: light; font: 10.5px/1.35 "Inter Variable", "Segoe UI", system-ui, -apple-system, Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .print-sheet h1 { margin: 0; font-size: 18px; letter-spacing: .6px; }
   .print-sheet h2 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; break-after: avoid; }
   .print-sheet h2 small { font-weight: 400; text-transform: none; letter-spacing: 0; color: #555; margin-left: 4px; }

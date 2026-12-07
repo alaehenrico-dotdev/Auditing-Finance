@@ -1,5 +1,5 @@
 import { overdueBefore } from "./lib/overdue";
-import type { AuditEvent, BatchDetail, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef } from "./types";
+import type { AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef } from "./types";
 
 const KEY = "finance.token";
 
@@ -67,6 +67,7 @@ export const api = {
   approve: (id: number, received?: string) => request<{ report: ReportDto }>("POST", `/reports/${id}/approve`, received === undefined ? {} : { received }),
   sendBack: (id: number, reason: string) => request<{ report: ReportDto }>("POST", `/reports/${id}/return`, { reason }),
   reopen: (id: number, reason: string) => request<{ report: ReportDto }>("POST", `/reports/${id}/reopen`, { reason }),
+  dashboard: (days: number) => request<DashboardData>("GET", `/dashboard?days=${days}&today=${new Date().toLocaleDateString("en-CA")}&overdueBefore=${overdueBefore()}`),
   pending: (offset = 0, limit = 10) => request<PendingPage>("GET", `/reports/pending/expenses?offset=${offset}&limit=${limit}&overdueBefore=${overdueBefore()}`),
   liquidated: (reportId: number, lineId: number, amount: string, note: string, remarks: string) =>
     request<{ liquidated: string; returnedExcess: string; balance: string }>("POST", `/reports/${reportId}/expenses/${lineId}/liquidated`, { amount, note, remarks }),

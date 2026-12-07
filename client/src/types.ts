@@ -175,3 +175,20 @@ export interface SlipPage { slips: SlipRow[]; total: number }
 export interface BatchRow { id: number; count: number; createdAt: string; createdBy: { id: number; name: string }; from: string; to: string; used: number }
 export interface BatchPage { batches: BatchRow[]; total: number }
 export interface BatchDetail { id: number; count: number; createdAt: string; createdBy?: string; slips: { id: number; number: string }[] }
+
+/** Everything on the admin dashboard (GET /api/dashboard). Money is a "0.00" string. */
+export interface DashboardData {
+  range: { from: string; to: string; days: number };
+  sheets: { total: number; waiting: number; approved: number; returned: number; oldestWaiting: string | null };
+  money: { totalBenta: string; cashBenta: string; nonCashBenta: string; totalGastos: string; cashIn: string; sukli: string; expectedRemit: string; receivedRemit: string; variance: string; net: string };
+  variances: { id: number; date: string; expected: string; received: string; variance: string }[];
+  daily: { id: number; date: string; status: string; benta: string; gastos: string; remit: string; net: string }[];
+  waiting: { id: number; date: string; by: string; publishedAt: string | null; remit: string }[];
+  cashAdvances: { share: { spent: number; returned: number; out: number }; open: number; overdue: number; given: string; liquidated: string; returnedExcess: string; outstanding: string; people: { name: string; count: number; given: string; outstanding: string; overdue: number }[] };
+  expensesByCategory: { category: ExpenseCategory; count: number; amount: string }[];
+  salesByPayment: { type: PaymentType; count: number; amount: string }[];
+  salesByRoute: { name: string; count: number; amount: string }[];
+  checks: { doneWithoutReceipt: number; nonCashSalesWithoutProof: number; varianceSheets: number; nonCashShare: number };
+  slips: { total: number; used: number; open: number };
+  activity: { id: number; action: string; by: string; at: string; reportId: number | null; reportDate: string | null }[];
+}

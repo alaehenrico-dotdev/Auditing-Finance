@@ -7,6 +7,7 @@ import type { NextFunction, Request, Response } from "express";
 import { authRouter } from "./routes/auth.js";
 import { captureRouter } from "./routes/capture.js";
 import { health } from "./routes/health.js";
+import { dashboardRouter } from "./routes/dashboard.js";
 import { proofsRouter } from "./routes/proofs.js";
 import { reportsRouter } from "./routes/reports.js";
 import { slipsRouter } from "./routes/slips.js";
@@ -26,6 +27,7 @@ export function createApp() {
   // The phone side of QR receipt capture: no login, one random expiring token per line.
   app.use("/api/capture", captureRouter);
   app.use("/api/reports", reportsRouter);
+  app.use("/api/dashboard", dashboardRouter);
   app.use("/api/slips", slipsRouter);
   app.use("/api/proofs", proofsRouter);
 
