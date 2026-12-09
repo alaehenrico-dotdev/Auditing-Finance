@@ -88,3 +88,6 @@ incoming/
 playwright-report/
 test-results/
 *.tmp
+
+# In-app database backups (dev)
+server/backups/

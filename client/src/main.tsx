@@ -8,6 +8,7 @@ import { applyTheme, currentTheme } from "./lib/theme";
 import { registerServiceWorker } from "./pwa";
 import "./shell.css";
 import "./login.css";
+import "./loaders.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

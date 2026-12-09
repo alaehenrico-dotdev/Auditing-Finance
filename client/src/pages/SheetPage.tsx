@@ -10,6 +10,7 @@ import { recallReport, rememberReport } from "../lib/draftStore";
 import { ACTION_LABEL } from "../lib/auditLabels";
 import { cleanAmount, formatPeso, toCents } from "../lib/money";
 import type { AuditEvent, ExpenseLine, IncomeLine, ReportDto, SavePayload, SettleInput } from "../types";
+import { PageLoader } from "../Loader";
 
 function History({ id, version, onClose }: { id: number; version: string; onClose: () => void }) {
   const [events, setEvents] = useState<AuditEvent[]>([]);
@@ -178,13 +179,29 @@ export function SheetPage() {
         return r.line;
       };
 
+  // Withdrawals change the expected Money Remit, so reload the sheet after. Resolves to a message for the dialog, or null.
+  const withdrawalCall = async (fn: () => Promise<unknown>, done: string): Promise<string | null> => {
+    if (!report) return null;
+    try {
+      await fn();
+      setReport((await api.get(report.id)).report);
+      toast.ok(done);
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : "Something went wrong.";
+    }
+  };
+  const canWithdraw = !!report && report.status !== "APPROVED";
+  const onWithdraw = canWithdraw ? (v: { amount: string; reason: string; passcode: string }) => withdrawalCall(() => api.withdraw(report!.id, v), "Withdrawal recorded.") : undefined;
+  const onVoidWithdrawal = canWithdraw ? (id: number, v: { amount: string; reason: string; passcode: string }) => withdrawalCall(() => api.voidWithdrawal(report!.id, id, { reason: v.reason, passcode: v.passcode }), "Withdrawal cancelled.") : undefined;
+
   const review = async (fn: () => Promise<ReportDto>) => {
     const r = await guarded(fn);
     if (r) setReport(r);
   };
 
   if (error && !report) return <main className="page"><p className="form-error">{error}</p><Link to={base} className="back"><Icon name="back" />Back</Link></main>;
-  if (!report) return <p className="center-note">Loading…</p>;
+  if (!report) return <PageLoader label="Opening sheet" />;
 
   const editable = !isAdmin && (report.status === "DRAFT" || report.status === "RETURNED");
 
@@ -203,6 +220,8 @@ export function SheetPage() {
         onPublish={onPublish}
         onSettle={onSettle}
         onAttach={onAttach}
+        onWithdraw={onWithdraw}
+        onVoidWithdrawal={onVoidWithdrawal}
         onHistory={() => setShowHistory(true)}
         back={<Link to={base} className="back"><Icon name="back" />Back to list</Link>}
       />

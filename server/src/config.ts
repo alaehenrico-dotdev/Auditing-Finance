@@ -22,8 +22,19 @@ function uploadDir(): string {
   return resolve(process.cwd(), "uploads");
 }
 
+/** Where in-app backups are kept. Defaults to a folder beside the receipts, which already lives outside the release folder in production. */
+function backupDir(): string {
+  const v = process.env.BACKUP_DIR;
+  if (v) return resolve(v);
+  return process.env.NODE_ENV === "production" ? resolve(uploadDir(), "..", "app-backups") : resolve(process.cwd(), "backups");
+}
+
 export const config = {
   uploadDir: uploadDir(),
+  backupDir: backupDir(),
+  /** A full backup is made by itself when the newest one is older than this many hours. AUTO_BACKUP=false turns it off. */
+  autoBackup: process.env.AUTO_BACKUP !== "false",
+  autoBackupHours: Math.max(1, Number(process.env.AUTO_BACKUP_HOURS) || 24),
   /** Marking an expense Done (remit, sukli, receipts) is on unless ENABLE_SETTLE=false. */
   enableSettle: process.env.ENABLE_SETTLE !== "false",
   port: Number(process.env.PORT ?? 4100),

@@ -71,7 +71,9 @@ export interface SavePayload {
 /** Cash that came in but is not a sale: a float or a top-up. Counts toward the remit, not Total Benta. */
 export interface CashInLine { name: string; note: string; amount: string }
 
-export interface Totals { totalBenta: string; cashBenta: string; nonCashBenta: string; totalGastos: string; cashIn: string; moneyRemit: string; totalRemitted: string }
+export interface Totals { totalBenta: string; cashBenta: string; nonCashBenta: string; totalGastos: string; cashIn: string; moneyRemit: string; totalRemitted: string; totalWithdrawn: string }
+/** Cash taken out of a sheet's expected Money Remit with the passcode. A cancelled one stays on record. */
+export interface Withdrawal { id: number; amount: string; reason: string; by: { id: number; name: string; role: Role }; at: string; voidedAt: string | null; voidedBy: { id: number; name: string } | null; voidReason: string }
 /** What the encoder says when marking an expense Done or putting it back. */
 export interface SettleInput {
   done: boolean;
@@ -94,6 +96,7 @@ export interface ReportDto extends Omit<SavePayload, "expenses" | "incomes"> {
   /** Sheet number shown to people (the Nth sheet made), not the database id. */
   no: number;
   /** Cash the admin confirmed receiving at approval, how far it is from the expected Money Remit, and the automatic note. Null until approved. */
+  withdrawals: Withdrawal[];
   receivedCash: string | null;
   variance: string | null;
   varianceNote: string;
@@ -192,3 +195,6 @@ export interface DashboardData {
   slips: { total: number; used: number; open: number };
   activity: { id: number; action: string; by: string; at: string; reportId: number | null; reportDate: string | null }[];
 }
+
+export interface BackupFile { name: string; kind: "manual" | "auto" | "pre-deploy" | "pre-restore"; scope: "full" | "no-accounts"; size: number; createdAt: string }
+export interface RestoreResult { counts: Record<string, number>; safetyBackup: string; fromOlderVersion: string | null; restoredReceipts: number; missingReceipts: number }

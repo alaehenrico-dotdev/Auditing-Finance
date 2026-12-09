@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeReport } from "./reportMath.js";
+import { computeReport, expectedRemit } from "./reportMath.js";
 
 describe("computeReport", () => {
   const input = {
@@ -44,5 +44,19 @@ describe("computeReport", () => {
 
   it("is zero for an empty sheet", () => {
     expect(computeReport({ allowance: 0, incomes: [], expenses: [] }).moneyRemit.isZero()).toBe(true);
+  });
+
+  it("takes withdrawals out of the expected remit and reports the total", () => {
+    const base = computeReport(input);
+    const r = computeReport({ ...input, withdrawals: [{ amount: "300.25" }, { amount: 100 }] });
+    expect(r.totalWithdrawn.toString()).toBe("400.25");
+    expect(base.moneyRemit.minus(r.moneyRemit).toString()).toBe("400.25");
+    expect(r.totalBenta.toString()).toBe(base.totalBenta.toString());
+  });
+
+  it("expectedRemit is the same formula computeReport uses", () => {
+    const t = computeReport({ ...input, cashIns: [{ amount: 50 }], withdrawals: [{ amount: 20 }] });
+    const e = expectedRemit({ allowance: input.allowance, cashBenta: t.cashBenta, cashIn: t.cashIn, totalGastos: t.totalGastos, totalRemitted: t.totalRemitted, totalWithdrawn: t.totalWithdrawn });
+    expect(e.toString()).toBe(t.moneyRemit.toString());
   });
 });

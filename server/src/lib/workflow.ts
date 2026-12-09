@@ -32,6 +32,11 @@ export function canReturn(status: Status): Check {
   return status === "PUBLISHED" ? ok : no("Only a published sheet can be returned.");
 }
 
+/** Cash can be taken out (with the passcode) of any sheet that is not final. Withdrawals are separate records, not edits to lines. */
+export function canWithdraw(status: Status): Check {
+  return status === "APPROVED" ? no("Approved sheets are final. Reopen it first.") : ok;
+}
+
 export function canReopen(status: Status): Check {
   return status === "APPROVED" ? ok : no("Only an approved sheet can be reopened.");
 }

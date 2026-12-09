@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { CaptureQr } from "./CaptureQr";
-import { Icon } from "./Icon";
+import { BgIcon, Icon } from "./Icon";
 import { SlipInput } from "./SlipInput";
 import { useAvailableSlips } from "./hooks/useAvailableSlips";
 import { cleanAmount, formatPeso, toCents } from "./lib/money";
@@ -118,7 +118,7 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
 
         {problem && (touched || filled.length > 0) ? <p className="form-error">{problem}</p> : null}
         <div className="review-actions">
-          <button disabled={busy || !!problem} onClick={() => onConfirm(returned, note, slip.trim(), remarks.trim())}><Icon name="check" />Mark done</button>
+          <button disabled={busy || !!problem} onClick={() => onConfirm(returned, note, slip.trim(), remarks.trim())}><BgIcon name="check" size={44} /><Icon name="check" />Mark done</button>
           {onSaveProgress && <button className="ghost dark" disabled={busy || used > given} onClick={() => onSaveProgress((used / 100).toFixed(2), note, remarks.trim())}>Save progress</button>}
           <button className="ghost dark" onClick={onCancel}><Icon name="x" />Cancel</button>
         </div>

@@ -53,10 +53,19 @@ export interface SheetTotals {
   moneyRemit: number;
   /** Sukli: change the people gave back. Counts toward the expected remit. */
   totalRemitted: number;
+  /** Cash taken out with the passcode. Comes off the expected remit. */
+  withdrawn: number;
+}
+
+/** Live withdrawals added up per role, for the "Withdrawn by Admin / Encoder" lines. Cancelled ones are left out. */
+export function withdrawnByRole(withdrawals: { amount: string; voidedAt: string | null; by: { role: "ADMIN" | "ENCODER" } }[]): { role: "ADMIN" | "ENCODER"; cents: number }[] {
+  return ((["ADMIN", "ENCODER"] as const)
+    .map((role) => ({ role, cents: withdrawals.filter((w) => !w.voidedAt && w.by.role === role).reduce((n, w) => n + toCents(w.amount), 0) }))
+    .filter((x) => x.cents !== 0));
 }
 
 /**
- *   Money Remit = Starting cash + Cash Benta + Cash in - Total Gastos + Sukli
+ *   Money Remit = Starting cash + Cash Benta + Cash in - Total Gastos + Sukli - Withdrawn
  * Gas is an expense category, so it is inside Total Gastos (and shown on its own line).
  */
 export function computeSheet(args: {
@@ -66,6 +75,8 @@ export function computeSheet(args: {
   cashIns?: { amount: string }[];
   /** Returned sukli of the Done expense lines. */
   returned?: { amount: string }[];
+  /** Total withdrawn so far, in centavos (the server's figure). */
+  withdrawn?: number;
 }): SheetTotals {
   const byPayment: Record<PaymentType, number> = { CASH: 0, GCASH: 0, BANK: 0, CREDIT: 0 };
   for (const r of args.incomes) byPayment[r.payment] += toCents(r.amount);
@@ -79,7 +90,8 @@ export function computeSheet(args: {
   const totalGastos = Object.values(byCategory).reduce((a, b) => a + b, 0);
   const totalRemitted = (args.returned ?? []).reduce((a, r) => a + toCents(r.amount), 0);
   const cashIn = (args.cashIns ?? []).reduce((a, r) => a + toCents(r.amount), 0);
-  const moneyRemit = allowance + cashBenta + cashIn - totalGastos + totalRemitted;
+  const withdrawn = args.withdrawn ?? 0;
+  const moneyRemit = allowance + cashBenta + cashIn - totalGastos + totalRemitted - withdrawn;
 
   return {
     totalBenta,
@@ -93,5 +105,6 @@ export function computeSheet(args: {
     byCategory,
     moneyRemit,
     totalRemitted,
+    withdrawn,
   };
 }

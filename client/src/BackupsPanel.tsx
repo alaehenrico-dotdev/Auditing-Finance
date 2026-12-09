@@ -1,0 +1,135 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "./api";
+import { useDialog } from "./Dialogs";
+import { Icon } from "./Icon";
+import { ListSkeleton, Spinner } from "./Loader";
+import { useAuth } from "./auth";
+import { useToast } from "./Toaster";
+import type { BackupFile, RestoreResult } from "./types";
+
+const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" });
+const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+const TABLE_LABEL: Record<string, string> = { User: "accounts", Report: "sheets", ExpenseLine: "expense lines", IncomeLine: "sales lines", CashInLine: "cash-in lines", AuditLog: "history entries", Slip: "slips", SlipBatch: "print runs", ProofFile: "receipts" };
+
+const KIND_LABEL: Record<BackupFile["kind"], string> = { manual: "Backup made by hand", auto: "Automatic daily backup", "pre-deploy": "Taken before an update", "pre-restore": "Safety copy taken before a restore" };
+
+/**
+ * Settings section: back up the database and download a copy. Admins get a full backup and can restore one (password + the word
+ * RESTORE). Encoders get a backup that leaves out the accounts, and cannot restore.
+ */
+export function BackupsPanel() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "ADMIN";
+  const toast = useToast();
+  const dialog = useDialog();
+  const [files, setFiles] = useState<BackupFile[] | null>(null);
+  const [error, setError] = useState("");
+  const [making, setMaking] = useState(false);
+  const [downloading, setDownloading] = useState("");
+  const [pick, setPick] = useState<{ name?: string; file?: File } | null>(null);
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [restoring, setRestoring] = useState(false);
+  const [done, setDone] = useState<RestoreResult | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(() => {
+    api.backups().then((r) => { setFiles(r.backups); setError(""); }).catch((e) => setError(e instanceof Error ? e.message : "Could not load backups."));
+  }, []);
+  useEffect(load, [load]);
+
+  const make = async () => {
+    setMaking(true);
+    try {
+      const { backup } = await api.createBackup();
+      toast.ok(backup.missingReceipts > 0 ? `Backup created. ${backup.missingReceipts} receipt file(s) were missing on the server and could not be included.` : "Backup created.");
+      load();
+      await api.downloadBackup(backup.name);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not create the backup.");
+    } finally {
+      setMaking(false);
+    }
+  };
+
+  const download = async (name: string) => {
+    setDownloading(name);
+    try { await api.downloadBackup(name); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not download."); } finally { setDownloading(""); }
+  };
+
+  const restore = async () => {
+    if (!pick) return;
+    const label = pick.file?.name ?? pick.name ?? "";
+    const ok = await dialog.confirm({
+      title: "Replace ALL data with this backup?",
+      message: `Everything entered after ${label} was made will be gone from the system. A safety backup of the current data is saved first, and you can restore that one to undo this.`,
+      confirmLabel: "Restore", danger: true, icon: "reopen",
+    });
+    if (!ok) return;
+    setRestoring(true);
+    try {
+      const { result } = await api.restoreBackup({ password, file: pick.file, name: pick.name });
+      setDone(result);
+      setPick(null); setPassword(""); setConfirm("");
+      load();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "The restore failed. Nothing was changed.");
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  const ready = !!pick && password.length > 0 && confirm === "RESTORE" && !restoring;
+
+  return (
+    <div className="backups">
+      <section className="settings-group">
+        <h3 className="bk-h">Backups <small>{isAdmin ? "a full copy of the database, kept on the server" : "a copy of all sheets and receipts, without accounts"}</small></h3>
+        <p className="muted small">Each backup is one .zip with the database (as JSON and as a readable SQL file) and every receipt photo or PDF. {isAdmin ? "Restoring puts back any receipt files the server is missing and never deletes any." : "Accounts and passwords are not included. An admin restores a backup when one is needed."}</p>
+        <div className="open-row">
+          <button onClick={make} disabled={making} aria-busy={making}>{making ? <Spinner /> : <Icon name="save" />}{making ? "Creating…" : "Back up now and download"}</button>
+        </div>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {files === null ? (error ? null : <ListSkeleton rows={3} />) : files.length === 0 ? <p className="empty">No backups yet.</p> : (
+          <ul className="bk-list">
+            {files.map((f) => (
+              <li key={f.name} className={pick?.name === f.name ? "on" : ""}>
+                <span className="bk-main"><strong>{when(f.createdAt)}</strong><small className="muted">{KIND_LABEL[f.kind]}{f.scope === "no-accounts" ? " (no accounts)" : ""} · {size(f.size)}</small></span>
+                <button className="mini ghost dark" disabled={downloading === f.name} aria-busy={downloading === f.name} onClick={() => void download(f.name)}>{downloading === f.name ? <Spinner size={12} /> : <Icon name="download" />}Download</button>
+                {isAdmin && <button className="mini ghost dark" onClick={() => { setPick({ name: f.name }); setDone(null); }}><Icon name="reopen" />Restore…</button>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {isAdmin && <section className="settings-group">
+        <h3 className="bk-h">Restore <small>replaces every record with the backup's</small></h3>
+        {done && (
+          <div className="banner" role="status">
+            <strong>Restored.</strong> {Object.entries(done.counts).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${TABLE_LABEL[k] ?? k}`).join(", ")}.
+            {done.fromOlderVersion && <> This backup is from an older version of the system; anything added since then starts with its default value.</>}
+            {done.restoredReceipts > 0 && <> {done.restoredReceipts} receipt file(s) were put back.</>}
+            {done.missingReceipts > 0 && <> {done.missingReceipts} receipt record(s) still have no file: the backup did not hold them.</>}
+            {" "}The undo copy is {done.safetyBackup}. {done.counts.User ? "Accounts and passwords are now the backup's, so you may need to sign in again." : "Accounts were left as they are."}
+          </div>
+        )}
+        <div className="open-row">
+          <input ref={input} type="file" accept=".zip,application/zip" hidden onChange={(e) => { const file = e.target.files?.[0]; if (file) { setPick({ file }); setDone(null); } e.target.value = ""; }} />
+          <button className="ghost dark" onClick={() => input.current?.click()}><Icon name="upload" />Choose a backup file…</button>
+          <span className="muted small">{pick ? `Selected: ${pick.file?.name ?? pick.name}` : "Or press Restore… beside a backup above."}</span>
+        </div>
+        {pick && (
+          <div className="bk-confirm">
+            <label className="field"><span>Your password</span><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+            <label className="field"><span>Type RESTORE to confirm</span><input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" spellCheck={false} /></label>
+            <div className="open-row">
+              <button className="danger solid" disabled={!ready} aria-busy={restoring} onClick={() => void restore()}>{restoring ? <><Spinner />Restoring…</> : <><Icon name="reopen" />Restore this backup</>}</button>
+              <button className="ghost dark" disabled={restoring} onClick={() => { setPick(null); setPassword(""); setConfirm(""); }}>Cancel</button>
+            </div>
+          </div>
+        )}
+      </section>}
+    </div>
+  );
+}

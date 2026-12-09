@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import "../capture.css";
+import { PageLoader } from "../Loader";
 
 interface Info { kind: "expense" | "sale"; name: string; amount: string; slip: string; expiresAt: string; sent: number; remaining: number; closed: string | null }
 
@@ -69,7 +70,7 @@ export function MobileCapture() {
     }
   };
 
-  if (!info) return <main className="cap"><p className="cap-card">{error || "Loading…"}</p></main>;
+  if (!info) return <main className="cap"><div className="cap-card">{error || <PageLoader />}</div></main>;
   const can = !info.closed && info.remaining > 0;
   return (
     <main className="cap">

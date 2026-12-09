@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { Router, type Request, type Response } from "express";
 import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
-import { computeReport } from "../lib/reportMath.js";
+import { computeReport, expectedRemit } from "../lib/reportMath.js";
 import { expenseDto, reportInclude, toDto, toSummary } from "../lib/reportDto.js";
 import { LineError, planExpenseSave, planIncomeSave } from "../lib/lineDiff.js";
 import { displayName, sniffProof, type ProofKind } from "../lib/proofFile.js";
@@ -19,11 +19,13 @@ import { proofUpload } from "../middleware/upload.js";
 import { config } from "../config.js";
 import { livePhotos } from "../lib/reportDto.js";
 import { lineProofsRouter } from "./lineProofs.js";
+import { withdrawalsRouter } from "./withdrawals.js";
 import { denied, fail, load, loadVisible } from "./sheetAccess.js";
 
 export const reportsRouter = Router();
 reportsRouter.use(requireAuth, requirePasswordChanged);
 reportsRouter.use(lineProofsRouter);
+reportsRouter.use(withdrawalsRouter);
 
 const toDate = (s: string) => new Date(`${s}T00:00:00.000Z`);
 /** Sheet number as people read it: the Nth sheet made. Database ids skip numbers (test or failed inserts), so they are never shown. */
@@ -107,7 +109,9 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
 
   // Sukli comes from the Done expense lines (frozen, so saving never changes it).
   const returned = await tx.expenseLine.findMany({ where: { reportId }, select: { returnedAmount: true } });
+  const withdrawals = await tx.withdrawal.findMany({ where: { reportId, voidedAt: null }, select: { amount: true } });
   const t = computeReport({
+    withdrawals,
     allowance: b.allowance,
     incomes: b.incomes.map((l) => ({ paymentType: l.paymentType, amount: l.amount })),
     expenses: b.expenses.map((l) => ({ amount: l.amount })),
@@ -318,10 +322,10 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
       // Sukli is part of the expected Money Remit, so the sheet's stored figures follow it.
       const sukli = (await tx.expenseLine.aggregate({ where: { reportId: r.id }, _sum: { returnedAmount: true } }))._sum.returnedAmount ?? new Prisma.Decimal(0);
       // Read the sheet's own figures now, not the copy loaded before the transaction: a save may have landed in between.
-      const live = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { allowance: true, cashBenta: true, cashIn: true, totalGastos: true } });
+      const live = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { allowance: true, cashBenta: true, cashIn: true, totalGastos: true, totalWithdrawn: true } });
       await tx.report.update({
         where: { id: r.id },
-        data: { totalRemitted: sukli, moneyRemit: live.allowance.plus(live.cashBenta).plus(live.cashIn).minus(live.totalGastos).plus(sukli) },
+        data: { totalRemitted: sukli, moneyRemit: expectedRemit({ ...live, totalRemitted: sukli }) },
       });
       return tx.expenseLine.findUniqueOrThrow({
         where: { id: line.id },
@@ -411,9 +415,9 @@ reportsRouter.post("/:id/publish", requireRole("ENCODER"), wrap(async (req, res)
       const n = await tx.report.updateMany({ where: { id: r.id, status: { in: ["DRAFT", "RETURNED"] } }, data: { status: "PUBLISHED", publishedAt: new Date(), returnReason: null } });
       if (n.count !== 1) throw new LineError("This sheet was already published. Reload.");
       // Yesterday may have been approved after this sheet was last saved, so take the starting cash again.
-      const live = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { reportDate: true, allowance: true, cashBenta: true, cashIn: true, totalGastos: true, totalRemitted: true } });
+      const live = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { reportDate: true, allowance: true, cashBenta: true, cashIn: true, totalGastos: true, totalRemitted: true, totalWithdrawn: true } });
       const opening = (await previousClosing(tx, live.reportDate, r.id)) ?? live.allowance;
-      await tx.report.update({ where: { id: r.id }, data: { allowance: opening, moneyRemit: opening.plus(live.cashBenta).plus(live.cashIn).minus(live.totalGastos).plus(live.totalRemitted) } });
+      await tx.report.update({ where: { id: r.id }, data: { allowance: opening, moneyRemit: expectedRemit({ ...live, allowance: opening }) } });
       // Validate what is stored (not what the browser thinks it saved).
       const stored = toDto((await tx.report.findUniqueOrThrow({ where: { id: r.id }, include: reportInclude })));
       const problems = publishProblems(saveBody.parse(stored));

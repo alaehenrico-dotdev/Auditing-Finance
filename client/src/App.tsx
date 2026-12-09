@@ -13,11 +13,12 @@ import { SlipPrint } from "./pages/SlipPrint";
 import { Slips } from "./pages/Slips";
 import { MobileCapture } from "./pages/MobileCapture";
 import { SheetPage } from "./pages/SheetPage";
+import { PageLoader, TopProgress } from "./Loader";
 
 /** "/" sends each person to their own home. */
 function Home() {
   const { user, loading } = useAuth();
-  if (loading) return <p className="center-note">Loading…</p>;
+  if (loading) return <PageLoader />;
   if (!user) return <Navigate to="/login" replace />;
   return <Navigate to={user.role === "ADMIN" ? "/admin" : "/reports"} replace />;
 }
@@ -54,6 +55,7 @@ export function App() {
       <AuthProvider>
         <ToastProvider>
         <DialogProvider>
+        <TopProgress />
         <UpdateNotice />
         <AppRoutes />
         </DialogProvider>

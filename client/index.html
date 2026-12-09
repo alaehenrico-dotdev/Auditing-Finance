@@ -8,13 +8,7 @@
     <link rel="apple-touch-icon" href="/icon-512.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#F6F4EF" />
-    <script>
-      try {
-        var t = localStorage.getItem("finance.theme");
-        if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-        document.documentElement.dataset.theme = t;
-      } catch (e) {}
-    </script>
+    <script src="/theme-init.js"></script>
     <title>Ala Eh Product Ventures · Auditing &amp; Finance</title>
   </head>
   <body>

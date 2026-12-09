@@ -9,6 +9,7 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { loadDashboard } from "../lib/dashboardCache";
 import type { Role } from "../types";
+import { PageLoader } from "../Loader";
 
 /** Signed-in frame. `role` keeps an encoder out of the admin pages and the other way round. */
 export function Shell({ role }: { role: Role }) {
@@ -57,7 +58,7 @@ export function Shell({ role }: { role: Role }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [shown]);
-  if (loading) return <p className="center-note">Loading…</p>;
+  if (loading) return <PageLoader />;
   if (!user) return <Navigate to="/login" replace />;
   if (user.role !== role) return <Navigate to="/" replace />;
 
@@ -66,7 +67,7 @@ export function Shell({ role }: { role: Role }) {
       <header ref={bar} className="shell-bar no-print">
         <Link to="/" className="fr-brand">
           <img src="/alaeh-logo.png" alt="" />
-          <span title="Auditing & Finance System">Ala Eh Product Ventures</span>
+          <span>Ala Eh Auditing and Finance System</span>
         </Link>
         {user.role === "ADMIN" && (
           <nav ref={tabs} className="shell-tabs" aria-label="Admin sections">

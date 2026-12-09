@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Icon } from "./Icon";
+import { BgIcon, Icon } from "./Icon";
 import { Field, Sign } from "./SheetParts";
 import { HistoryCards, type HistItem } from "./HistoryCards";
 import { dayValue, longDate, shortDate } from "./lib/dates";
@@ -10,6 +10,7 @@ import {
   PAYMENT_TYPES,
   computeSheet,
   formatPeso,
+  withdrawnByRole,
   toCents,
   cleanAmount,
 } from "./lib/money";
@@ -37,8 +38,10 @@ import { LiquidationDialog } from "./LiquidationDialog";
 import { useAuth } from "./auth";
 import { clearDraft, loadDraft, saveDraft } from "./lib/draftStore";
 import { useAutosave, type RunResult } from "./lib/useAutosave";
+import { WithdrawPanel, type WithdrawInput } from "./WithdrawPanel";
 import type { CashInLine, ExpenseCategory, ExpenseLine, IncomeInput, IncomeLine, PaymentType, PendingExpense, ReportDto, SavePayload, SettleInput } from "./types";
 import "./finance-report.css";
+import { Spinner } from "./Loader";
 
 const money = (c: number) => `₱ ${formatPeso(c)}`;
 const DAYS =["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -60,12 +63,15 @@ interface Props {
   onSettle?: (lineId: number, input: SettleInput) => Promise<ExpenseLine | null>;
   /** Present only while the encoder can still add receipts to sales lines. Resolves to the updated line. */
   onAttach?: (lineId: number, files: File[]) => Promise<IncomeLine | null>;
+  /** Present while this person can take cash out of the sheet (anyone, unless it is approved). Resolves to an error message or null. */
+  onWithdraw?: (v: WithdrawInput) => Promise<string | null>;
+  onVoidWithdrawal?: (id: number, v: WithdrawInput) => Promise<string | null>;
   onHistory?: () => void;
   /** Shown at the left of the top row, beside the Checks. */
   back?: React.ReactNode;
 }
 
-export function FinanceReport({ report, readOnly, busy, problems, onAutosave, onPublish, onSettle, onAttach, onHistory, back }: Props) {
+export function FinanceReport({ report, readOnly, busy, problems, onAutosave, onPublish, onSettle, onAttach, onWithdraw, onVoidWithdrawal, onHistory, back }: Props) {
   const { user } = useAuth();
   const dialog = useDialog();
   const toast = useToast();
@@ -183,8 +189,9 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       allowance,
       cashIns,
       returned: expenses.filter((l) => l.status === "DONE").map((l) => ({ amount: l.returnedAmount })),
+      withdrawn: toCents(report.totals.totalWithdrawn),
     }),
-    [incomes, expenses, allowance, cashIns],
+    [incomes, expenses, allowance, cashIns, report.totals.totalWithdrawn],
   );
   const pendingCents = expenses.filter((l) => l.status === "PENDING").reduce((a, l) => a + toCents(l.amount), 0);
   const doneCents = expenses.filter((l) => l.status === "DONE").reduce((a, l) => a + toCents(l.amount), 0);
@@ -403,7 +410,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
                     {r.status === "PENDING" && toCents(r.amount) !== 0 && <DueBadge date={r.date || report.reportDate} />}
                     {r.status === "DONE" && <Receipts line={r} />}
                     {canMarkDone && r.status === "PENDING" && toCents(r.amount) !== 0 && (
-                      <button className="mini no-print" disabled={busy || dirty || !r.id} title={!r.id || dirty ? "Saving first…" : "They have remitted"} onClick={() => settle(i, true)} aria-label={`Mark expense ${i + 1} done`}><Icon name="check" /><span className="btn-text">Mark done</span></button>
+                      <button className="mini no-print" disabled={busy || dirty || !r.id} title={!r.id || dirty ? "Saving first…" : "They have remitted"} onClick={() => settle(i, true)} aria-label={`Mark expense ${i + 1} done`}><BgIcon name="check" size={34} /><Icon name="check" /><span className="btn-text">Mark done</span></button>
                     )}
                     {onSettle && r.id && r.status === "DONE" && (
                       <button className="mini link no-print" disabled={busy} onClick={() => settle(i, false)} title="Put back to pending" aria-label={`Put expense ${i + 1} back to pending`}><Icon name="undo" /><span className="btn-text">Undo</span></button>
@@ -566,7 +573,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
           <span className="req-actions no-print">
             {r.status === "DONE" && <button className="mini" onClick={() => setSummary(i)} title="Preview the liquidation of this Done slip" aria-label={`Liquidation summary of expense ${i + 1}`}><Icon name="file" />Liquidation summary</button>}
             {canMarkDone && r.status === "PENDING" && toCents(r.amount) !== 0 && (
-              <button className="mini" disabled={busy || dirty || !r.id} title={!r.id || dirty ? "Saving first…" : "They have remitted"} onClick={() => settle(i, true)} aria-label={`Mark expense ${i + 1} done`}><Icon name="check" />Mark done</button>
+              <button className="mini" disabled={busy || dirty || !r.id} title={!r.id || dirty ? "Saving first…" : "They have remitted"} onClick={() => settle(i, true)} aria-label={`Mark expense ${i + 1} done`}><BgIcon name="check" size={34} /><Icon name="check" />Mark done</button>
             )}
             {onSettle && r.id && r.status === "DONE" && (
               <button className="mini" disabled={busy} onClick={() => settle(i, false)} title="This slip is locked. Edit puts it back to Pending (a reason is recorded) so it can be changed, then Mark done again." aria-label={`Edit expense ${i + 1}: put back to pending`}><Icon name="undo" />Edit</button>
@@ -643,10 +650,10 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
                 {readOnly ? <p className="muted">Nothing more was entered on this sheet.</p> : (
                   <>
                     <div className="chooser-box">
-                      <button onClick={() => choose("e")}>Nagastos?</button>
-                      <button onClick={() => choose("i")}>Pumasok?</button>
-                      <button onClick={() => choose("c")}>Cash in?</button>
-                      {!report.startingCarried && !deck.some((d) => d.kind === "s") && <button onClick={() => choose("s")}>Starting cash?</button>}
+                      <button onClick={() => choose("e")}><span className="ch-ico" aria-hidden="true"><Icon name="receipt" size={64} /></span>Nagastos?</button>
+                      <button onClick={() => choose("i")}><span className="ch-ico" aria-hidden="true"><Icon name="trend" size={64} /></span>Pumasok?</button>
+                      <button onClick={() => choose("c")}><span className="ch-ico" aria-hidden="true"><Icon name="cashin" size={64} /></span>Cash in?</button>
+                      {!report.startingCarried && !deck.some((d) => d.kind === "s") && <button onClick={() => choose("s")}><span className="ch-ico" aria-hidden="true"><Icon name="wallet" size={64} /></span>Starting cash?</button>}
                     </div>
                   </>
                 )}
@@ -787,6 +794,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
         <div className="sub"><dt>of which Gas</dt><dd>{money(t.byCategory.GAS)}</dd></div>
         {showStatus && <div className="sub"><dt>of which still Pending (not yet remitted)</dt><dd>{money(pendingCents)}</dd></div>}
         {showStatus && <div><dt>plus: Sukli returned (see Remitted)</dt><dd>+ {money(t.totalRemitted)}</dd></div>}
+        {withdrawnByRole(report.withdrawals).map((w) => <div key={w.role}><dt>less: Withdrawn by {w.role === "ADMIN" ? "Admin" : "Encoder"}</dt><dd>- {money(w.cents)}</dd></div>)}
         {report.receivedCash === null
           ? <div className="big"><dt>MONEY REMIT (expected)</dt><dd>{money(t.moneyRemit)}</dd></div>
           : <>
@@ -796,6 +804,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
             </>}
       </dl>
       {report.receivedCash !== null && <p className="muted small">{report.varianceNote}</p>}
+      <WithdrawPanel withdrawals={report.withdrawals} maxCents={t.moneyRemit} onWithdraw={onWithdraw} onVoid={onVoidWithdrawal} />
       <label className="remarks">
         Remarks
         <textarea rows={3} value={remarks} disabled={readOnly} onChange={(e) => setRemarks(e.target.value)} />
@@ -805,45 +814,47 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
 
   return (
     <div className="fr">
-      {/* ---------- Back link + Checks (screen only), first thing on the page ---------- */}
-      <div className="fr-top no-print">
-        {back}
-        {!readOnly && (
-          <section className={`checks compact ${allProblems.length === 0 ? "ok" : ""}`} aria-live="polite">
-            <strong>Checks</strong>
-            {allProblems.length === 0 ? <span>Nothing missing. Ready to publish.</span> : <ul>{allProblems.map((m) => <li key={m}>{m}</li>)}</ul>}
-          </section>
-        )}
-      </div>
       {summary !== null && expenses[summary] && <LiquidationDialog line={expenses[summary]} date={expenses[summary].date || report.reportDate} onClose={() => setSummary(null)} />}
       {settling !== null && onSettle && (
         <SettleDialog name={expenses[settling].name} amount={expenses[settling].amount} busy={busy} onCancel={() => setSettling(null)} defaultSlip={expenses[settling].receiptNo} reportId={report.id} lineId={expenses[settling].id!} proofs={expenses[settling].proofs ?? []} onProofs={(p) => setExpenses((prev) => prev.map((r) => (r.id === expenses[settling].id ? { ...r, proofs: p } : r)))} onConfirm={(returned, note, slip, remarks) => apply(expenses[settling], { done: true, returned, note, slip, remarks })} />
       )}
 
-      <div className="fr-actionbar no-print">
-        <div className="fr-status">
-          <span className={`chip ${report.status.toLowerCase()}`}>{report.status}</span>
-          <strong>{longDate(report.reportDate)}</strong>
-          <span className="muted">Sheet #{report.no}</span>
+      {/* ---------- One panel: back link and Checks on top, the sheet actions below (screen only) ---------- */}
+      <div className="fr-panel no-print">
+        <div className="fr-top">
+          {back}
           {!readOnly && (
-            <span className={`save-state ${auto.state}`} role="status" aria-live="polite" title={auto.message || undefined}>
-              {auto.state === "saving" ? "Saving…"
-                : auto.state === "offline" ? "Offline: kept on this device, saves when back online"
-                : auto.state === "error" ? `Not saved: ${auto.message}`
-                : dirty ? "Saving soon…" : "All changes saved"}
-            </span>
+            <section className={`checks compact ${allProblems.length === 0 ? "ok" : ""}`} aria-live="polite">
+              <strong>Checks</strong>
+              {allProblems.length === 0 ? <span>Nothing missing. Ready to publish.</span> : <ul>{allProblems.map((m) => <li key={m}>{m}</li>)}</ul>}
+            </section>
           )}
         </div>
-        <div className="fr-actions">
-          {onHistory && <button className="ghost dark" onClick={onHistory}><Icon name="history" />History</button>}
-          <Link to={user?.role === "ADMIN" ? "/admin/slips" : "/slips"} className="slips-btn" title="Cash advance slips">Slips</Link>
-          <button className="ghost dark" onClick={printSheet} title="Opens the print dialog. Choose Save as PDF there for a file."><Icon name="print" />Print / PDF</button>
-          {!readOnly && (
-            <>
-              <button className="ghost dark" disabled={busy || !dirty || auto.state === "saving"} onClick={() => void auto.flush()}><Icon name="save" />Save now</button>
-              <button disabled={busy} onClick={publish}><Icon name="send" />Submit</button>
-            </>
-          )}
+        <div className="fr-actionbar">
+          <div className="fr-status">
+            <span className={`chip ${report.status.toLowerCase()}`}>{report.status}</span>
+            <strong>{longDate(report.reportDate)}</strong>
+            <span className="muted">Sheet #{report.no}</span>
+            {!readOnly && (
+              <span className={`save-state ${auto.state}`} role="status" aria-live="polite" title={auto.message || undefined}>
+                {auto.state === "saving" ? "Saving…"
+                  : auto.state === "offline" ? "Offline: kept on this device, saves when back online"
+                  : auto.state === "error" ? `Not saved: ${auto.message}`
+                  : dirty ? "Saving soon…" : "All changes saved"}
+              </span>
+            )}
+          </div>
+          <div className="fr-actions">
+            {onHistory && <button className="ghost dark" onClick={onHistory}><span className="bg-ico" aria-hidden="true"><Icon name="history" size={44} /></span><Icon name="history" />History</button>}
+            <Link to={user?.role === "ADMIN" ? "/admin/slips" : "/slips"} className="slips-btn" title="Cash advance slips"><span className="bg-ico" aria-hidden="true"><Icon name="receipt" size={44} /></span>Slips</Link>
+            <button className="ghost dark" onClick={printSheet} title="Opens the print dialog. Choose Save as PDF there for a file."><span className="bg-ico" aria-hidden="true"><Icon name="print" size={44} /></span><Icon name="print" />Print / PDF</button>
+            {!readOnly && (
+              <>
+                <button className="ghost dark" disabled={busy || !dirty || auto.state === "saving"} onClick={() => void auto.flush()}><span className="bg-ico" aria-hidden="true"><Icon name="save" size={44} /></span><Icon name="save" />Save now</button>
+                <button disabled={busy} aria-busy={busy} onClick={publish}><span className="bg-ico" aria-hidden="true"><Icon name="send" size={44} /></span>{busy ? <Spinner /> : <Icon name="send" />}Submit</button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 

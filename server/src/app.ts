@@ -4,10 +4,12 @@ import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { config } from "./config.js";
 import type { NextFunction, Request, Response } from "express";
+import { backupsRouter } from "./routes/backups.js";
 import { authRouter } from "./routes/auth.js";
 import { captureRouter } from "./routes/capture.js";
 import { health } from "./routes/health.js";
 import { dashboardRouter } from "./routes/dashboard.js";
+import { passcodeRouter } from "./routes/passcode.js";
 import { proofsRouter } from "./routes/proofs.js";
 import { reportsRouter } from "./routes/reports.js";
 import { slipsRouter } from "./routes/slips.js";
@@ -29,6 +31,8 @@ export function createApp() {
   app.use("/api/reports", reportsRouter);
   app.use("/api/dashboard", dashboardRouter);
   app.use("/api/slips", slipsRouter);
+  app.use("/api/backups", backupsRouter);
+  app.use("/api/passcode", passcodeRouter);
   app.use("/api/proofs", proofsRouter);
 
   app.use("/api", (_req, res) => void res.status(404).json({ error: "Not found." }));

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { fetchProof } from "./api";
 import { Icon } from "./Icon";
 import type { ProofRef } from "./types";
+import { Spinner } from "./Loader";
 
 /** Shows one receipt in a dialog over the page: images inline, PDFs in a frame. */
 export function ProofPreview({ proof, onClose }: { proof: ProofRef; onClose: () => void }) {
@@ -30,7 +31,7 @@ export function ProofPreview({ proof, onClose }: { proof: ProofRef; onClose: () 
         </div>
         <div className="proof-view">
           {error ? <p className="form-error">{error}</p>
-            : !url ? <p className="muted">Loading…</p>
+            : !url ? <p className="muted"><Spinner size={14} /> Loading…</p>
             : isPdf ? <iframe src={url} title={proof.name} />
             : <img src={url} alt={proof.name} />}
         </div>

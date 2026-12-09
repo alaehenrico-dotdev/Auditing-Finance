@@ -1,0 +1,207 @@
+import { Prisma } from "@prisma/client";
+import { createHash } from "node:crypto";
+import { access, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { config } from "../config.js";
+import { prisma } from "../db.js";
+import { buildSql, type ColumnType, type TableShape } from "./sqlDump.js";
+import { STORED_NAME } from "./proofFile.js";
+import { ACCOUNT_TABLES, BACKUP_ENTRY, SQL_ENTRY, type BackupScope, type DecodedSnapshot, BackupError, MAX_JSON, UPLOADS_DIR, decodeSnapshot, encodeSnapshot, insertOrder, reviveRow, type ModelInfo, type Snapshot, type Tables } from "./snapshot.js";
+import { ZipFileReader, ZipFileWriter } from "./zip.js";
+
+export type BackupKind = "manual" | "auto" | "pre-deploy" | "pre-restore";
+export interface BackupFile { name: string; kind: BackupKind; scope: BackupScope; size: number; createdAt: string }
+
+const NAME = /^(\d{8}-\d{6})-(manual|auto|pre-deploy|pre-restore)(-no-accounts)?\.zip$/;
+/** How many files of each kind are kept; older ones are removed so the folder cannot grow without end. A manual backup carries the receipts, so fewer are kept. */
+const KEEP: Record<BackupKind, number> = { manual: 14, auto: 14, "pre-deploy": 8, "pre-restore": 10 };
+const RECEIPT_MAX = 6 * 1024 * 1024;
+
+// Every model in the Prisma schema, parents first. Reading it from the schema means a new table is backed up automatically.
+const MODELS: ModelInfo[] = Prisma.dmmf.datamodel.models.map((m) => ({
+  name: m.name,
+  dependsOn: m.fields.filter((f) => f.kind === "object" && (f.relationFromFields?.length ?? 0) > 0).map((f) => f.type),
+  dateFields: m.fields.filter((f) => f.type === "DateTime").map((f) => f.name),
+  fields: m.fields.filter((f) => f.kind === "scalar" || f.kind === "enum").map((f) => f.name),
+}));
+const ORDER = insertOrder(MODELS);
+// Rows are read in primary-key order (Setting's key is not called id).
+const KEY_FIELD = Object.fromEntries(Prisma.dmmf.datamodel.models.map((m) => [m.name, m.fields.find((f) => f.isId)!.name]));
+const COLUMN_TYPE: Record<string, ColumnType> = { Int: "number", BigInt: "number", Float: "number", Boolean: "boolean", DateTime: "date", Decimal: "decimal" };
+const SHAPES: TableShape[] = ORDER.map((name) => ({
+  name,
+  columns: Prisma.dmmf.datamodel.models.find((m) => m.name === name)!.fields.filter((f) => f.kind === "scalar" || f.kind === "enum").map((f) => ({ name: f.name, type: COLUMN_TYPE[f.type] ?? "string" })),
+}));
+const delegate = (tx: Prisma.TransactionClient, model: string) =>
+  (tx as unknown as Record<string, { findMany: (a: unknown) => Promise<Tables[string]>; createMany: (a: unknown) => Promise<unknown>; deleteMany: () => Promise<unknown>; count: () => Promise<number> }>)[model[0]!.toLowerCase() + model.slice(1)]!;
+
+export const backupName = (kind: BackupKind, scope: BackupScope, now = new Date()) =>
+  `${now.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15)}-${kind}${scope === "no-accounts" ? "-no-accounts" : ""}.zip`;
+
+/** Which scope a stored backup's name says it has, or null when it is not one of ours. */
+export const backupScope = (name: string): BackupScope | null => (NAME.test(name) ? (name.endsWith("-no-accounts.zip") ? "no-accounts" : "full") : null);
+
+/** Only names this module wrote are ever opened, so a request can never point at another file. */
+export function backupPath(name: string): string | null {
+  return NAME.test(name) ? join(config.backupDir, name) : null;
+}
+
+async function latestMigration(tx: Prisma.TransactionClient): Promise<string> {
+  const rows = await tx.$queryRaw<{ migration_name: string }[]>`SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL ORDER BY migration_name DESC LIMIT 1`;
+  return rows[0]?.migration_name ?? "unknown";
+}
+
+/** One consistent read of the whole database (a single snapshot, so the tables agree with each other). */
+async function readEverything(scope: BackupScope): Promise<{ tables: Tables; migration: string }> {
+  return prisma.$transaction(async (tx) => {
+    const tables: Tables = {};
+    for (const m of ORDER) tables[m] = scope === "no-accounts" && ACCOUNT_TABLES.includes(m) ? [] : await delegate(tx, m).findMany({ orderBy: { [KEY_FIELD[m]!]: "asc" } });
+    return { tables, migration: await latestMigration(tx) };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120_000, maxWait: 10_000 });
+}
+
+async function prune(kind: BackupKind, scope: BackupScope) {
+  const files = (await listBackups()).filter((f) => f.kind === kind && f.scope === scope);
+  await Promise.all(files.slice(KEEP[kind]).map((f) => unlink(join(config.backupDir, f.name)).catch(() => undefined)));
+}
+
+/** Newest first. */
+export async function listBackups(): Promise<BackupFile[]> {
+  await mkdir(config.backupDir, { recursive: true });
+  const names = (await readdir(config.backupDir)).filter((n) => NAME.test(n));
+  const files = await Promise.all(names.map(async (name) => {
+    const s = await stat(join(config.backupDir, name));
+    const m = NAME.exec(name)!;
+    const t = m[1]!;
+    return { name, kind: m[2] as BackupKind, scope: (m[3] ? "no-accounts" : "full") as BackupScope, size: s.size, createdAt: new Date(`${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}T${t.slice(9, 11)}:${t.slice(11, 13)}:${t.slice(13, 15)}Z`).toISOString() };
+  }));
+  return files.sort((a, b) => b.name.localeCompare(a.name));
+}
+
+export interface BackupResult extends BackupFile { receipts: number; missingReceipts: number }
+
+/**
+ * Writes a zip of the database (database.json) and, for a manual backup, every receipt file (uploads/). It is built
+ * under a temporary name and renamed when complete, so a half-written file never shows up as a backup. A safety copy
+ * taken before a restore holds the database only: a restore never removes receipt files, so there is nothing to lose there.
+ */
+export async function createBackup(kind: BackupKind, scope: BackupScope = "full"): Promise<BackupResult> {
+  await mkdir(config.backupDir, { recursive: true });
+  const { tables, migration } = await readEverything(scope);
+  const name = backupName(kind, scope);
+  const final = join(config.backupDir, name);
+  const part = `${final}.part`;
+  const zip = await ZipFileWriter.create(part);
+  let receipts = 0;
+  let missingReceipts = 0;
+  try {
+    const json = encodeSnapshot(tables, migration, scope);
+    await zip.add(BACKUP_ENTRY, json);
+    const head = JSON.parse(json.toString("utf8")) as Snapshot;
+    await zip.add(SQL_ENTRY, Buffer.from(buildSql(tables, SHAPES, head), "utf8"));
+    if (kind !== "pre-restore") {
+      for (const p of tables.ProofFile ?? []) {
+        const stored = String(p.storedName);
+        const bytes = STORED_NAME.test(stored) ? await readFile(join(config.uploadDir, stored)).catch(() => null) : null;
+        if (!bytes) { missingReceipts++; continue; }
+        await zip.add(UPLOADS_DIR + stored, bytes, 1);
+        receipts++;
+      }
+    }
+  } catch (e) {
+    await zip.abort();
+    throw e;
+  }
+  const size = await zip.finish();
+  await rename(part, final);
+  await prune(kind, scope);
+  return { name, kind, scope, size, createdAt: new Date().toISOString(), receipts, missingReceipts };
+}
+
+let restoring = false;
+export const isRestoring = () => restoring;
+
+export interface RestoreResult {
+  counts: Record<string, number>;
+  safetyBackup: string;
+  /** Name of the database version the backup came from, when it is older than this system's (columns added since hold defaults). */
+  fromOlderVersion: string | null;
+  /** Receipt files put back on this server because they were missing. */
+  restoredReceipts: number;
+  /** Receipt records that still have no file (the backup did not hold it either). */
+  missingReceipts: number;
+}
+
+const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+
+/**
+ * Replaces the database with the contents of a backup zip. Order of events: the zip and every receipt in it are fully
+ * checked; missing receipt files are put back (files are only ever added, never overwritten or removed); a safety backup
+ * of the current data is written; then everything is swapped in ONE transaction (any failure leaves the current data
+ * exactly as it was). The restore is recorded in the audit log when the acting admin exists in the backup.
+ */
+export async function restoreFromFile(path: string, actingUserId: number, source: string): Promise<RestoreResult> {
+  if (restoring) throw new BackupError("A restore is already running.");
+  restoring = true;
+  let zip: ZipFileReader | null = null;
+  try {
+    try { zip = await ZipFileReader.open(path); } catch { throw new BackupError("That is not a backup .zip made by this system (it could not be opened)."); }
+    const migration = await prisma.$transaction((tx) => latestMigration(tx));
+    let json: Buffer;
+    try { json = await zip.read(BACKUP_ENTRY, MAX_JSON); } catch { throw new BackupError(`That zip has no readable ${BACKUP_ENTRY}: it is not a backup made by this system.`); }
+    const snap: DecodedSnapshot = decodeSnapshot(json, ORDER, migration);
+    const proofs = (snap.tables.ProofFile ?? []).map((p) => ({ stored: String(p.storedName), sha: String(p.sha256) }));
+
+    // Pass 1: every receipt in the zip must be intact and match the record's own checksum, before anything is touched.
+    const inZip = proofs.filter((p) => STORED_NAME.test(p.stored) && zip!.has(UPLOADS_DIR + p.stored));
+    for (const p of inZip) {
+      let bytes: Buffer;
+      try { bytes = await zip.read(UPLOADS_DIR + p.stored, RECEIPT_MAX); } catch { throw new BackupError(`The receipt ${p.stored} inside the backup is damaged.`); }
+      if (sha256(bytes) !== p.sha) throw new BackupError(`The receipt ${p.stored} inside the backup does not match its record.`);
+    }
+
+    const safety = await createBackup("pre-restore");
+
+    // Pass 2: put back receipt files this server lacks. "wx" never overwrites, and nothing is ever deleted.
+    await mkdir(config.uploadDir, { recursive: true });
+    let restoredReceipts = 0;
+    for (const p of inZip) {
+      const target = join(config.uploadDir, p.stored);
+      if (await access(target).then(() => true, () => false)) continue;
+      await writeFile(target, await zip.read(UPLOADS_DIR + p.stored, RECEIPT_MAX), { flag: "wx", mode: 0o640 });
+      restoredReceipts++;
+    }
+
+    // A backup without accounts leaves every account exactly as it is; the rows it restores must refer to accounts that still exist.
+    const keepAccounts = snap.scope === "no-accounts";
+    const order = keepAccounts ? ORDER.filter((m) => !ACCOUNT_TABLES.includes(m)) : ORDER;
+    try {
+      await prisma.$transaction(async (tx) => {
+        for (const m of [...order].reverse()) await delegate(tx, m).deleteMany();
+        for (const m of MODELS.filter((x) => order.includes(x.name)).sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name))) {
+          const rows = (snap.tables[m.name] ?? []).map((r) => reviveRow(r, m.dateFields, m.fields));
+          for (let i = 0; i < rows.length; i += 500) await delegate(tx, m.name).createMany({ data: rows.slice(i, i + 500) });
+          if ((await delegate(tx, m.name).count()) !== rows.length) throw new Error(`Restore check failed for ${m.name}`);
+        }
+        // The log is append-only: this adds one row after the restored history. It needs the acting admin to exist in the restored data.
+        const actorExists = keepAccounts ? (await tx.user.count({ where: { id: actingUserId } })) > 0 : !!snap.tables.User?.some((u) => u.id === actingUserId);
+        if (actorExists) {
+          await tx.auditLog.create({
+            data: { userId: actingUserId, action: "RESTORE", entity: "System", entityId: 0, detail: JSON.stringify({ source, backupCreatedAt: snap.createdAt, safetyBackup: safety.name, counts: snap.counts, restoredReceipts }) },
+          });
+        }
+      }, { timeout: 300_000, maxWait: 10_000 });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2003") {
+        throw new BackupError("This backup refers to accounts that no longer exist on this system, so it cannot be restored here. Nothing was changed.");
+      }
+      throw e;
+    }
+
+    const present = await Promise.all(proofs.map((p) => access(join(config.uploadDir, p.stored)).then(() => true, () => false)));
+    return { counts: snap.counts, safetyBackup: safety.name, fromOlderVersion: snap.olderVersion ? snap.migration : null, restoredReceipts, missingReceipts: present.filter((ok) => !ok).length };
+  } finally {
+    await zip?.close();
+    restoring = false;
+  }
+}
