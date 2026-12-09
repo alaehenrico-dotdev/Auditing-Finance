@@ -7,6 +7,7 @@ import { usePagedList } from "../hooks/usePagedList";
 import { formatPeso, toCents } from "../lib/money";
 import "../slips.css";
 import { longDate } from "./ReportTable";
+import { ListSkeleton, Spinner } from "../Loader";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" });
 
@@ -57,7 +58,7 @@ export function Slips({ canGenerate }: { canGenerate: boolean }) {
                 {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} sheet{n > 1 ? "s" : ""} ({n * 8} slips)</option>)}
               </select>
             </label>
-            <button onClick={generate} disabled={busy}><Icon name="print" />{busy ? "Generating…" : "Generate and print"}</button>
+            <button onClick={generate} disabled={busy} aria-busy={busy}><Icon name="print" />{busy ? <><Spinner />Generating…</> : "Generate and print"}</button>
           </div>
           {error && <p className="form-error" role="alert">{error}</p>}
         </section>
@@ -66,7 +67,7 @@ export function Slips({ canGenerate }: { canGenerate: boolean }) {
       <section className="card">
         <h2>Print runs</h2>
         {batches.error && <p className="form-error" role="alert">{batches.error}</p>}
-        {batches.data === null ? <p className="empty">Loading…</p> : batches.data.batches.length === 0 ? <p className="empty">No slips generated yet.</p> : (
+        {batches.data === null ? <ListSkeleton /> : batches.data.batches.length === 0 ? <p className="empty">No slips generated yet.</p> : (
           <div className="scroll">
             <table className="list">
               <thead><tr><th>Generated</th><th>By</th><th>Numbers</th><th className="num">Used</th><th /></tr></thead>
@@ -100,7 +101,7 @@ export function Slips({ canGenerate }: { canGenerate: boolean }) {
           </label>
         </div>
         {slips.error && <p className="form-error" role="alert">{slips.error}</p>}
-        {slips.data === null ? <p className="empty">Loading…</p> : slips.data.slips.length === 0 ? <p className="empty">Nothing here.</p> : (
+        {slips.data === null ? <ListSkeleton /> : slips.data.slips.length === 0 ? <p className="empty">Nothing here.</p> : (
           <div className="scroll">
             <table className="list">
               <thead><tr><th>Slip</th><th>Status</th><th>Used for</th><th className="num">Amount</th></tr></thead>

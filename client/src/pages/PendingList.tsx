@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Icon } from "../Icon";
+import { BgIcon, Icon } from "../Icon";
 import { SettleDialog } from "../SettleDialog";
 import { Link } from "react-router-dom";
 import { api } from "../api";
@@ -11,6 +11,7 @@ import { longDate } from "./ReportTable";
 import { DueBadge } from "../DueBadge";
 import { clearSettleDraft } from "../lib/settleDraft";
 import { LIQUIDATION_DAYS } from "../lib/overdue";
+import { ListSkeleton } from "../Loader";
 
 const updatedAt = (iso: string) => new Date(iso).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -63,7 +64,7 @@ export function PendingList({ base, canSettle }: { base: string; canSettle: bool
       {(error || list.error) && <p className="form-error" role="alert">{error || list.error}</p>}
       {settling && <SettleDialog name={settling.name} amount={settling.amount} reportId={settling.reportId} lineId={settling.id} onCancel={() => setSettling(null)} defaultSlip={settling.receiptNo} onConfirm={(r, n, s, rm) => done(settling, r, n, s, rm)} savedNote={settling.note} savedRemarks={settling.remarks} onSaveProgress={(spent, note, remarks) => saveProgress(settling, spent, note, remarks)} />}
       {lines === null ? (
-        <p className="empty">Loading…</p>
+        <ListSkeleton rows={5} />
       ) : lines.length === 0 ? (
         <p className="empty">Nothing pending. Everyone has remitted.</p>
       ) : (
@@ -97,7 +98,7 @@ export function PendingList({ base, canSettle }: { base: string; canSettle: bool
                       <td className="num">{l.receipts === 0 ? "-" : l.receipts}</td>
                       <td>{l.progressAt ? <>{updatedAt(l.progressAt)}<div className="muted small">{l.progressBy}</div></> : <span className="muted">Not started</span>}</td>
                       <td className="num">
-                        {canSettle && <button className="mini" disabled={busyId === l.id} onClick={() => setSettling(l)}><Icon name="check" />Mark done</button>}
+                        {canSettle && <button className="mini" disabled={busyId === l.id} onClick={() => setSettling(l)}><BgIcon name="check" size={34} /><Icon name="check" />Mark done</button>}
                       </td>
                     </tr>
                   );

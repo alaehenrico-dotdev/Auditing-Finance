@@ -45,6 +45,11 @@ if [ -n "$PREV" ]; then
     chmod 600 "$OUT"
     ls -1t backups/*-pre-* 2>/dev/null | tail -n +15 | xargs -r rm -- # keep the 14 newest pre-deploy backups
   fi
+  # Also an in-app backup (database + receipts, restorable from Settings > Backups). Made by the release that is running now, so it
+  # matches the database as it is. Best effort: the mysqldump above is the mandatory one.
+  if [ -f "$PREV/server/dist/scripts/backup-now.js" ]; then
+    (cd "$PREV/server" && node dist/scripts/backup-now.js) || echo "!! In-app backup failed (mysqldump backup above is fine)"
+  fi
 else
   echo "==> First deploy: empty database, no backup needed"
 fi

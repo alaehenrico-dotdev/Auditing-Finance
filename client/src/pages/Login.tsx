@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Icon } from "../Icon";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../auth";
+import { Spinner } from "../Loader";
 
 export function Login() {
   const { user, login } = useAuth();
@@ -46,7 +47,7 @@ export function Login() {
           </span>
         </label>
         {error && <p className="form-error" role="alert">{error}</p>}
-        <button disabled={busy || !username || !password}>{busy ? "Signing in…" : <><Icon name="login" />Sign in</>}</button>
+        <button disabled={busy || !username || !password} aria-busy={busy}>{busy ? <><Spinner />Signing in…</> : <><Icon name="login" />Sign in</>}</button>
       </form>
     </div>
   );

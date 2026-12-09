@@ -65,6 +65,8 @@ model User {
   proofs        ProofFile[]    @relation("ProofUploader")
   removedProofs ProofFile[]    @relation("ProofRemover")
   captures      CaptureToken[]
+  withdrawals   Withdrawal[]   @relation("WithdrawalCreator")
+  voided        Withdrawal[]   @relation("WithdrawalVoider")
 }
 
 model Report {
@@ -84,16 +86,18 @@ model Report {
   remarks   String? @db.Text
 
   // Computed on the server and stored; the client never supplies these.
-  totalBenta    Decimal @default(0) @db.Decimal(12, 2) // every sale
-  cashBenta     Decimal @default(0) @db.Decimal(12, 2) // sales paid in cash
-  nonCashBenta  Decimal @default(0) @db.Decimal(12, 2) // GCash + bank + utang
-  totalGastos   Decimal @default(0) @db.Decimal(12, 2) // every expense, gas included
-  moneyRemit    Decimal @default(0) @db.Decimal(12, 2) // allowance + cashBenta - totalGastos + totalRemitted (expected)
+  totalBenta     Decimal  @default(0) @db.Decimal(12, 2) // every sale
+  cashBenta      Decimal  @default(0) @db.Decimal(12, 2) // sales paid in cash
+  nonCashBenta   Decimal  @default(0) @db.Decimal(12, 2) // GCash + bank + utang
+  totalGastos    Decimal  @default(0) @db.Decimal(12, 2) // every expense, gas included
+  moneyRemit     Decimal  @default(0) @db.Decimal(12, 2) // allowance + cashBenta - totalGastos + totalRemitted (expected)
   /// What the admin confirmed receiving when approving. Null until approved; it is the next day's starting cash.
-  receivedCash  Decimal? @db.Decimal(12, 2)
+  receivedCash   Decimal? @db.Decimal(12, 2)
   /// Cash that came in but is not a sale (a float or top-up). Counts toward Money Remit, not Total Benta.
-  cashIn        Decimal @default(0) @db.Decimal(12, 2)
-  totalRemitted Decimal @default(0) @db.Decimal(12, 2) // sukli: change the people returned (sum of ExpenseLine.returnedAmount)
+  cashIn         Decimal  @default(0) @db.Decimal(12, 2)
+  totalRemitted  Decimal  @default(0) @db.Decimal(12, 2) // sukli: change the people returned (sum of ExpenseLine.returnedAmount)
+  /// Cash taken out with the passcode (sum of Withdrawal.amount that is not voided). Subtracted from moneyRemit.
+  totalWithdrawn Decimal  @default(0) @db.Decimal(12, 2)
 
   preparedById Int
   publishedAt  DateTime?
@@ -111,48 +115,49 @@ model Report {
   approvedBy User? @relation("ApprovedBy", fields: [approvedById], references: [id])
   returnedBy User? @relation("ReturnedBy", fields: [returnedById], references: [id])
 
-  expenses ExpenseLine[]
-  incomes  IncomeLine[]
-  cashIns  CashInLine[]
+  expenses    ExpenseLine[]
+  incomes     IncomeLine[]
+  cashIns     CashInLine[]
+  withdrawals Withdrawal[]
 
   @@index([status])
 }
 
 model ExpenseLine {
-  id             Int             @id @default(autoincrement())
-  reportId       Int
-  lineNo         Int
+  id                 Int             @id @default(autoincrement())
+  reportId           Int
+  lineNo             Int
   /// Who requested the money.
-  name           String
-  category       ExpenseCategory @default(OTHER)
-  receiptNo      String?
+  name               String
+  category           ExpenseCategory @default(OTHER)
+  receiptNo          String?
   /// The day this expense happened (defaults to the sheet's date). Null only on rows from before this column existed.
-  lineDate       DateTime?       @db.Date
-  amount         Decimal         @db.Decimal(12, 2)
-  status         ExpenseStatus   @default(PENDING)
-  settledAt      DateTime?
-  settledById    Int?
+  lineDate           DateTime?       @db.Date
+  amount             Decimal         @db.Decimal(12, 2)
+  status             ExpenseStatus   @default(PENDING)
+  settledAt          DateTime?
+  settledById        Int?
   /// Sukli: the part of `amount` the person gave back when marked Done.
-  returnedAmount Decimal         @default(0) @db.Decimal(12, 2)
+  returnedAmount     Decimal         @default(0) @db.Decimal(12, 2)
   /// How much of `amount` is accounted for with spending so far. Balance = amount - liquidatedAmount.
-  liquidatedAmount Decimal       @default(0) @db.Decimal(12, 2)
+  liquidatedAmount   Decimal         @default(0) @db.Decimal(12, 2)
   /// Excess cash handed back so far, before the line is Done. Balance = amount - liquidatedAmount - returnedExcess.
-  returnedExcess   Decimal       @default(0) @db.Decimal(12, 2)
+  returnedExcess     Decimal         @default(0) @db.Decimal(12, 2)
   /// When, and by whom, the liquidation progress of a Pending line was last saved. The items are kept in returnNote.
-  progressAt       DateTime?
+  progressAt         DateTime?
   /// Free-text remarks the encoder adds while liquidating.
-  liquidationRemarks String?     @db.VarChar(191)
-  progressById     Int?
-  progressBy       User?         @relation("ProgressBy", fields: [progressById], references: [id], onDelete: Restrict)
+  liquidationRemarks String?         @db.VarChar(191)
+  progressById       Int?
+  progressBy         User?           @relation("ProgressBy", fields: [progressById], references: [id], onDelete: Restrict)
   /// Required when nothing was returned.
-  returnNote     String?
+  returnNote         String?
   /// The cash advance slip this money was released against; set when marked Done, freed again on Undo. A slip is used once.
-  slipId         Int?            @unique
-  slip           Slip?           @relation(fields: [slipId], references: [id], onDelete: Restrict)
-  proofs         ProofFile[]
-  captures       CaptureToken[]
-  settledBy      User?           @relation("SettledBy", fields: [settledById], references: [id])
-  report         Report          @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  slipId             Int?            @unique
+  slip               Slip?           @relation(fields: [slipId], references: [id], onDelete: Restrict)
+  proofs             ProofFile[]
+  captures           CaptureToken[]
+  settledBy          User?           @relation("SettledBy", fields: [settledById], references: [id])
+  report             Report          @relation(fields: [reportId], references: [id], onDelete: Restrict)
 
   @@unique([reportId, lineNo])
   @@index([status])
@@ -276,4 +281,30 @@ model CaptureToken {
   @@index([expiresAt])
   @@index([expenseLineId])
   @@index([incomeLineId])
+}
+
+/// Cash taken out of a sheet's expected Money Remit, protected by the shared passcode. Never deleted: a mistake is voided with a reason.
+model Withdrawal {
+  id          Int       @id @default(autoincrement())
+  reportId    Int
+  amount      Decimal   @db.Decimal(12, 2)
+  reason      String    @db.VarChar(191)
+  createdById Int
+  createdAt   DateTime  @default(now())
+  voidedAt    DateTime?
+  voidedById  Int?
+  voidReason  String?   @db.VarChar(191)
+  report      Report    @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  createdBy   User      @relation("WithdrawalCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  voidedBy    User?     @relation("WithdrawalVoider", fields: [voidedById], references: [id], onDelete: Restrict)
+
+  @@index([reportId])
+}
+
+/// Small system settings. The withdraw passcode lives here as a bcrypt hash, never in plain text.
+model Setting {
+  key         String   @id @db.VarChar(40)
+  value       String   @db.VarChar(255)
+  updatedAt   DateTime @updatedAt
+  updatedById Int?
 }

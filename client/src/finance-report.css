@@ -713,7 +713,7 @@ img { max-width: 100%; }
 
 /* ---------- Settings button + dialog ---------- */
 .shell-bar button.settings-btn { padding: 6px 8px; }
-.settings-box { width: min(480px, 100%); }
+.settings-box { width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; }
 .settings-group { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
 .settings-group legend { padding: 0; margin-bottom: 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
 .settings-row { grid-template-columns: 1fr auto; align-items: center; }
@@ -906,7 +906,7 @@ img { max-width: 100%; }
 @media (min-width: 1100px) { .cards-layout > .history-card { align-self: stretch; contain: size; } }
 .hist-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .hist-head h2 { margin: 0; }
-.hist-search { width: 100%; border: 0; border-radius: 8px; height: 36px; padding: 0 12px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.hist-search { width: 100%; border: 0; border-radius: 999px; height: 36px; padding: 0 16px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .hist-search:focus { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 55%, transparent); }
 .hist-filters { display: flex; flex-wrap: wrap; gap: 6px; }
 .hist-chip { height: 28px; padding: 0 10px; border-radius: 999px; background: transparent; color: var(--ink); border: 1px solid var(--line); font-size: 12px; font-weight: 600; }
@@ -1226,8 +1226,6 @@ table.ledger .c-refr { width: 156px; }
 .rem-chev.open { transform: none; }
 @media (prefers-reduced-motion: reduce) { .rem-chev { transition: none; } }
 
-/* Remitted panel: a soft off-white, a shade darker than the white cards inside so they still stand out. */
-.remitted-card { background: color-mix(in srgb, var(--ink) 5%, var(--card)); }
 .remitted-card .rem-list { padding: 6px 8px 10px 4px; }
 .remitted-card .hist-search { margin: 2px 0 8px; width: 100%; box-sizing: border-box; }
 
@@ -1249,9 +1247,98 @@ table.ledger .c-refr { width: 156px; }
 }
 
 /* Open Sheet: the gold block leans in from the date area with a slanted left edge. */
-.daily-bar button { clip-path: polygon(26px 0, 100% 0, 100% 100%, 0 100%); padding: 0 34px 0 52px; margin-left: -10px; transition: filter .15s; }
+.daily-bar button { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 36px); mask-image: linear-gradient(to right, transparent 0, #000 36px); padding: 0 34px 0 52px; margin-left: -10px; transition: filter .15s; }
 .daily-bar button:hover:not(:disabled) { filter: brightness(1.06); }
 
 /* Inter, self-hosted (fonts.css): one plain face on every device and offline. */
 body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-feature-settings: "cv11", "ss03"; }
 input, select, textarea, button { font-family: inherit; }
+
+/* Slips stay white paper in dark mode: re-apply the light tokens inside the slip so its text, lines and fields read as on paper. */
+:root[data-theme="dark"] .deck-front > .req-slip {
+  color-scheme: light;
+  --ink: #1a1a1a; --muted: #6b6b6b; --line: #d9d9d9; --card: #fff; --red: #c62828; --green: #2e7d32; --focus: #fff7d6; --warn-bg: #fff1f0;
+  background: #fffdf8; color: var(--ink); border-color: color-mix(in srgb, #fff 75%, #d9d9d9);
+}
+:root[data-theme="dark"] .deck-front > .req-slip a { color: #8a5a00; }
+
+/* Slip cards: minimal corner radius, including the cards stacked behind. */
+.deck-front > .req-slip, .deck-front::before, .deck-front::after { border-radius: 4px; }
+
+/* Dark mode: a deeper black page with the emblem watermark toned down. */
+:root[data-theme="dark"] { --bg: #0a0907; }
+:root[data-theme="dark"] body::before { opacity: 0.035; }
+
+/* Remitted panel: the same colour as every other card (slips.css used to tint it green). */
+@media screen { :root .remitted-card, :root[data-theme] .remitted-card { background: var(--card); } }
+
+/* Back link, Checks and the sheet actions in one panel card; the whole panel stays under the header while scrolling. */
+.fr-panel { position: sticky; top: calc(var(--shell-h, 48px) + 6px); z-index: 4; display: grid; gap: 6px; padding: 8px 16px; border-radius: 10px; background: var(--card); box-shadow: 0 2px 10px rgba(30, 25, 10, .08); }
+.fr-panel .fr-top { margin: 0; }
+.fr-panel .checks.compact { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.fr-panel .checks.compact strong::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--red); }
+.fr-panel .checks.compact.ok strong::before { background: var(--green); }
+.fr-panel .fr-actionbar { position: static; padding: 6px 0 0; border: 0; border-top: 1px dashed var(--line); border-radius: 0; background: transparent; box-shadow: none; }
+@media print { .fr-panel { position: static; box-shadow: none; } }
+.fr-panel { margin-bottom: 6px; } /* .fr gaps are 10px; the cards below are 16px apart, so the panel matches them */
+/* On wide screens the panel's text lines up with the text inside the slip card below it (the slip sits 8px in and pads its content 27px). */
+@media (min-width: 1100px) { .fr-panel { padding-left: 35px; } }
+
+/* Sheet top panel and the cards below share the same edges and the same 24px spacing (wide screens). */
+.fr-panel { top: var(--shell-h, 56px); margin-bottom: 14px; }
+@media (min-width: 1100px) {
+  .input-card.deck .deck-stack { padding: 0 0 20px; }
+  .deck-front > .req-slip { padding-left: 28px; padding-right: 28px; }
+  .deck-front::before { transform: translate(0, 8px) rotate(-1.2deg); }
+  .deck-front::after { transform: translate(6px, 11px) rotate(1.6deg); }
+  .fr-panel { padding-left: 28px; } /* same inset as the text inside the slip card, so both start on one line */
+}
+
+/* Panel spacing follows the card gap at each width (16 / 20 / 24px, with the grid's own 10px). */
+.fr-panel { margin-bottom: 6px; }
+@media (min-width: 1400px) { .fr-panel { margin-bottom: 10px; } }
+@media (min-width: 1800px) { .fr-panel { margin-bottom: 14px; } }
+
+/* New slip chooser: a big faint icon slides in behind the label on hover or keyboard focus. */
+.chooser-box button { position: relative; overflow: hidden; isolation: isolate; transition: transform .12s, box-shadow .2s; }
+.chooser-box button:hover { box-shadow: 0 6px 14px rgba(120, 80, 0, .28); }
+.chooser-box button:active { transform: scale(.97); }
+.ch-ico { position: absolute; right: -2px; bottom: -10px; z-index: -1; display: inline-flex; color: #1a1a1a; stroke-width: 1.4; opacity: 0; transform: translate(14px, 10px) rotate(-14deg) scale(.85); transition: opacity .25s ease, transform .3s cubic-bezier(.3, 1.3, .5, 1); pointer-events: none; }
+.ch-ico svg { stroke-width: 1.4; }
+.chooser-box button:hover .ch-ico, .chooser-box button:focus-visible .ch-ico { opacity: .2; transform: none; }
+@media (prefers-reduced-motion: reduce) { .ch-ico, .chooser-box button { transition: none; } }
+
+/* Sheet action buttons: a big faint icon slides in behind the label on hover or keyboard focus (same idea as the New slip chooser). */
+.fr-actions button, .fr-actions .slips-btn { position: relative; overflow: hidden; isolation: isolate; }
+.bg-ico { position: absolute; right: -4px; bottom: -8px; z-index: -1; display: inline-flex; color: currentColor; opacity: 0; transform: translate(12px, 8px) rotate(-14deg) scale(.85); transition: opacity .25s ease, transform .3s cubic-bezier(.3, 1.3, .5, 1); pointer-events: none; }
+.bg-ico svg { stroke-width: 1.5; }
+.fr-actions button:not(:disabled):hover .bg-ico, .fr-actions .slips-btn:hover .bg-ico, .fr-actions button:not(:disabled):focus-visible .bg-ico, .fr-actions .slips-btn:focus-visible .bg-ico { opacity: .14; transform: none; }
+.fr-actions button:not(.ghost):not(:disabled):hover .bg-ico { opacity: .2; }
+@media (prefers-reduced-motion: reduce) { .bg-ico { transition: none; } }
+
+/* Any button or link holding a <BgIcon> gets the hover icon, not only the sheet action bar. */
+:is(button, a):has(> .bg-ico) { position: relative; overflow: hidden; isolation: isolate; }
+:is(button, a):not(:disabled):is(:hover, :focus-visible) > .bg-ico { opacity: .16; transform: none; }
+:is(button:not(.ghost), .slips-btn):not(:disabled):hover > .bg-ico { opacity: .22; }
+button.mini .bg-ico { right: -2px; bottom: -6px; }
+button.mini .bg-ico .ico { width: 34px; height: 34px; } /* beats the 13px size small buttons give their icons */
+
+/* Backups (inside Settings, admins only) */
+.backups { display: grid; gap: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.bk-h { margin: 0 0 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+.bk-h small { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
+.bk-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.bk-list li { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: rgba(120, 100, 60, .05); transition: background-color .18s ease, box-shadow .18s ease; }
+.bk-list li.on { box-shadow: inset 0 0 0 2px var(--gold); }
+.bk-main { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.bk-confirm { display: grid; gap: 12px; max-width: 360px; margin-top: 14px; }
+
+/* Withdraw (under the Money Remit) */
+.withdraw { display: grid; gap: 10px; margin-top: 12px; }
+.withdraw-btn { width: 100%; justify-content: center; padding: 10px 14px; border-radius: 999px; font-weight: 600; }
+.wd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.wd-list li { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(120, 100, 60, .06); }
+.wd-list li.void .wd-main { text-decoration: line-through; opacity: .6; }
+.wd-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.passcode { gap: 10px; }
+.passcode .open-row { margin-top: 4px; }

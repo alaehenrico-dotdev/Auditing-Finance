@@ -69,6 +69,17 @@ describe("sukli", () => {
   });
 });
 
+describe("computeSheet withdrawals", () => {
+  it("takes the withdrawn amount off the expected remit", () => {
+    const args = { incomes: [{ payment: "CASH" as const, amount: "1000" }], expenses: [], allowance: "0" };
+    expect(computeSheet(args).moneyRemit).toBe(100000);
+    const t = computeSheet({ ...args, withdrawn: 25050 });
+    expect(t.moneyRemit).toBe(74950);
+    expect(t.withdrawn).toBe(25050);
+    expect(t.totalBenta).toBe(100000);
+  });
+});
+
 describe("formatPeso", () => {
   it("formats with two decimals", () => {
     expect(formatPeso(123450)).toBe("1,234.50");

@@ -112,3 +112,13 @@ export function publishProblems(b: SaveBody): string[] {
   // Missing names or slip numbers are shown to the encoder as warnings but never stop a submit.
   return p;
 }
+
+const passcode = z.string().min(4, "The passcode needs at least 4 characters.").max(20, "The passcode can have at most 20 characters.").refine((v) => v === v.trim(), "No spaces at the start or end of the passcode.");
+const positive = amount.refine((v) => Number(v) > 0, "Enter an amount above zero.");
+
+/** Take cash out of a sheet's expected Money Remit. The shared passcode is what authorises it. */
+export const withdrawBody = z.object({ amount: positive, reason: text(191).min(3, "Say what the money is for."), passcode: z.string().min(1, "Enter the passcode.") });
+export const voidWithdrawalBody = z.object({ reason: text(191).min(3, "Say why it is being cancelled."), passcode: z.string().min(1, "Enter the passcode.") });
+
+/** Set or change the shared passcode. Allowed with the current passcode, or (admin) with their own account password. */
+export const changePasscodeBody = z.object({ newPasscode: passcode, currentPasscode: z.string().optional(), password: z.string().optional() });

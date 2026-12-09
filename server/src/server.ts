@@ -1,6 +1,7 @@
 import { createApp } from "./app.js";
 import { config } from "./config.js";
 import { prisma } from "./db.js";
+import { startAutoBackup } from "./lib/autoBackup.js";
 import { ensureUploadDir } from "./lib/proofStore.js";
 
 // Fail at startup, not at the first upload, if receipts cannot be stored.
@@ -9,6 +10,7 @@ ensureUploadDir()
     const server = createApp().listen(config.port, "127.0.0.1", () => {
       console.log(`Finance API listening on http://127.0.0.1:${config.port}`);
     });
+    startAutoBackup();
 
     // A deploy or restart (SIGTERM) lets requests in flight finish and closes the database cleanly.
     let stopping = false;

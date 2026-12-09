@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canApprove, canEdit, canReopen, canReturn } from "./workflow.js";
+import { canApprove, canEdit, canReopen, canReturn, canWithdraw } from "./workflow.js";
 
 describe("workflow", () => {
   it("lets the encoder edit only drafts and returned sheets", () => {
@@ -24,5 +24,12 @@ describe("workflow", () => {
     expect(canReturn("APPROVED").ok).toBe(false);
     expect(canReopen("APPROVED").ok).toBe(true);
     expect(canReopen("PUBLISHED").ok).toBe(false);
+  });
+
+  it("allows withdrawals on every sheet except an approved one", () => {
+    expect(canWithdraw("DRAFT").ok).toBe(true);
+    expect(canWithdraw("RETURNED").ok).toBe(true);
+    expect(canWithdraw("PUBLISHED").ok).toBe(true);
+    expect(canWithdraw("APPROVED").ok).toBe(false);
   });
 });

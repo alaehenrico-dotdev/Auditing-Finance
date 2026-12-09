@@ -1,5 +1,7 @@
 # Finance gets its own subdomain, like the other projects. Nothing existing is touched.
-# Save as /etc/nginx/sites-available/AlaEhFinance, symlink into sites-enabled, then run
+# First install the security headers (deploy/security-headers.conf):
+#   sudo cp security-headers.conf /etc/nginx/snippets/alaeh-security.conf
+# Save this as /etc/nginx/sites-available/AlaEhFinance, symlink into sites-enabled, then run
 #   sudo certbot --nginx -d alaehfinance.jampongcorp.tech
 # Certbot adds the HTTPS listener, the certificate and the http->https redirect (the "managed by Certbot" lines).
 server {
@@ -7,14 +9,13 @@ server {
     listen [::]:80;
     server_name alaehfinance.jampongcorp.tech;
 
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header X-Content-Type-Options nosniff always;
     server_tokens off;
     client_max_body_size 16m; # receipts: up to 3 files of 5 MB
 
     root /var/www/AlaEhFinance/current/client/dist;
     index index.html;
 
+    # The API sends its own security headers (helmet), so the snippet is not included here.
     location /api/ {
         proxy_pass http://127.0.0.1:4100;
         proxy_set_header Host $host;
@@ -23,9 +24,10 @@ server {
     }
 
     # Never serve the service worker or index stale, or users get stuck on an old build.
-    location = /sw.js { add_header Cache-Control "no-cache"; }
-    location = /index.html { add_header Cache-Control "no-cache"; }
-    location /assets/ { add_header Cache-Control "public, max-age=31536000, immutable"; }
+    # Each location repeats the security include: a location with its own add_header loses the inherited ones.
+    location = /sw.js { include snippets/alaeh-security.conf; add_header Cache-Control "no-cache"; }
+    location = /index.html { include snippets/alaeh-security.conf; add_header Cache-Control "no-cache"; }
+    location /assets/ { include snippets/alaeh-security.conf; add_header Cache-Control "public, max-age=31536000, immutable"; }
 
-    location / { try_files $uri /index.html; }
+    location / { include snippets/alaeh-security.conf; try_files $uri /index.html; }
 }

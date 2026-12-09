@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import { Icon } from "../Icon";
 import type { BatchDetail } from "../types";
 import "../slips.css";
+import { PageLoader } from "../Loader";
 
 const PER_SHEET = 8;
 
@@ -20,7 +21,7 @@ export function SlipPrint() {
     api.batch(Number(id)).then((r) => setBatch(r.batch)).catch((e) => setError(e instanceof Error ? e.message : "Could not load the slips."));
   }, [id, user]);
 
-  if (loading) return <p className="center-note">Loading…</p>;
+  if (loading) return <PageLoader />;
   if (!user) return <Navigate to="/login" replace />;
 
   const back = user.role === "ADMIN" ? "/admin/slips" : "/slips";
@@ -35,7 +36,7 @@ export function SlipPrint() {
         <button onClick={() => window.print()} disabled={!batch}><Icon name="print" />Print</button>
       </div>
       {error && <p className="form-error no-print" role="alert">{error}</p>}
-      {!batch && !error && <p className="center-note no-print">Loading…</p>}
+      {!batch && !error && <div className="no-print"><PageLoader label="Preparing slips" /></div>}
       <div className="slip-sheets">
         {sheets.map((sheet, si) => (
           <section className="slip-sheet" key={si} aria-label={`Sheet ${si + 1}`}>

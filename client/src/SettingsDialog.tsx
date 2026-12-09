@@ -1,6 +1,9 @@
 import { useEffect } from "react";
 import { Icon } from "./Icon";
 import { ThemeToggle } from "./ThemeToggle";
+import { useAuth } from "./auth";
+import { BackupsPanel } from "./BackupsPanel";
+import { PasscodeSettings } from "./PasscodeSettings";
 import { setLayout, useLayout, type SheetLayout } from "./lib/layout";
 
 const CHOICES: { id: SheetLayout; name: string; note: string }[] = [
@@ -11,8 +14,9 @@ const CHOICES: { id: SheetLayout; name: string; note: string }[] = [
 /** Per-device display settings. The sheet itself is unchanged by either layout. */
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const layout = useLayout();
+  const { user } = useAuth();
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".dialog-top")) onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
@@ -37,6 +41,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <span>Light / dark mode</span>
           <ThemeToggle />
         </div>
+        {user && <PasscodeSettings />}
+        {user && <BackupsPanel />}
         <p className="muted small">These choices are remembered on this device only.</p>
         <div className="dialog-actions"><button autoFocus onClick={onClose}>Done</button></div>
       </section>

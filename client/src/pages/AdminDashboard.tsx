@@ -8,6 +8,7 @@ import { CATEGORY_LABEL, PAYMENT_LABEL } from "../lib/labels";
 import { formatPeso, toCents } from "../lib/money";
 import type { DashboardData } from "../types";
 import "../dashboard.css";
+import { DashSkeleton } from "../Loader";
 
 const RANGES = [{ days: 7, label: "7 days" }, { days: 30, label: "30 days" }, { days: 90, label: "90 days" }, { days: 365, label: "1 year" }];
 const peso = (v: string) => `₱ ${formatPeso(toCents(v))}`;
@@ -161,7 +162,7 @@ export function AdminDashboard() {
         </div>
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
-      {!d ? <p className="empty">{error ? "" : "Loading…"}</p> : (
+      {!d ? error ? null : <DashSkeleton /> : (
         <div key={`${d.range.days}-${d.range.to}`} className={`dash-body ${busy ? "is-busy" : ""}`}>
           <div className="dash-tiles">
             <Tile icon="trend" label="Total Benta (sales)" value={peso(d.money.totalBenta)} sub={`Cash ${peso(d.money.cashBenta)} · not cash ${peso(d.money.nonCashBenta)}`} />

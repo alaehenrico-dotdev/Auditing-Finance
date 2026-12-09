@@ -6,6 +6,7 @@ import { Pager } from "../Pager";
 import { PendingList } from "./PendingList";
 import { SETTLE_ENABLED } from "../lib/features";
 import { ReportTable } from "./ReportTable";
+import { ListSkeleton } from "../Loader";
 
 const FILTERS = [
   { key: "", label: "All" },
@@ -54,7 +55,7 @@ export function AdminHome() {
           ))}
         </div>
         {list.error && <p className="form-error" role="alert">{list.error}</p>}
-        {rows === null ? <p className="empty">{list.error ? "" : "Loading…"}</p> : <ReportTable rows={rows} base="/admin/reports" showPreparer />}
+        {rows === null ? list.error ? null : <ListSkeleton /> : <ReportTable rows={rows} base="/admin/reports" showPreparer />}
         <Pager page={list.page} pageSize={list.pageSize} total={list.total} loading={list.loading} onPage={list.goToPage} onPageSize={list.setPageSize} label="Sheets pages" />
       </section>
     </main>

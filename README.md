@@ -31,9 +31,23 @@ and the encoder republishes. One sheet per date. Every step is written to the ap
 
 ```
 Total Benta = every sale;  Cash Benta = sales paid in cash (GCash / bank / utang are recorded, not remitted)
-Money Remit = Starting cash + Cash Benta + Cash in - Total Gastos + Sukli   (gas is inside Gastos)
+Money Remit = Starting cash + Cash Benta + Cash in - Total Gastos + Sukli - Withdrawn   (gas is inside Gastos)
 Starting cash = the previous approved day's cash received (typed once on the very first sheet)
 ```
+
+## Withdraw and passcode
+
+Encoder or admin can take cash out of a sheet's expected Money Remit (any sheet that is not approved) from the **Withdraw** button under the
+Money Remit. It needs the shared passcode, set in **Settings** (nobody can withdraw until one is set). A withdrawal records who, what for and
+when; it is never deleted, only cancelled with a reason (also with the passcode).
+
+## Backups
+
+**Settings > Backups.** One `.zip` holds `database.json`, a readable `database.sql` and every receipt file (`uploads/`).
+- Admin: full backup, download, and restore (password + typing RESTORE; a safety copy is taken first). Older-version backups restore; newer ones are refused.
+- Encoder: backup and download without accounts or the passcode hash; cannot restore.
+- The server also backs up daily and `deploy/deploy.sh` backs up before migrating. Settings: `BACKUP_DIR`, `AUTO_BACKUP`, `AUTO_BACKUP_HOURS` (see `.env.example`).
+- Security headers for the site live in `deploy/security-headers.conf` (see `deploy/nginx.conf.example`).
 
 ## Layout
 

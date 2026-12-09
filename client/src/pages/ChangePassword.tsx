@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Icon } from "../Icon";
 import { useAuth } from "../auth";
+import { Spinner } from "../Loader";
 
 /** Shown instead of the app on first login (temporary password). The server refuses everything else until this is done. */
 export function ChangePassword() {
@@ -50,7 +51,7 @@ export function ChangePassword() {
         </label>
         {mismatch && <p className="form-error">The two passwords do not match.</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
-        <button disabled={busy || !ready}>{busy ? "Saving…" : <><Icon name="login" />Save and continue</>}</button>
+        <button disabled={busy || !ready} aria-busy={busy}>{busy ? <><Spinner />Saving…</> : <><Icon name="login" />Save and continue</>}</button>
         <button type="button" className="ghost" onClick={logout}><Icon name="logout" />Sign out</button>
       </form>
     </div>

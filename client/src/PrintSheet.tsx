@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { formatPeso, toCents, type SheetTotals } from "./lib/money";
+import { formatPeso, toCents, withdrawnByRole, type SheetTotals } from "./lib/money";
 import { CATEGORY_LABEL, PAYMENT_LABEL } from "./lib/labels";
 import { accountedFor } from "./lib/liquidation";
 import type { CashInLine, ExpenseLine, IncomeLine, ReportDto } from "./types";
@@ -177,6 +177,7 @@ export function PrintSheet(p: Props) {
             <div className="sub"><dt>of which Gas</dt><dd>{peso(t.byCategory.GAS)}</dd></div>
             {p.showStatus && <div className="sub"><dt>of which still Pending</dt><dd>{peso(p.pendingCents)}</dd></div>}
             {p.showStatus && <div><dt>plus: Sukli returned</dt><dd>+ {peso(t.totalRemitted)}</dd></div>}
+            {withdrawnByRole(r.withdrawals).map((w) => <div key={w.role}><dt>less: Withdrawn by {w.role === "ADMIN" ? "Admin" : "Encoder"}</dt><dd>- {peso(w.cents)}</dd></div>)}
             {r.receivedCash === null
               ? <div className="big"><dt>MONEY REMIT (expected)</dt><dd>{peso(t.moneyRemit)}</dd></div>
               : <>

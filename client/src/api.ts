@@ -1,5 +1,5 @@
 import { overdueBefore } from "./lib/overdue";
-import type { AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef } from "./types";
+import type { AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, RestoreResult } from "./types";
 
 const KEY = "finance.token";
 
@@ -26,8 +26,29 @@ export class NetworkError extends ApiError {
   }
 }
 
+// How many requests are in flight, so the top progress bar can follow real network activity.
+let pending = 0;
+const watchers = new Set<(n: number) => void>();
+export const onRequestActivity = (fn: (n: number) => void) => {
+  watchers.add(fn);
+  return () => { watchers.delete(fn); };
+};
+const track = (delta: number) => {
+  pending = Math.max(0, pending + delta);
+  watchers.forEach((fn) => fn(pending));
+};
+
 /** JSON by default; a FormData body (receipt uploads) is sent as multipart and the browser sets the boundary itself. */
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  track(1);
+  try {
+    return await send<T>(method, path, body);
+  } finally {
+    track(-1);
+  }
+}
+
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   const token = getToken();
   let res: Response;
   try {
@@ -83,6 +104,34 @@ export const api = {
     form.set("remarks", input.remarks ?? "");
     for (const f of input.files ?? []) form.append("proofs", f);
     return request<{ line: ExpenseLine }>("POST", path, form);
+  },
+  withdraw: (reportId: number, b: { amount: string; reason: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/withdrawals`, b),
+  voidWithdrawal: (reportId: number, id: number, b: { reason: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/withdrawals/${id}/void`, b),
+  passcodeStatus: () => request<{ set: boolean }>("GET", "/passcode"),
+  setPasscode: (b: { newPasscode: string; currentPasscode?: string; password?: string }) => request<{ set: true }>("PUT", "/passcode", b),
+  backups: () => request<{ backups: BackupFile[]; restoring: boolean }>("GET", "/backups"),
+  createBackup: () => request<{ backup: BackupFile & { receipts: number; missingReceipts: number } }>("POST", "/backups"),
+  /** Fetches a stored backup with the sign-in token (a plain link cannot send it) and hands the browser the file. */
+  downloadBackup: async (name: string) => {
+    const token = getToken();
+    let res: Response;
+    try { res = await fetch(`/api/backups/${encodeURIComponent(name)}/download`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }); } catch { throw new NetworkError(); }
+    if (!res.ok) throw new ApiError("Could not download that backup.", res.status);
+    const url = URL.createObjectURL(await res.blob());
+    const a = Object.assign(document.createElement("a"), { href: url, download: name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+  /** Restores from a stored backup (name) or an uploaded file. Needs the admin password and the word RESTORE. */
+  restoreBackup: (o: { password: string; file?: File; name?: string }) => {
+    const form = new FormData();
+    form.set("password", o.password);
+    form.set("confirm", "RESTORE");
+    if (o.name) form.set("name", o.name);
+    if (o.file) form.set("file", o.file);
+    return request<{ result: RestoreResult }>("POST", "/backups/restore", form);
   },
   /** Attaches receipt photos/PDFs to one sales line (the line must already be saved). */
   attachIncomeProofs: (reportId: number, lineId: number, files: File[]) => {

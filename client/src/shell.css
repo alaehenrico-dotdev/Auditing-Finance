@@ -2,7 +2,7 @@
 
 /* ---------- Header bar: one flat warm-dark translucent tone, dark in both themes ---------- */
 .shell-bar, :root[data-theme] .shell-bar {
-  position: sticky; top: 8px; margin: 8px 12px 0; padding: 8px 20px;
+  position: sticky; top: 8px; margin: 8px 12px 0; padding: 8px 8px 8px 20px;
   border: 1px solid rgba(255, 255, 255, .08); border-radius: 999px;
   color: #f4efe6; background: rgba(36, 31, 24, .72);
   backdrop-filter: blur(12px) saturate(1.1); -webkit-backdrop-filter: blur(12px) saturate(1.1);

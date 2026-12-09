@@ -9,7 +9,8 @@ import { Pager } from "../Pager";
 import { PendingList } from "./PendingList";
 import { SETTLE_ENABLED } from "../lib/features";
 import { ReportTable, longDate } from "./ReportTable";
-import { Icon } from "../Icon";
+import { BgIcon, Icon } from "../Icon";
+import { ListSkeleton } from "../Loader";
 
 const today = () => {
   const d = new Date();
@@ -70,7 +71,7 @@ export function EncoderHome() {
             <span>{date ? longDate(date) : "Select a date"}</span>
             <input type="date" value={date} aria-label="Date" onClick={(e) => e.currentTarget.showPicker?.()} onChange={(e) => setDate(e.target.value)} />
           </label>
-          <button onClick={open} disabled={busy || !date}>Open Sheet</button>
+          <button onClick={open} disabled={busy || !date}><BgIcon name="open" size={46} />Open Sheet</button>
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         {offline && <p className="muted small">Offline: showing the last list kept on this device.</p>}
@@ -87,7 +88,7 @@ export function EncoderHome() {
       <section className={`card ${needsAttention.length > 0 ? "has-tab" : ""}`}>
         <h2>My sheets</h2>
         {list.error && <p className="form-error" role="alert">{list.error}</p>}
-        {rows === null ? <p className="empty">{list.error ? "" : "Loading…"}</p> : <ReportTable rows={rows} base="/reports" />}
+        {rows === null ? list.error ? null : <ListSkeleton /> : <ReportTable rows={rows} base="/reports" />}
         <Pager page={list.page} pageSize={list.pageSize} total={list.total} loading={list.loading} onPage={list.goToPage} onPageSize={list.setPageSize} label="My sheets pages" />
       </section>
       </div>
