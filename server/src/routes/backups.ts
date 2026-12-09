@@ -2,14 +2,12 @@ import bcrypt from "bcryptjs";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import multer from "multer";
-import { randomBytes } from "node:crypto";
-import { unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { backupPath, backupScope, createBackup, isRestoring, listBackups, restoreFromFile } from "../lib/backup.js";
+import { createBackup, dropUpload, isRestoring, listBackups, newUploadName, restoreFromFile, storedBackupPath, uploadPath } from "../lib/backup.js";
 import { BACKUP_MAX_BYTES, BackupError } from "../lib/snapshot.js";
+import type { BackupFile } from "../lib/backup.js";
 import { requireAuth, requireRole, wrap } from "../middleware/auth.js";
 import { requirePasswordChanged } from "../middleware/passwordGate.js";
 
@@ -40,16 +38,18 @@ backupsRouter.post("/", wrap(async (req, res) => {
 }));
 
 backupsRouter.get("/:name/download", wrap(async (req, res) => {
-  const path = backupPath(String(req.params.name));
+  const name = String(req.params.name);
   // An encoder may only take backups that hold no accounts.
-  if (!path || (!isAdmin(req) && backupScope(String(req.params.name)) !== "no-accounts")) return void res.status(404).json({ error: "Backup not found." });
-  res.download(path, String(req.params.name), (err) => {
+  const visible = (await listBackups()).some((b: BackupFile) => b.name === name && (isAdmin(req) || b.scope === "no-accounts"));
+  const path = visible ? await storedBackupPath(name) : null;
+  if (!path) return void res.status(404).json({ error: "Backup not found." });
+  res.download(path, name, (err) => {
     if (err && !res.headersSent) res.status(404).json({ error: "Backup not found." });
   });
 }));
 
 // The uploaded zip goes to a temporary file (receipts can make it large), removed once the restore is over.
-const upload = multer({ storage: multer.diskStorage({ destination: tmpdir(), filename: (_req, _file, cb) => cb(null, `alaeh-restore-${randomBytes(8).toString("hex")}.zip`) }), limits: { fileSize: BACKUP_MAX_BYTES, files: 1, fields: 6 } }).single("file");
+const upload = multer({ storage: multer.diskStorage({ destination: tmpdir(), filename: (_req, _file, cb) => cb(null, newUploadName()) }), limits: { fileSize: BACKUP_MAX_BYTES, files: 1, fields: 6 } }).single("file");
 const acceptFile = (req: Request, res: Response, next: NextFunction) =>
   upload(req, res, (err: unknown) => {
     if (err instanceof multer.MulterError) return void res.status(err.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "That file is too large to be a backup of this system." : "Send one backup file." });
@@ -65,7 +65,8 @@ const restoreBody = z.object({
 // A wrong password here must not be guessable at speed.
 const restoreLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false, message: { error: "Too many restore attempts. Wait a few minutes." } });
 
-backupsRouter.post("/restore", requireRole("ADMIN"), restoreLimit, acceptFile, wrap(async (req, res) => {
+/** Checks the request and runs the restore; sends the response itself. */
+async function restore(req: Request, res: Response) {
   const body = restoreBody.safeParse(req.body);
   if (!body.success) return void res.status(400).json({ error: body.error.issues[0]?.message ?? "Check the form." });
   const me = await prisma.user.findUnique({ where: { id: req.user!.id } });
@@ -74,10 +75,10 @@ backupsRouter.post("/restore", requireRole("ADMIN"), restoreLimit, acceptFile, w
   let path: string | null;
   let source: string;
   if (req.file) {
-    path = req.file.path;
+    path = uploadPath(req.file.filename);
     source = `upload: ${req.file.originalname.slice(0, 80)}`;
   } else if (body.data.name) {
-    path = backupPath(body.data.name);
+    path = await storedBackupPath(body.data.name);
     source = `server: ${body.data.name}`;
   } else {
     return void res.status(400).json({ error: "Choose a backup to restore." });
@@ -90,7 +91,14 @@ backupsRouter.post("/restore", requireRole("ADMIN"), restoreLimit, acceptFile, w
     if (e instanceof BackupError) return void res.status(422).json({ error: e.message });
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return void res.status(404).json({ error: "Backup not found." });
     throw e;
+  }
+}
+
+backupsRouter.post("/restore", requireRole("ADMIN"), restoreLimit, acceptFile, wrap(async (req, res) => {
+  try {
+    await restore(req, res);
   } finally {
-    if (req.file) await unlink(req.file.path).catch(() => undefined);
+    // An uploaded file is removed whatever the outcome (also when the password or form was refused).
+    if (req.file) await dropUpload(req.file.filename);
   }
 }));

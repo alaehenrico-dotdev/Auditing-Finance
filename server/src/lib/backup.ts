@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { access, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
@@ -41,9 +42,34 @@ export const backupName = (kind: BackupKind, scope: BackupScope, now = new Date(
 /** Which scope a stored backup's name says it has, or null when it is not one of ours. */
 export const backupScope = (name: string): BackupScope | null => (NAME.test(name) ? (name.endsWith("-no-accounts.zip") ? "no-accounts" : "full") : null);
 
-/** Only names this module wrote are ever opened, so a request can never point at another file. */
-export function backupPath(name: string): string | null {
-  return NAME.test(name) ? join(config.backupDir, name) : null;
+/**
+ * The path of a stored backup, found by looking the name up in the folder's own listing. A request's text is only ever
+ * compared with real file names, never used to build a path, so it cannot point at another file.
+ */
+export async function storedBackupPath(name: string): Promise<string | null> {
+  const found = (await listBackups()).find((f) => f.name === name);
+  return found ? join(config.backupDir, found.name) : null;
+}
+
+// Names handed out for uploaded restore files. An upload is opened only if its name is one of these.
+const issuedUploads = new Set<string>();
+
+/** A fresh random file name for an uploaded backup (in the system temp folder). */
+export function newUploadName(): string {
+  const name = `alaeh-restore-${randomBytes(8).toString("hex")}.zip`;
+  issuedUploads.add(name);
+  return name;
+}
+
+export function uploadPath(name: string): string | null {
+  const found = [...issuedUploads].find((n) => n === name);
+  return found ? join(tmpdir(), found) : null;
+}
+
+export async function dropUpload(name: string): Promise<void> {
+  const path = uploadPath(name);
+  issuedUploads.delete(name);
+  if (path) await unlink(path).catch(() => undefined);
 }
 
 async function latestMigration(tx: Prisma.TransactionClient): Promise<string> {
@@ -166,10 +192,10 @@ export async function restoreFromFile(path: string, actingUserId: number, source
     await mkdir(config.uploadDir, { recursive: true });
     let restoredReceipts = 0;
     for (const p of inZip) {
-      const target = join(config.uploadDir, p.stored);
-      if (await access(target).then(() => true, () => false)) continue;
-      await writeFile(target, await zip.read(UPLOADS_DIR + p.stored, RECEIPT_MAX), { flag: "wx", mode: 0o640 });
-      restoredReceipts++;
+      // "wx" fails if the file exists, so there is no separate check that could race with another writer.
+      const wrote = await writeFile(join(config.uploadDir, p.stored), await zip.read(UPLOADS_DIR + p.stored, RECEIPT_MAX), { flag: "wx", mode: 0o640 })
+        .then(() => true, (e: NodeJS.ErrnoException) => { if (e.code === "EEXIST") return false; throw e; });
+      if (wrote) restoredReceipts++;
     }
 
     // A backup without accounts leaves every account exactly as it is; the rows it restores must refer to accounts that still exist.
