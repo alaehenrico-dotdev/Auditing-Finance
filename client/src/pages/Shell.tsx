@@ -7,6 +7,7 @@ import { AppFooter } from "../AppFooter";
 import { useDialog } from "../Dialogs";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import { useAutoPcCopy, usePcCopyDue } from "../hooks/usePcCopy";
 import { loadDashboard } from "../lib/dashboardCache";
 import type { Role } from "../types";
 import { PageLoader } from "../Loader";
@@ -22,6 +23,8 @@ export function Shell({ role }: { role: Role }) {
   // The sheet's action bar sticks just below this header, so it needs to know how tall the header is.
   const bar = useRef<HTMLElement>(null);
   const shown = !loading && !!user && user.role === role;
+  const pcCopyDue = usePcCopyDue();
+  useAutoPcCopy(shown);
   // Admins: how many sheets wait for approval. Refreshed on every page change, when the tab regains focus and every minute.
   const [waiting, setWaiting] = useState(0);
   // The sliding highlight behind the open admin tab: measured from the tab itself so it follows its width (the badge changes it).
@@ -74,13 +77,14 @@ export function Shell({ role }: { role: Role }) {
             {slide && <span className={`tab-ind ${slide.ready ? "ready" : ""}`} aria-hidden="true" style={{ width: slide.w, transform: `translateX(${slide.x}px)` }} />}
             <NavLink to="/admin/dashboard" onPointerEnter={() => void loadDashboard(30).catch(() => undefined)}>Dashboard</NavLink>
             <NavLink to="/admin" end>Sheets{waiting > 0 && <span className="tab-badge" title={`${waiting} sheet(s) waiting for approval`} aria-label={`${waiting} waiting for approval`}>{waiting > 99 ? "99+" : waiting}</span>}</NavLink>
+          <NavLink to="/admin/audit">Audit log</NavLink>
           </nav>
         )}
         <div className="shell-user">
           {!onSheet && <Link to={user.role === "ADMIN" ? "/admin/slips" : "/slips"} className="ghost-link">Slips</Link>}
           <span>{user.name} <em>({user.role === "ADMIN" ? "Admin" : "Encoder"})</em></span>
           <ThemeToggle />
-          <button className="ghost settings-btn" aria-label="Settings" title="Settings" onClick={() => { setGearSpin(true); setSettingsOpen(true); }}><span className={`gear ${gearSpin ? "spin" : ""}`} onAnimationEnd={() => setGearSpin(false)}><Icon name="settings" size={16} /></span></button>
+          <button className="ghost settings-btn" aria-label="Settings" title="Settings" onClick={() => { setGearSpin(true); setSettingsOpen(true); }}><span className={`gear ${gearSpin ? "spin" : ""}`} onAnimationEnd={() => setGearSpin(false)}><Icon name="settings" size={16} /></span>{pcCopyDue && <i className="due-dot" aria-label="A copy on this PC is due" />}</button>
           <button className="ghost signout" onClick={async () => { if (await dialog.confirm({ title: "Sign out?", message: "Anything not yet saved stays on this device and comes back when you sign in again.", confirmLabel: "Sign out", icon: "logout" })) logout(); }}><Icon name="logout" />Sign out</button>
         </div>
       </header>

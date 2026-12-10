@@ -850,7 +850,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
             <button className="ghost dark" onClick={printSheet} title="Opens the print dialog. Choose Save as PDF there for a file."><span className="bg-ico" aria-hidden="true"><Icon name="print" size={44} /></span><Icon name="print" />Print / PDF</button>
             {!readOnly && (
               <>
-                <button className="ghost dark" disabled={busy || !dirty || auto.state === "saving"} onClick={() => void auto.flush()}><span className="bg-ico" aria-hidden="true"><Icon name="save" size={44} /></span><Icon name="save" />Save now</button>
+                <button className="ghost dark" disabled={busy || !dirty || auto.state === "saving"} onClick={() => void auto.flush()}><span className="bg-ico" aria-hidden="true"><Icon name="save" size={44} /></span>{auto.state === "saving" ? <Spinner /> : <Icon name="save" />}Save now</button>
                 <button disabled={busy} aria-busy={busy} onClick={publish}><span className="bg-ico" aria-hidden="true"><Icon name="send" size={44} /></span>{busy ? <Spinner /> : <Icon name="send" />}Submit</button>
               </>
             )}

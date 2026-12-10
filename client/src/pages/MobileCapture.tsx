@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import "../capture.css";
-import { PageLoader } from "../Loader";
+import { PageLoader, Spinner } from "../Loader";
 
 interface Info { kind: "expense" | "sale"; name: string; amount: string; slip: string; expiresAt: string; sent: number; remaining: number; closed: string | null }
 
@@ -83,7 +83,7 @@ export function MobileCapture() {
         <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void send(f); }} />
         <input ref={gallery} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = Array.from(e.target.files ?? []).slice(0, Math.max(0, info.remaining)); e.target.value = ""; if (f.length) void sendAll(f); }} />
         <button className="cap-btn" disabled={busy || !can} onClick={() => camera.current?.click()}>
-          {busy ? "Sending…" : info.sent > 0 || thumbs.length > 0 ? "Take another photo" : "Take photo"}
+          {busy ? <><Spinner />Sending…</> : info.sent > 0 || thumbs.length > 0 ? "Take another photo" : "Take photo"}
         </button>
         <button className="cap-btn cap-alt" disabled={busy || !can} onClick={() => gallery.current?.click()}>Upload photo</button>
         {info.closed && <p className="cap-err">{info.closed}</p>}

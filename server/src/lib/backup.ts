@@ -11,9 +11,9 @@ import { ACCOUNT_TABLES, BACKUP_ENTRY, SQL_ENTRY, type BackupScope, type Decoded
 import { ZipFileReader, ZipFileWriter } from "./zip.js";
 
 export type BackupKind = "manual" | "auto" | "pre-deploy" | "pre-restore";
-export interface BackupFile { name: string; kind: BackupKind; scope: BackupScope; size: number; createdAt: string }
+export interface BackupFile { name: string; kind: BackupKind; scope: BackupScope; /** False for a database-only backup (and a pre-restore safety copy). */ withReceipts: boolean; size: number; createdAt: string }
 
-const NAME = /^(\d{8}-\d{6})-(manual|auto|pre-deploy|pre-restore)(-no-accounts)?\.zip$/;
+const NAME = /^(\d{8}-\d{6})-(manual|auto|pre-deploy|pre-restore)(-database)?(-no-accounts)?\.zip$/;
 /** How many files of each kind are kept; older ones are removed so the folder cannot grow without end. A manual backup carries the receipts, so fewer are kept. */
 const KEEP: Record<BackupKind, number> = { manual: 14, auto: 14, "pre-deploy": 8, "pre-restore": 10 };
 const RECEIPT_MAX = 6 * 1024 * 1024;
@@ -36,8 +36,8 @@ const SHAPES: TableShape[] = ORDER.map((name) => ({
 const delegate = (tx: Prisma.TransactionClient, model: string) =>
   (tx as unknown as Record<string, { findMany: (a: unknown) => Promise<Tables[string]>; createMany: (a: unknown) => Promise<unknown>; deleteMany: () => Promise<unknown>; count: () => Promise<number> }>)[model[0]!.toLowerCase() + model.slice(1)]!;
 
-export const backupName = (kind: BackupKind, scope: BackupScope, now = new Date()) =>
-  `${now.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15)}-${kind}${scope === "no-accounts" ? "-no-accounts" : ""}.zip`;
+export const backupName = (kind: BackupKind, scope: BackupScope, withReceipts = true, now = new Date()) =>
+  `${now.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15)}-${kind}${withReceipts ? "" : "-database"}${scope === "no-accounts" ? "-no-accounts" : ""}.zip`;
 
 /** Which scope a stored backup's name says it has, or null when it is not one of ours. */
 export const backupScope = (name: string): BackupScope | null => (NAME.test(name) ? (name.endsWith("-no-accounts.zip") ? "no-accounts" : "full") : null);
@@ -86,8 +86,9 @@ async function readEverything(scope: BackupScope): Promise<{ tables: Tables; mig
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120_000, maxWait: 10_000 });
 }
 
-async function prune(kind: BackupKind, scope: BackupScope) {
-  const files = (await listBackups()).filter((f) => f.kind === kind && f.scope === scope);
+async function prune(kind: BackupKind, scope: BackupScope, withReceipts: boolean) {
+  // Small database-only files must not push full backups (with receipts) out of the kept few.
+  const files = (await listBackups()).filter((f) => f.kind === kind && f.scope === scope && f.withReceipts === withReceipts);
   await Promise.all(files.slice(KEEP[kind]).map((f) => unlink(join(config.backupDir, f.name)).catch(() => undefined)));
 }
 
@@ -99,7 +100,7 @@ export async function listBackups(): Promise<BackupFile[]> {
     const s = await stat(join(config.backupDir, name));
     const m = NAME.exec(name)!;
     const t = m[1]!;
-    return { name, kind: m[2] as BackupKind, scope: (m[3] ? "no-accounts" : "full") as BackupScope, size: s.size, createdAt: new Date(`${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}T${t.slice(9, 11)}:${t.slice(11, 13)}:${t.slice(13, 15)}Z`).toISOString() };
+    return { name, kind: m[2] as BackupKind, scope: (m[4] ? "no-accounts" : "full") as BackupScope, withReceipts: m[2] !== "pre-restore" && !m[3], size: s.size, createdAt: new Date(`${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}T${t.slice(9, 11)}:${t.slice(11, 13)}:${t.slice(13, 15)}Z`).toISOString() };
   }));
   return files.sort((a, b) => b.name.localeCompare(a.name));
 }
@@ -111,10 +112,11 @@ export interface BackupResult extends BackupFile { receipts: number; missingRece
  * under a temporary name and renamed when complete, so a half-written file never shows up as a backup. A safety copy
  * taken before a restore holds the database only: a restore never removes receipt files, so there is nothing to lose there.
  */
-export async function createBackup(kind: BackupKind, scope: BackupScope = "full"): Promise<BackupResult> {
+export async function createBackup(kind: BackupKind, scope: BackupScope = "full", withReceipts = true): Promise<BackupResult> {
   await mkdir(config.backupDir, { recursive: true });
   const { tables, migration } = await readEverything(scope);
-  const name = backupName(kind, scope);
+  const name = backupName(kind, scope, withReceipts);
+  const carriesReceipts = kind !== "pre-restore" && withReceipts;
   const final = join(config.backupDir, name);
   const part = `${final}.part`;
   const zip = await ZipFileWriter.create(part);
@@ -125,7 +127,7 @@ export async function createBackup(kind: BackupKind, scope: BackupScope = "full"
     await zip.add(BACKUP_ENTRY, json);
     const head = JSON.parse(json.toString("utf8")) as Snapshot;
     await zip.add(SQL_ENTRY, Buffer.from(buildSql(tables, SHAPES, head), "utf8"));
-    if (kind !== "pre-restore") {
+    if (carriesReceipts) {
       for (const p of tables.ProofFile ?? []) {
         const stored = String(p.storedName);
         const bytes = STORED_NAME.test(stored) ? await readFile(join(config.uploadDir, stored)).catch(() => null) : null;
@@ -140,8 +142,8 @@ export async function createBackup(kind: BackupKind, scope: BackupScope = "full"
   }
   const size = await zip.finish();
   await rename(part, final);
-  await prune(kind, scope);
-  return { name, kind, scope, size, createdAt: new Date().toISOString(), receipts, missingReceipts };
+  await prune(kind, scope, carriesReceipts);
+  return { name, kind, scope, withReceipts: carriesReceipts, size, createdAt: new Date().toISOString(), receipts, missingReceipts };
 }
 
 let restoring = false;

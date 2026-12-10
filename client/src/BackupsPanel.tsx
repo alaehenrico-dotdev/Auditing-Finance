@@ -5,12 +5,16 @@ import { Icon } from "./Icon";
 import { ListSkeleton, Spinner } from "./Loader";
 import { useAuth } from "./auth";
 import { useToast } from "./Toaster";
+import { usePcCopyDue } from "./hooks/usePcCopy";
+import { backupToPc } from "./lib/pcBackup";
+import { canPickFolder, copyWithReceipts, lastPcCopy, setCopyWithReceipts } from "./lib/pcCopy";
 import type { BackupFile, RestoreResult } from "./types";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" });
 const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 const TABLE_LABEL: Record<string, string> = { User: "accounts", Report: "sheets", ExpenseLine: "expense lines", IncomeLine: "sales lines", CashInLine: "cash-in lines", AuditLog: "history entries", Slip: "slips", SlipBatch: "print runs", ProofFile: "receipts" };
 
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-PH", { dateStyle: "medium" });
 const KIND_LABEL: Record<BackupFile["kind"], string> = { manual: "Backup made by hand", auto: "Automatic daily backup", "pre-deploy": "Taken before an update", "pre-restore": "Safety copy taken before a restore" };
 
 /**
@@ -25,6 +29,9 @@ export function BackupsPanel() {
   const [files, setFiles] = useState<BackupFile[] | null>(null);
   const [error, setError] = useState("");
   const [making, setMaking] = useState(false);
+  const [withReceipts, setWithReceipts] = useState(copyWithReceipts);
+  const due = usePcCopyDue();
+  const last = lastPcCopy();
   const [downloading, setDownloading] = useState("");
   const [pick, setPick] = useState<{ name?: string; file?: File } | null>(null);
   const [password, setPassword] = useState("");
@@ -38,17 +45,20 @@ export function BackupsPanel() {
   }, []);
   useEffect(load, [load]);
 
+  const choose = (all: boolean) => { setWithReceipts(all); setCopyWithReceipts(all); };
+
   const make = async () => {
     setMaking(true);
     try {
-      const { backup } = await api.createBackup();
-      toast.ok(backup.missingReceipts > 0 ? `Backup created. ${backup.missingReceipts} receipt file(s) were missing on the server and could not be included.` : "Backup created.");
-      load();
-      await api.downloadBackup(backup.name);
+      const { where, missingReceipts } = await backupToPc(withReceipts);
+      const saved = where === "folder" ? "saved to your folder" : "saved to your Downloads folder";
+      toast.ok(missingReceipts > 0 ? `Backup ${saved}. ${missingReceipts} receipt file(s) were missing on the server and could not be included.` : `Backup made and ${saved}.`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not create the backup.");
+      const cancelled = e instanceof DOMException && e.name === "AbortError";
+      toast.error(cancelled ? "The backup is on the server, but no folder was chosen, so nothing was saved to this PC." : e instanceof Error ? e.message : "Could not create the backup.");
     } finally {
       setMaking(false);
+      load();
     }
   };
 
@@ -86,15 +96,21 @@ export function BackupsPanel() {
       <section className="settings-group">
         <h3 className="bk-h">Backups <small>{isAdmin ? "a full copy of the database, kept on the server" : "a copy of all sheets and receipts, without accounts"}</small></h3>
         <p className="muted small">Each backup is one .zip with the database (as JSON and as a readable SQL file) and every receipt photo or PDF. {isAdmin ? "Restoring puts back any receipt files the server is missing and never deletes any." : "Accounts and passwords are not included. An admin restores a backup when one is needed."}</p>
+        <fieldset className="settings-group bk-choice">
+          <label className={`layout-choice ${withReceipts ? "on" : ""}`}><input type="radio" name="bk-what" checked={withReceipts} onChange={() => choose(true)} /><span><strong>Everything</strong><small>database and every receipt photo</small></span></label>
+          <label className={`layout-choice ${!withReceipts ? "on" : ""}`}><input type="radio" name="bk-what" checked={!withReceipts} onChange={() => choose(false)} /><span><strong>Database only</strong><small>smaller; no receipt photos</small></span></label>
+        </fieldset>
+        {due && <p className="banner" role="status">{last ? "The month-end backup on this PC is due." : "No backup has been saved on this PC yet."}</p>}
         <div className="open-row">
-          <button onClick={make} disabled={making} aria-busy={making}>{making ? <Spinner /> : <Icon name="save" />}{making ? "Creating…" : "Back up now and download"}</button>
+          <button onClick={() => void make()} disabled={making} aria-busy={making}>{making ? <Spinner /> : <Icon name="save" />}{making ? "Backing up…" : "Back up now"}</button>
+          <span className="muted small">{last ? `Last saved on this PC: ${day(last)}. ` : ""}Saved on the server and in {canPickFolder() ? "a folder you choose on this PC (inside Documents, for example FinanceBackups). It is saved there by itself at the end of every month while the app is open." : "your Downloads folder."}</span>
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         {files === null ? (error ? null : <ListSkeleton rows={3} />) : files.length === 0 ? <p className="empty">No backups yet.</p> : (
           <ul className="bk-list">
             {files.map((f) => (
               <li key={f.name} className={pick?.name === f.name ? "on" : ""}>
-                <span className="bk-main"><strong>{when(f.createdAt)}</strong><small className="muted">{KIND_LABEL[f.kind]}{f.scope === "no-accounts" ? " (no accounts)" : ""} · {size(f.size)}</small></span>
+                <span className="bk-main"><strong>{when(f.createdAt)}</strong><small className="muted">{KIND_LABEL[f.kind]}{f.scope === "no-accounts" ? " (no accounts)" : ""}{f.kind !== "pre-restore" && !f.withReceipts ? " (database only)" : ""} · {size(f.size)}</small></span>
                 <button className="mini ghost dark" disabled={downloading === f.name} aria-busy={downloading === f.name} onClick={() => void download(f.name)}>{downloading === f.name ? <Spinner size={12} /> : <Icon name="download" />}Download</button>
                 {isAdmin && <button className="mini ghost dark" onClick={() => { setPick({ name: f.name }); setDone(null); }}><Icon name="reopen" />Restore…</button>}
               </li>

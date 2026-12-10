@@ -128,6 +128,8 @@ export interface ReportSummary {
   updatedAt: string;
 }
 
+export interface AuditEntry { id: number; at: string; by: string; username: string; action: string; entity: string; entityId: number; detail: unknown }
+export interface AuditFacets { users: { id: number; name: string }[]; actions: string[] }
 export interface AuditEvent { id: number; action: string; by: string; at: string; detail: Record<string, unknown> | null }
 
 /** An expense still waiting for the person to remit, as listed across all sheets. */
@@ -196,5 +198,5 @@ export interface DashboardData {
   activity: { id: number; action: string; by: string; at: string; reportId: number | null; reportDate: string | null }[];
 }
 
-export interface BackupFile { name: string; kind: "manual" | "auto" | "pre-deploy" | "pre-restore"; scope: "full" | "no-accounts"; size: number; createdAt: string }
+export interface BackupFile { name: string; kind: "manual" | "auto" | "pre-deploy" | "pre-restore"; scope: "full" | "no-accounts"; withReceipts: boolean; size: number; createdAt: string }
 export interface RestoreResult { counts: Record<string, number>; safetyBackup: string; fromOlderVersion: string | null; restoredReceipts: number; missingReceipts: number }

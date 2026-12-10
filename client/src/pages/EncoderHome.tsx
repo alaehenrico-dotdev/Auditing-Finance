@@ -10,7 +10,7 @@ import { PendingList } from "./PendingList";
 import { SETTLE_ENABLED } from "../lib/features";
 import { ReportTable, longDate } from "./ReportTable";
 import { BgIcon, Icon } from "../Icon";
-import { ListSkeleton } from "../Loader";
+import { ListSkeleton, Spinner } from "../Loader";
 
 const today = () => {
   const d = new Date();
@@ -71,7 +71,7 @@ export function EncoderHome() {
             <span>{date ? longDate(date) : "Select a date"}</span>
             <input type="date" value={date} aria-label="Date" onClick={(e) => e.currentTarget.showPicker?.()} onChange={(e) => setDate(e.target.value)} />
           </label>
-          <button onClick={open} disabled={busy || !date}><BgIcon name="open" size={46} />Open Sheet</button>
+          <button onClick={open} disabled={busy || !date} aria-busy={busy}><BgIcon name="open" size={46} />{busy && <Spinner />}Open Sheet</button>
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         {offline && <p className="muted small">Offline: showing the last list kept on this device.</p>}
