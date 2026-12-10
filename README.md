@@ -46,6 +46,8 @@ when; it is never deleted, only cancelled with a reason (also with the passcode)
 **Settings > Backups.** One `.zip` holds `database.json`, a readable `database.sql` and every receipt file (`uploads/`).
 - Admin: full backup, download, and restore (password + typing RESTORE; a safety copy is taken first). Older-version backups restore; newer ones are refused.
 - Encoder: backup and download without accounts or the passcode hash; cannot restore.
+- One **Back up now** button, with a choice of *Everything* (database and receipt photos) or *Database only*. It saves on the server and in a folder on the PC (pick one inside Documents the first time), and saves the same copy by itself at the end of every month while the app is open (the gear shows a red dot when one is due). `scripts/pull-backups.ps1` does the same from Windows Task Scheduler with no browser.
+- `deploy/healthcheck.sh` (cron on the VPS) alerts a webhook when the app, the database or the backups look unhealthy (see `deploy/DATABASE.md`).
 - The server also backs up daily and `deploy/deploy.sh` backs up before migrating. Settings: `BACKUP_DIR`, `AUTO_BACKUP`, `AUTO_BACKUP_HOURS` (see `.env.example`).
 - Security headers for the site live in `deploy/security-headers.conf` (see `deploy/nginx.conf.example`).
 

@@ -30,10 +30,14 @@ backupsRouter.get("/", wrap(async (req, res) => {
   res.json({ backups: isAdmin(req) ? all : all.filter((b) => b.scope === "no-accounts"), restoring: isRestoring() });
 }));
 
+const createBody = z.object({ receipts: z.boolean().default(true) });
+
 backupsRouter.post("/", wrap(async (req, res) => {
   if (isRestoring()) return void res.status(409).json({ error: "A restore is running. Try again in a moment." });
-  const backup = await createBackup("manual", isAdmin(req) ? "full" : "no-accounts");
-  await audit(req.user!.id, "BACKUP", { name: backup.name, size: backup.size, receipts: backup.receipts, missingReceipts: backup.missingReceipts });
+  const body = createBody.safeParse(req.body ?? {});
+  if (!body.success) return void res.status(400).json({ error: "Choose everything or database only." });
+  const backup = await createBackup("manual", isAdmin(req) ? "full" : "no-accounts", body.data.receipts);
+  await audit(req.user!.id, "BACKUP", { name: backup.name, withReceipts: backup.withReceipts, size: backup.size, receipts: backup.receipts, missingReceipts: backup.missingReceipts });
   res.status(201).json({ backup });
 }));
 

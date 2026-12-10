@@ -84,4 +84,6 @@
 .audit-table th, .audit-table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .audit-table th { font-size: 11px; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
 .audit-table td:first-child { white-space: nowrap; }
-.audit-table pre { margin: 4px 0 0; max-width: 420px; overflow: auto; font-size: 11px; }
+.audit-table pre { margin: 4px 0 0; max-width: 420px; overflow: auto; font-size: 11px; }.settings-btn { position: relative; }
+.due-dot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+.bk-choice { display: grid; gap: 6px; border: 0; padding: 0; margin: 8px 0; }

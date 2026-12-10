@@ -1,4 +1,5 @@
 import { overdueBefore } from "./lib/overdue";
+import { browserSave } from "./lib/pcCopy";
 import type { AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, RestoreResult, AuditEntry, AuditFacets } from "./types";
 
 const KEY = "finance.token";
@@ -113,20 +114,16 @@ export const api = {
     request<{ total: number; events: AuditEntry[] }>("GET", `/audit?${new URLSearchParams({ ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)), offset: String(offset), limit: String(limit) })}`),
   auditFacets: () => request<AuditFacets>("GET", "/audit/facets"),
   backups: () => request<{ backups: BackupFile[]; restoring: boolean }>("GET", "/backups"),
-  createBackup: () => request<{ backup: BackupFile & { receipts: number; missingReceipts: number } }>("POST", "/backups"),
-  /** Fetches a stored backup with the sign-in token (a plain link cannot send it) and hands the browser the file. */
-  downloadBackup: async (name: string) => {
+  createBackup: (receipts = true) => request<{ backup: BackupFile & { receipts: number; missingReceipts: number } }>("POST", "/backups", { receipts }),
+  /** Fetches a stored backup with the sign-in token (a plain link cannot send it). */
+  fetchBackup: async (name: string) => {
     const token = getToken();
     let res: Response;
     try { res = await fetch(`/api/backups/${encodeURIComponent(name)}/download`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }); } catch { throw new NetworkError(); }
     if (!res.ok) throw new ApiError("Could not download that backup.", res.status);
-    const url = URL.createObjectURL(await res.blob());
-    const a = Object.assign(document.createElement("a"), { href: url, download: name });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return res.blob();
   },
+  downloadBackup: async (name: string) => browserSave(await api.fetchBackup(name), name),
   /** Restores from a stored backup (name) or an uploaded file. Needs the admin password and the word RESTORE. */
   restoreBackup: (o: { password: string; file?: File; name?: string }) => {
     const form = new FormData();

@@ -198,5 +198,5 @@ export interface DashboardData {
   activity: { id: number; action: string; by: string; at: string; reportId: number | null; reportDate: string | null }[];
 }
 
-export interface BackupFile { name: string; kind: "manual" | "auto" | "pre-deploy" | "pre-restore"; scope: "full" | "no-accounts"; size: number; createdAt: string }
+export interface BackupFile { name: string; kind: "manual" | "auto" | "pre-deploy" | "pre-restore"; scope: "full" | "no-accounts"; withReceipts: boolean; size: number; createdAt: string }
 export interface RestoreResult { counts: Record<string, number>; safetyBackup: string; fromOlderVersion: string | null; restoredReceipts: number; missingReceipts: number }
