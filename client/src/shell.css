@@ -84,6 +84,28 @@
 .audit-table th, .audit-table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .audit-table th { font-size: 11px; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
 .audit-table td:first-child { white-space: nowrap; }
-.audit-table pre { margin: 4px 0 0; max-width: 420px; overflow: auto; font-size: 11px; }.settings-btn { position: relative; }
+.audit-table pre { margin: 4px 0 0; max-width: 420px; overflow: auto; font-size: 11px; }
+.settings-btn { position: relative; }
 .due-dot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
 .bk-choice { display: grid; gap: 6px; border: 0; padding: 0; margin: 8px 0; }
+
+/* Settings dialog: tabs on the left, the open section on the right (tabs become a strip on phones). */
+.dialog-box.settings-box { width: min(900px, 100%); height: min(680px, calc(100dvh - 32px)); max-height: none; overflow: hidden; grid-template-rows: auto minmax(0, 1fr) auto; }
+.settings-body { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; min-height: 0; }
+.settings-tabs { display: flex; flex-direction: column; gap: 4px; align-self: start; }
+.settings-tab { display: flex; align-items: center; gap: 10px; justify-content: flex-start; width: 100%; padding: 9px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-weight: 600; text-align: left; }
+.settings-tab:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.settings-tab.on { color: var(--ink); }
+.settings-tab:focus-visible, .settings-panel:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.settings-panel { min-height: 0; overflow-y: auto; display: grid; gap: 16px; align-content: start; padding: 2px 6px 2px 2px; }
+.settings-panel .backups { border-top: 0; padding-top: 0; }
+.settings-panel .passcode { max-width: 380px; }
+.layout-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.due-dot.inline { position: static; margin-left: auto; flex: none; }
+@media (max-width: 720px) {
+  .dialog-box.settings-box { height: calc(100dvh - 32px); }
+  .settings-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
+  .settings-tabs { flex-direction: row; overflow-x: auto; border-bottom: 1px solid var(--line); gap: 2px; }
+  .settings-tab { width: auto; flex: none; white-space: nowrap; border-radius: 8px 8px 0 0; }
+  .layout-choices { grid-template-columns: minmax(0, 1fr); }
+}

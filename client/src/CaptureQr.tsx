@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import { api } from "./api";
 import { useDialog } from "./Dialogs";
 import { Icon } from "./Icon";
+import { Spinner } from "./Loader";
 import { ProofPreview, ProofThumb } from "./ProofPreview";
 import type { ProofRef } from "./types";
 
@@ -101,7 +102,7 @@ export function CaptureQr({ reportId, kind, lineId, initial = [], onProofs }: {
     <div className="capture">
       <div className="capture-qr">
         {live ? <img src={qr} alt="QR code. Scan it with your phone to take a photo of the receipt." width={180} height={180} />
-          : <div className="capture-off">{error ? <Icon name="x" size={22} /> : qr ? "QR expired" : "Making QR…"}</div>}
+          : <div className="capture-off">{error ? <Icon name="x" size={22} /> : qr ? "QR expired" : <><Spinner />Making QR…</>}</div>}
       </div>
       <div className="capture-side">
         <strong>Scan with your phone</strong>

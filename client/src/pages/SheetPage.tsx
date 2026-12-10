@@ -10,7 +10,7 @@ import { recallReport, rememberReport } from "../lib/draftStore";
 import { ACTION_LABEL } from "../lib/auditLabels";
 import { cleanAmount, formatPeso, toCents } from "../lib/money";
 import type { AuditEvent, ExpenseLine, IncomeLine, ReportDto, SavePayload, SettleInput } from "../types";
-import { PageLoader } from "../Loader";
+import { PageLoader, Spinner } from "../Loader";
 
 function History({ id, version, onClose }: { id: number; version: string; onClose: () => void }) {
   const [events, setEvents] = useState<AuditEvent[]>([]);
@@ -45,6 +45,9 @@ function ReviewBar({ report, busy, run }: { report: ReportDto; busy: boolean; ru
   const dialog = useDialog();
   const [reason, setReason] = useState("");
   const [received, setReceived] = useState(report.totals.moneyRemit);
+  // Which button was pressed, so only that one shows the spinner while the sheet is busy.
+  const [acting, setActing] = useState<"approve" | "return" | "reopen" | null>(null);
+  const spin = (which: NonNullable<typeof acting>, icon: "approve" | "back" | "reopen") => (busy && acting === which ? <Spinner /> : <Icon name={icon} />);
   const own = user?.id === report.preparedBy.id;
   const gap = toCents(received) - toCents(report.totals.moneyRemit);
 
@@ -63,8 +66,8 @@ function ReviewBar({ report, busy, run }: { report: ReportDto; busy: boolean; ru
           <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
         </label>
         <div className="review-actions">
-          <button disabled={busy || own} onClick={async () => { if (await dialog.confirm({ title: "Approve this sheet?", message: "It becomes final. To change it later you must reopen it with a reason.", confirmLabel: "Approve", icon: "approve" })) run(() => api.approve(report.id, received).then((r) => r.report)); }}><Icon name="approve" />Approve</button>
-          <button className="danger" disabled={busy || reason.trim().length < 3} onClick={() => run(() => api.sendBack(report.id, reason).then((r) => r.report))}><Icon name="back" />Return to encoder</button>
+          <button disabled={busy || own} aria-busy={busy && acting === "approve"} onClick={async () => { if (await dialog.confirm({ title: "Approve this sheet?", message: "It becomes final. To change it later you must reopen it with a reason.", confirmLabel: "Approve", icon: "approve" })) { setActing("approve"); run(() => api.approve(report.id, received).then((r) => r.report)); } }}>{spin("approve", "approve")}Approve</button>
+          <button className="danger" disabled={busy || reason.trim().length < 3} aria-busy={busy && acting === "return"} onClick={() => { setActing("return"); run(() => api.sendBack(report.id, reason).then((r) => r.report)); }}>{spin("return", "back")}Return to encoder</button>
         </div>
       </section>
     );
@@ -79,7 +82,7 @@ function ReviewBar({ report, busy, run }: { report: ReportDto; busy: boolean; ru
           <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
         </label>
         <div className="review-actions">
-          <button className="danger" disabled={busy || reason.trim().length < 3} onClick={() => run(() => api.reopen(report.id, reason).then((r) => r.report))}><Icon name="reopen" />Reopen</button>
+          <button className="danger" disabled={busy || reason.trim().length < 3} aria-busy={busy && acting === "reopen"} onClick={() => { setActing("reopen"); run(() => api.reopen(report.id, reason).then((r) => r.report)); }}>{spin("reopen", "reopen")}Reopen</button>
         </div>
       </section>
     );
