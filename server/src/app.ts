@@ -4,6 +4,7 @@ import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { config } from "./config.js";
 import type { NextFunction, Request, Response } from "express";
+import { auditRouter } from "./routes/audit.js";
 import { backupsRouter } from "./routes/backups.js";
 import { authRouter } from "./routes/auth.js";
 import { captureRouter } from "./routes/capture.js";
@@ -31,6 +32,7 @@ export function createApp() {
   app.use("/api/reports", reportsRouter);
   app.use("/api/dashboard", dashboardRouter);
   app.use("/api/slips", slipsRouter);
+  app.use("/api/audit", auditRouter);
   app.use("/api/backups", backupsRouter);
   app.use("/api/passcode", passcodeRouter);
   app.use("/api/proofs", proofsRouter);

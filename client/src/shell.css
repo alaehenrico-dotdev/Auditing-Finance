@@ -75,3 +75,13 @@
   .shell-bar button.theme-toggle, .shell-bar button.settings-btn, .shell-bar button.ghost.signout, .shell-bar .shell-tabs a, .tab-ind.ready { transition: none; }
   .ico-swap, .gear.spin, .tab-badge { animation: none; }
 }
+
+/* Admin audit log */
+.audit-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin: 10px 0; }
+.audit-filters label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+.audit-scroll { overflow-x: auto; }
+.audit-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.audit-table th, .audit-table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.audit-table th { font-size: 11px; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
+.audit-table td:first-child { white-space: nowrap; }
+.audit-table pre { margin: 4px 0 0; max-width: 420px; overflow: auto; font-size: 11px; }

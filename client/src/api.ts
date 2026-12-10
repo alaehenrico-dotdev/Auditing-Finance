@@ -1,5 +1,5 @@
 import { overdueBefore } from "./lib/overdue";
-import type { AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, RestoreResult } from "./types";
+import type { AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, RestoreResult, AuditEntry, AuditFacets } from "./types";
 
 const KEY = "finance.token";
 
@@ -109,6 +109,9 @@ export const api = {
   voidWithdrawal: (reportId: number, id: number, b: { reason: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/withdrawals/${id}/void`, b),
   passcodeStatus: () => request<{ set: boolean }>("GET", "/passcode"),
   setPasscode: (b: { newPasscode: string; currentPasscode?: string; password?: string }) => request<{ set: true }>("PUT", "/passcode", b),
+  auditLog: (f: Record<string, string>, offset: number, limit: number) =>
+    request<{ total: number; events: AuditEntry[] }>("GET", `/audit?${new URLSearchParams({ ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)), offset: String(offset), limit: String(limit) })}`),
+  auditFacets: () => request<AuditFacets>("GET", "/audit/facets"),
   backups: () => request<{ backups: BackupFile[]; restoring: boolean }>("GET", "/backups"),
   createBackup: () => request<{ backup: BackupFile & { receipts: number; missingReceipts: number } }>("POST", "/backups"),
   /** Fetches a stored backup with the sign-in token (a plain link cannot send it) and hands the browser the file. */
