@@ -34,7 +34,7 @@ export function AdminHome() {
       <section className="card stats">
         <div>
           <span className="muted small">Waiting for your approval</span>
-          <strong className={waiting ? "attn" : ""}>{waiting ?? "–"}</strong>
+          <strong className={waiting ? "stat-badge" : ""}>{waiting ?? "–"}</strong>
         </div>
         {filter === "APPROVED" && (
           <div>

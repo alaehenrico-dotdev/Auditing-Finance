@@ -15,7 +15,7 @@ export function ReportTable({ rows, base, showPreparer }: { rows: ReportSummary[
   if (rows.length === 0) return <p className="empty">Nothing here yet.</p>;
   return (
     <div className="scroll">
-      <table className="list">
+      <table className="list sheets-table">
         <thead>
           <tr>
             <th>Date</th>
@@ -34,9 +34,9 @@ export function ReportTable({ rows, base, showPreparer }: { rows: ReportSummary[
               <td><Link to={`${base}/${r.id}`}>{longDate(r.reportDate)}</Link></td>
               <td>#{r.no}</td>
               {showPreparer && <td>{r.preparedBy.name}</td>}
-              <td>
+              <td className="sheet-status" title={r.status === "RETURNED" && r.returnReason ? r.returnReason : undefined}>
                 <StatusChip status={r.status} />
-                {r.status === "RETURNED" && r.returnReason && <div className="muted small">{r.returnReason}</div>}
+                {r.status === "RETURNED" && r.returnReason && <small className="muted"> {r.returnReason}</small>}
               </td>
               <td className="num">₱ {formatPeso(toCents(r.totals.totalGastos))}</td>
               <td className="num">₱ {formatPeso(toCents(r.totals.totalBenta))}</td>

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router-dom";
-import { Icon } from "../Icon";
+import { BgIcon, Icon } from "../Icon";
 import { ThemeToggle } from "../ThemeToggle";
 import { SettingsDialog } from "../SettingsDialog";
 import { AppFooter } from "../AppFooter";
@@ -82,7 +82,7 @@ export function Shell({ role }: { role: Role }) {
           </nav>
         )}
         <div className="shell-user">
-          {!onSheet && <Link to={user.role === "ADMIN" ? "/admin/slips" : "/slips"} className="ghost-link">Slips</Link>}
+          {!onSheet && <NavLink to={user.role === "ADMIN" ? "/admin/slips" : "/slips"} className="slips-tab"><BgIcon name="slip" size={44} />Slips</NavLink>}
           <span>{user.name} <em>({user.role === "ADMIN" ? "Admin" : "Encoder"})</em></span>
           <ThemeToggle />
           <button className="ghost settings-btn" aria-label="Settings" title="Settings" onClick={() => { setGearSpin(true); setSettingsOpen(true); }}><span className={`gear ${gearSpin ? "spin" : ""}`} onAnimationEnd={() => setGearSpin(false)}><Icon name="settings" size={16} /></span>{pcCopyDue && <i className="due-dot" aria-label="A copy on this PC is due" />}</button>

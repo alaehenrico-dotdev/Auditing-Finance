@@ -52,6 +52,11 @@ exports/
 # Documentation and notes stay local (deploy guides hold server details). README.md is the only one published.
 *.md
 !README.md
+# Notes belong in docs/, not the repo root (root keeps only README.md and CLAUDE.md)
+/DAILY_REPORT.md
+/CAPTURE-FLOW.md
+/NOTES.md
+/TODO.md
 
 # AI assistant files, never published
 .claude/
