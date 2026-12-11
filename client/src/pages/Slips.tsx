@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
-import { Icon } from "../Icon";
+import { BgIcon, Icon } from "../Icon";
 import { Pager } from "../Pager";
 import { usePagedList } from "../hooks/usePagedList";
 import { formatPeso, toCents } from "../lib/money";
@@ -48,17 +48,19 @@ export function Slips({ canGenerate }: { canGenerate: boolean }) {
       <Link to="/" className="back"><Icon name="back" />Back</Link>
 
       {canGenerate && (
-        <section className="card">
-          <h2>Generate cash advance slips</h2>
-          <p className="muted small">Each slip gets its own number, saved here. They print 8 to an A4 sheet; cut along the dashed lines.</p>
-          <div className="open-row">
-            <label className="field">
-              <span>How many sheets</span>
-              <select value={sheets} onChange={(e) => setSheets(Number(e.target.value))} aria-label="Sheets">
-                {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} sheet{n > 1 ? "s" : ""} ({n * 8} slips)</option>)}
-              </select>
-            </label>
-            <button onClick={generate} disabled={busy} aria-busy={busy}><Icon name="print" />{busy ? <><Spinner />Generating…</> : "Generate and print"}</button>
+        <section className="card slip-gen">
+          <div className="slip-gen-copy">
+            <h2>Generate cash advance slips</h2>
+            <p className="muted small">Each slip gets its own number, saved here. They print 8 to an A4 sheet; cut along the dashed lines.</p>
+          </div>
+          <div className="slip-gen-ctl">
+            <div className="sheet-stepper" role="group" aria-label="How many sheets">
+              <button type="button" className="ghost" onClick={() => setSheets((n) => Math.max(1, n - 1))} disabled={busy || sheets <= 1} aria-label="One sheet fewer">−</button>
+              <output aria-live="polite"><b>{sheets}</b><span>sheet{sheets > 1 ? "s" : ""} · {sheets * 8} slips</span></output>
+              <button type="button" className="ghost" onClick={() => setSheets((n) => Math.min(10, n + 1))} disabled={busy || sheets >= 10} aria-label="One sheet more">+</button>
+            </div>
+            <div className="sheet-preview" aria-hidden="true">{Array.from({ length: 8 }, (_, i) => <i key={i} />)}</div>
+            <button className="gen-btn" onClick={generate} disabled={busy} aria-busy={busy}><BgIcon name="print" size={44} /><Icon name="print" />{busy ? <><Spinner />Generating…</> : "Generate and print"}</button>
           </div>
           {error && <p className="form-error" role="alert">{error}</p>}
         </section>
@@ -70,15 +72,16 @@ export function Slips({ canGenerate }: { canGenerate: boolean }) {
         {batches.data === null ? <ListSkeleton /> : batches.data.batches.length === 0 ? <p className="empty">No slips generated yet.</p> : (
           <div className="scroll">
             <table className="list">
-              <thead><tr><th>Generated</th><th>By</th><th>Numbers</th><th className="num">Used</th><th /></tr></thead>
+              <thead><tr><th>Generated</th><th>By</th><th>Numbers</th><th>Print</th><th className="num">Used</th><th /></tr></thead>
               <tbody>
                 {batches.data.batches.map((b) => (
                   <tr key={b.id}>
                     <td>{when(b.createdAt)}</td>
                     <td>{b.createdBy.name}</td>
                     <td>{b.from} to {b.to} <small>({b.count})</small></td>
+                    <td>{b.printCount === 0 ? <span className="chip returned">Not printed</span> : <span className="chip approved" title={b.printedBy ? `First printed by ${b.printedBy}` : undefined}>{b.printCount === 1 ? "Printed" : `Printed ${b.printCount}×`}</span>}</td>
                     <td className="num">{b.used} / {b.count}</td>
-                    <td className="num"><Link className="mini link" to={`/slips/print/${b.id}`}><Icon name="print" />Reprint</Link></td>
+                    <td className="num"><Link className="mini link" to={`/slips/print/${b.id}`}><Icon name="print" />{b.printCount === 0 ? "Print" : "Reprint"}</Link></td>
                   </tr>
                 ))}
               </tbody>

@@ -85,7 +85,7 @@ export function SlipInput({ value, onChange, available, taken, disabled, label, 
         autoFocus={autoFocus}
         autoComplete="off"
         spellCheck={false}
-        placeholder="SL-000123"
+        placeholder={disabled ? "Auto" : "SL-000123"}
         role="combobox"
         aria-label={label}
         aria-expanded={showList}

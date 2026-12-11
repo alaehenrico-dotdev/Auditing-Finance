@@ -178,9 +178,9 @@ export interface SlipRow extends SlipRef {
   usedFor: { reportId: number; reportDate: string; name: string; amount: string; settledAt: string | null } | null;
 }
 export interface SlipPage { slips: SlipRow[]; total: number }
-export interface BatchRow { id: number; count: number; createdAt: string; createdBy: { id: number; name: string }; from: string; to: string; used: number }
+export interface BatchRow { id: number; count: number; createdAt: string; createdBy: { id: number; name: string }; from: string; to: string; used: number; printCount: number; printedAt: string | null; printedBy: string | null }
 export interface BatchPage { batches: BatchRow[]; total: number }
-export interface BatchDetail { id: number; count: number; createdAt: string; createdBy?: string; slips: { id: number; number: string }[] }
+export interface BatchDetail { id: number; count: number; createdAt: string; createdBy?: string; slips: { id: number; number: string }[]; used?: number; printCount?: number; printedAt?: string | null; printedBy?: string | null }
 
 /** Everything on the admin dashboard (GET /api/dashboard). Money is a "0.00" string. */
 export interface DashboardData {

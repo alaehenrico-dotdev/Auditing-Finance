@@ -55,19 +55,20 @@ model User {
   mustChangePassword Boolean  @default(false)
   createdAt          DateTime @default(now())
 
-  prepared      Report[]       @relation("PreparedBy")
-  settled       ExpenseLine[]  @relation("SettledBy")
-  progressed    ExpenseLine[]  @relation("ProgressBy")
-  approved      Report[]       @relation("ApprovedBy")
-  returned      Report[]       @relation("ReturnedBy")
-  audits        AuditLog[]
-  slipBatches   SlipBatch[]    @relation("SlipBatchCreator")
-  proofs        ProofFile[]    @relation("ProofUploader")
-  removedProofs ProofFile[]    @relation("ProofRemover")
-  captures      CaptureToken[]
-  withdrawals   Withdrawal[]   @relation("WithdrawalCreator")
-  voided        Withdrawal[]   @relation("WithdrawalVoider")
-  exports       ExportFile[]   @relation("ExportCreator")
+  prepared           Report[]       @relation("PreparedBy")
+  settled            ExpenseLine[]  @relation("SettledBy")
+  progressed         ExpenseLine[]  @relation("ProgressBy")
+  approved           Report[]       @relation("ApprovedBy")
+  returned           Report[]       @relation("ReturnedBy")
+  audits             AuditLog[]
+  slipBatches        SlipBatch[]    @relation("SlipBatchCreator")
+  printedSlipBatches SlipBatch[]    @relation("SlipBatchPrinter")
+  proofs             ProofFile[]    @relation("ProofUploader")
+  removedProofs      ProofFile[]    @relation("ProofRemover")
+  captures           CaptureToken[]
+  withdrawals        Withdrawal[]   @relation("WithdrawalCreator")
+  voided             Withdrawal[]   @relation("WithdrawalVoider")
+  exports            ExportFile[]   @relation("ExportCreator")
 }
 
 model Report {
@@ -218,11 +219,16 @@ model AuditLog {
 
 /// One print run of cash advance slips (8 per A4 sheet). Never deleted.
 model SlipBatch {
-  id          Int      @id @default(autoincrement())
+  id          Int       @id @default(autoincrement())
   count       Int
   createdById Int
-  createdAt   DateTime @default(now())
-  createdBy   User     @relation("SlipBatchCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime  @default(now())
+  /// When the batch first went to the printer, and who sent it; null = generated but never printed. printCount > 1 means reprints.
+  printedAt   DateTime?
+  printedById Int?
+  printCount  Int       @default(0)
+  createdBy   User      @relation("SlipBatchCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  printedBy   User?     @relation("SlipBatchPrinter", fields: [printedById], references: [id], onDelete: Restrict)
   slips       Slip[]
 }
 

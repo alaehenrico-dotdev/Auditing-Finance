@@ -22,7 +22,7 @@ import { TimeField } from "./TimeField";
 import { useLayout } from "./lib/layout";
 import { useLocalPage } from "./hooks/useLocalPage";
 import { useAvailableSlips } from "./hooks/useAvailableSlips";
-import { parseSlip, slipState } from "./lib/slips";
+import { formatSlip, parseSlip, slipState } from "./lib/slips";
 import { SettleDialog } from "./SettleDialog";
 import { SETTLE_ENABLED } from "./lib/features";
 import { CATEGORY_LABEL, PAYMENT_LABEL } from "./lib/labels";
@@ -347,6 +347,16 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   /** Slips already typed on the other lines of this sheet: not offered again, and flagged if typed twice. */
   const takenBy = (i: number): ReadonlySet<number> =>
     new Set(expenses.flatMap((e, j) => { const n = j === i ? null : parseSlip(e.receiptNo); return n === null ? [] : [n]; }));
+  // Slips are never typed: a line with an amount gets the lowest unused slip the sheet is not already using.
+  useEffect(() => {
+    if (readOnly || !slips.available) return;
+    const needs = expenses.some((r) => r.status !== "DONE" && toCents(r.amount) !== 0 && !r.receiptNo.trim());
+    if (!needs) return;
+    const used = new Set(expenses.flatMap((e) => { const n = parseSlip(e.receiptNo); return n === null ? [] : [n]; }));
+    const free = slips.available.list.filter((n) => !used.has(n));
+    let k = 0;
+    setExpenses((prev) => prev.map((r) => (r.status !== "DONE" && toCents(r.amount) !== 0 && !r.receiptNo.trim() && k < free.length ? { ...r, receiptNo: formatSlip(free[k++]) } : r)));
+  }, [expenses, slips.available, readOnly]);
 
   const allProblems = problems.length ? problems : issues;
 
@@ -403,7 +413,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
                       {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
                     </select>
                   </td>
-                  <td><SlipInput value={r.status === "DONE" && r.slip ? r.slip.number : r.receiptNo} disabled={locked} available={slips.available} taken={takenBy(i)} label={`Expense ${i + 1} slip number`} onChange={(v) => patch(setExpenses, i, { receiptNo: v })} /></td>
+                  <td><SlipInput value={r.status === "DONE" && r.slip ? r.slip.number : r.receiptNo} disabled available={slips.available} taken={takenBy(i)} label={`Expense ${i + 1} slip number`} onChange={(v) => patch(setExpenses, i, { receiptNo: v })} /></td>
                   <td><input className="num" inputMode="decimal" value={r.amount} disabled={locked} onChange={(e) => patch(setExpenses, i, { amount: cleanAmount(e.target.value) })} aria-label={`Expense ${i + 1} amount`} onKeyDown={enterAdds(i === expenses.length - 1, r.amount, addExpense)} /></td>
                   {showStatus && <td className="status-cell">
                     <span className="sr-only">{r.status === "DONE" ? "Done" : "Pending"}</span>
@@ -557,7 +567,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     return (
       <article key={`e-${r.id ?? i}`} className={`req-slip ${p === cur ? "" : "is-off"} ${warn ? "warn" : ""} ${r.status === "DONE" ? "settled" : showStatus && toCents(r.amount) !== 0 ? "awaiting" : ""}`}
         title={r.status === "DONE" && r.settledAt ? `Done. Remitted; marked done by ${r.settledBy?.name ?? "?"} on ${new Date(r.settledAt).toLocaleString("en-PH")}` : undefined}>
-        {slipHead("NAGASTOS SLIP", <SlipInput value={r.status === "DONE" && r.slip ? r.slip.number : r.receiptNo} disabled={locked} available={slips.available} taken={takenBy(i)} label={`Expense ${i + 1} slip number`} onChange={(v) => patch(setExpenses, i, { receiptNo: v })} />, "Slip # *")}
+        {slipHead("NAGASTOS SLIP", <SlipInput value={r.status === "DONE" && r.slip ? r.slip.number : r.receiptNo} disabled available={slips.available} taken={takenBy(i)} label={`Expense ${i + 1} slip number`} onChange={(v) => patch(setExpenses, i, { receiptNo: v })} />, "Slip # *")}
         <label className="req-line"><span>Date</span><input type="date" min="2000-01-01" max="2100-12-31" value={r.date || report.reportDate} disabled={locked} onChange={(e) => patch(setExpenses, i, { date: dayValue(e.target.value) })} aria-label={`Expense ${i + 1} date`} title={r.settledAt ? `Remitted ${new Date(r.settledAt).toLocaleDateString("en-PH", { dateStyle: "medium" })}` : "The day this expense happened"} /></label>
         <label className="req-line"><span>Name</span><input value={r.name} disabled={locked} onChange={(e) => patch(setExpenses, i, { name: e.target.value })} onBlur={() => warnOverdue(r)} aria-label={`Expense ${i + 1} name`} /></label>
         <label className="req-line"><span>Category</span>
@@ -846,7 +856,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
           </div>
           <div className="fr-actions">
             {onHistory && <button className="ghost dark" onClick={onHistory}><span className="bg-ico" aria-hidden="true"><Icon name="history" size={44} /></span><Icon name="history" />History</button>}
-            <Link to={user?.role === "ADMIN" ? "/admin/slips" : "/slips"} className="slips-btn" title="Cash advance slips"><span className="bg-ico" aria-hidden="true"><Icon name="receipt" size={44} /></span>Slips</Link>
+            <Link to={user?.role === "ADMIN" ? "/admin/slips" : "/slips"} className="slips-btn" title="Cash advance slips"><span className="bg-ico" aria-hidden="true"><Icon name="slip" size={44} /></span>Slips</Link>
             <button className="ghost dark" onClick={printSheet} title="Opens the print dialog. Choose Save as PDF there for a file."><span className="bg-ico" aria-hidden="true"><Icon name="print" size={44} /></span><Icon name="print" />Print / PDF</button>
             {!readOnly && (
               <>

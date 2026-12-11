@@ -162,6 +162,7 @@ export const api = {
   availableSlips: () => request<{ ids: number[] }>("GET", "/slips/available"),
   batches: (offset = 0, limit = 10) => request<BatchPage>("GET", `/slips/batches?offset=${offset}&limit=${limit}`),
   batch: (id: number) => request<{ batch: BatchDetail }>("GET", `/slips/batches/${id}`),
+  printBatch: (id: number, reason?: string) => request<{ printCount: number; used: number }>("POST", `/slips/batches/${id}/print`, reason ? { reason } : {}),
   createBatch: (count: number) => request<{ batch: BatchDetail }>("POST", "/slips/batches", { count }),
   audit: (id: number) => request<{ events: AuditEvent[] }>("GET", `/reports/${id}/audit`),
 };
