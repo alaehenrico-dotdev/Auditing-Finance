@@ -41,6 +41,10 @@ export const incomeLine = z.object({
   ref: text(60).default(""),
   date: lineDay,
   amount,
+  /** What was expected back; empty when the sale was not estimated. */
+  estimated: z.union([z.literal(""), amount]).default(""),
+  /** Why it differs from the estimate. */
+  gapNote: text(191).default(""),
 });
 
 export const cashInLine = z.object({
@@ -73,6 +77,12 @@ export const liquidateBody = z.object({ amount, returned: amount.optional(), rem
 /** What the admin actually received when approving; left out means it matched the expected amount. */
 export const approveBody = z.object({ received: amount.optional() });
 
+/** Mark a sale with an estimate done: the money that actually came back, and why it differs from the estimate. */
+export const incomeDoneBody = z.object({
+  amount: amount.refine((v) => Number(v) > 0, "Enter the money that came back."),
+  note: text(191).default(""),
+});
+
 export const settleBody = z.object({
   done: flag,
   /** The cash advance slip number the money was released against (required when marking Done). */
@@ -102,13 +112,18 @@ const isBlank = (l: { name: string; amount: string }) => l.name === "" && Number
 
 /** Empty lines are scratch rows on the sheet; they are not saved. */
 export function dropBlankLines(b: SaveBody): SaveBody {
-  return { ...b, expenses: b.expenses.filter((l) => !isBlank(l)), incomes: b.incomes.filter((l) => !isBlank(l)), cashIns: b.cashIns.filter((l) => !isBlank(l)) };
+  return { ...b, expenses: b.expenses.filter((l) => !isBlank(l)), incomes: b.incomes.filter((l) => !isBlank(l) || l.estimated !== ""), cashIns: b.cashIns.filter((l) => !isBlank(l)) };
 }
 
 /** What must be true before a sheet can be handed to the admin. Returns human-readable problems. */
 export function publishProblems(b: SaveBody): string[] {
   const p: string[] = [];
   if (b.expenses.length === 0 && b.incomes.length === 0 && b.cashIns.length === 0) p.push("The sheet is empty.");
+  for (const l of b.incomes) {
+    if (l.estimated !== "" && Number(l.estimated) !== Number(l.amount) && l.gapNote.trim().length < 3) {
+      p.push(`${l.name || "A sales line"}: the money is ${Number(l.amount) < Number(l.estimated) ? "short" : "over"} the estimate. Say why in the note.`);
+    }
+  }
   // Missing names or slip numbers are shown to the encoder as warnings but never stop a submit.
   return p;
 }

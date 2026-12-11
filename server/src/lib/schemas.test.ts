@@ -79,3 +79,18 @@ describe("line dates", () => {
     expect(saveBody.safeParse(line("12/05/2026")).success).toBe(false);
   });
 });
+
+describe("estimated sales", () => {
+  const sale = (over: object) => dropBlankLines(saveBody.parse({ ...base, incomes: [{ name: "Route 1", paymentType: "CASH", amount: "4800", estimated: "5000", ...over }] }));
+  it("needs a reason when the money differs from the estimate", () => {
+    expect(publishProblems(sale({}))[0]).toMatch(/short/);
+    expect(publishProblems(sale({ amount: "5200" }))[0]).toMatch(/over/);
+  });
+  it("is fine with a reason or when it matches", () => {
+    expect(publishProblems(sale({ gapNote: "Two stops cancelled" }))).toEqual([]);
+    expect(publishProblems(sale({ amount: "5000" }))).toEqual([]);
+  });
+  it("treats a sale without an estimate as before", () => {
+    expect(saveBody.parse(base).incomes[0].estimated).toBe("");
+  });
+});

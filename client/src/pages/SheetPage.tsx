@@ -171,6 +171,17 @@ export function SheetPage() {
         return r.line;
       };
 
+  // Mark done on a sale with an estimate: the money came back; the server adds it to the totals.
+  const onIncomeDone = isAdmin || !report || report.status === "APPROVED"
+    ? undefined
+    : async (lineId: number, amount: string, note: string): Promise<IncomeLine | null> => {
+        const r = await guarded(() => api.incomeDone(report.id, lineId, { amount, note }));
+        if (!r) return null;
+        api.get(report.id).then((fresh) => setReport(fresh.report)).catch(() => {});
+        toast.ok("Marked Done. The money now counts in the totals.");
+        return r.line;
+      };
+
   // Receipts on a sales line: only while the sheet is open to the encoder (the server checks this too).
   const onAttach = isAdmin || !(report && (report.status === "DRAFT" || report.status === "RETURNED"))
     ? undefined
@@ -223,6 +234,7 @@ export function SheetPage() {
         onPublish={onPublish}
         onSettle={onSettle}
         onAttach={onAttach}
+        onIncomeDone={onIncomeDone}
         onWithdraw={onWithdraw}
         onVoidWithdrawal={onVoidWithdrawal}
         onHistory={() => setShowHistory(true)}

@@ -106,6 +106,7 @@ export const api = {
     for (const f of input.files ?? []) form.append("proofs", f);
     return request<{ line: ExpenseLine }>("POST", path, form);
   },
+  incomeDone: (reportId: number, lineId: number, b: { amount: string; note: string }) => request<{ line: IncomeLine }>("POST", `/reports/${reportId}/incomes/${lineId}/done`, b),
   withdraw: (reportId: number, b: { amount: string; reason: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/withdrawals`, b),
   voidWithdrawal: (reportId: number, id: number, b: { reason: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/withdrawals/${id}/void`, b),
   passcodeStatus: () => request<{ set: boolean }>("GET", "/passcode"),

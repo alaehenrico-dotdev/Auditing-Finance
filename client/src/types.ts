@@ -45,11 +45,18 @@ export interface IncomeLine {
   /** The day this sale happened, YYYY-MM-DD. Empty on a new line means the sheet's date. */
   date: string;
   name: string; area: string; vehicle: string; paymentType: PaymentType; ref: string; amount: string;
+  /** What was expected back (a delivery sent out with a slip); "" when the sale was not estimated. */
+  estimated: string;
+  /** Why the money came back short or over the estimate. */
+  gapNote: string;
+  /** An estimated sale is PENDING (counts nothing) until Mark done; any other sale is DONE. */
+  status: "PENDING" | "DONE";
+  settledAt?: string | null;
   /** Photos/PDFs of the payment (for example a GCash screenshot). */
   proofs?: ProofRef[];
 }
 /** The part of a sale the browser sends when saving. Receipts go through their own upload call. */
-export type IncomeInput = Pick<IncomeLine, "id" | "name" | "area" | "vehicle" | "paymentType" | "ref" | "amount"> & { date?: string };
+export type IncomeInput = Pick<IncomeLine, "id" | "name" | "area" | "vehicle" | "paymentType" | "ref" | "amount" | "estimated" | "gapNote"> & { date?: string };
 
 /** The part of an expense the browser sends: status is changed only through the settle call. */
 export type ExpenseInput = Pick<ExpenseLine, "id" | "name" | "category" | "receiptNo" | "amount"> & { date?: string };

@@ -4,7 +4,7 @@ import { BgIcon, Icon } from "./Icon";
 import { Field, Sign } from "./SheetParts";
 import { HistoryCards, type HistItem } from "./HistoryCards";
 import { dayValue, longDate, shortDate } from "./lib/dates";
-import { buildDeck, buildPayload, expenseRows, isBlankLine, newCashIn, newExpense, newIncome, seedFields, shown, type Fields, type Slot } from "./lib/sheetFields";
+import { buildDeck, buildPayload, expenseRows, isBlankLine, newCashIn, isPendingIncome, newExpense, newIncome, seedFields, shown, type Fields, type Slot } from "./lib/sheetFields";
 import {
   EXPENSE_CATEGORIES,
   PAYMENT_TYPES,
@@ -29,6 +29,7 @@ import { CATEGORY_LABEL, PAYMENT_LABEL } from "./lib/labels";
 import { PrintSheet } from "./PrintSheet";
 import { useDialog } from "./Dialogs";
 import { useToast } from "./Toaster";
+import { IncomeDoneDialog } from "./IncomeDoneDialog";
 import { api } from "./api";
 import { DueBadge } from "./DueBadge";
 import { dueState } from "./lib/overdue";
@@ -67,11 +68,13 @@ interface Props {
   onWithdraw?: (v: WithdrawInput) => Promise<string | null>;
   onVoidWithdrawal?: (id: number, v: WithdrawInput) => Promise<string | null>;
   onHistory?: () => void;
+  /** Present while the encoder can mark an estimated sale done (any sheet but an approved one). Resolves to the updated line. */
+  onIncomeDone?: (lineId: number, amount: string, note: string) => Promise<IncomeLine | null>;
   /** Shown at the left of the top row, beside the Checks. */
   back?: React.ReactNode;
 }
 
-export function FinanceReport({ report, readOnly, busy, problems, onAutosave, onPublish, onSettle, onAttach, onWithdraw, onVoidWithdrawal, onHistory, back }: Props) {
+export function FinanceReport({ report, readOnly, busy, problems, onAutosave, onPublish, onSettle, onAttach, onWithdraw, onVoidWithdrawal, onHistory, onIncomeDone, back }: Props) {
   const { user } = useAuth();
   const dialog = useDialog();
   const toast = useToast();
@@ -184,7 +187,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const day = DAYS[new Date(report.reportDate + "T00:00:00").getDay()];
   const t = useMemo(
     () => computeSheet({
-      incomes: incomes.map((l) => ({ payment: l.paymentType, amount: l.amount })),
+      incomes: incomes.filter((l) => !isPendingIncome(l)).map((l) => ({ payment: l.paymentType, amount: l.amount })),
       expenses: expenses.map((l) => ({ category: l.category, amount: l.amount })),
       allowance,
       cashIns,
@@ -296,6 +299,8 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const issues: string[] = [];
   if (expNoName) issues.push(`${expNoName} expense line(s) have an amount but no name.`);
   if (incNoName) issues.push(`${incNoName} sales line(s) have an amount but no name.`);
+  const incPending = incomes.filter((l) => isPendingIncome(l) && l.name.trim() !== "").length;
+  if (incPending) issues.push(`${incPending} sale(s) sent out with an estimate are not marked done yet, so they are not counted.`);
   if (expNoSlip) issues.push(`${expNoSlip} expense line(s) have no slip number.`);
 
   const publish = async () => {
@@ -319,6 +324,22 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   };
 
   const [settling, setSettling] = useState<number | null>(null);
+  const [doneInc, setDoneInc] = useState<number | null>(null);
+  const gapOf = (r: IncomeLine) => ((r.estimated ?? "").trim() === "" || isPendingIncome(r) ? 0 : toCents(r.amount) - toCents(r.estimated));
+  const frozenInc = (r: IncomeLine) => r.id !== undefined && r.status === "DONE" && (r.estimated ?? "").trim() !== "" && r.settledAt !== undefined && r.settledAt !== null;
+  const incomeReady = (r: IncomeLine) => r.name.trim() !== "" && (isPendingIncome(r) ? toCents(r.estimated) > 0 : toCents(r.amount) !== 0);
+  /** Mark done: the money came back. The server adds it to the totals; the line turns Done and is frozen. */
+  const finishIncome = async (amount: string, note: string) => {
+    const line = doneInc === null ? null : incomes[doneInc];
+    if (!line?.id || !onIncomeDone) return;
+    const updated = await onIncomeDone(line.id, amount, note);
+    if (!updated) return;
+    setDoneInc(null);
+    setIncomes((prev) => prev.map((r) => (r.id === updated.id ? { ...r, status: updated.status, amount: shown(updated.amount), estimated: updated.estimated, gapNote: updated.gapNote, settledAt: updated.settledAt } : r)));
+  };
+  const incomeDoneBtn = (r: IncomeLine, i: number) => (isPendingIncome(r) && onIncomeDone ? (
+    <button className="mini done-btn" disabled={!r.id || dirty || busy} title={!r.id || dirty ? "Saving first…" : "The slip is back: count the money"} onClick={() => setDoneInc(i)}><BgIcon name="check" size={44} /><Icon name="check" />Mark done</button>
+  ) : null);
   const [summary, setSummary] = useState<number | null>(null);
   const apply = async (line: ExpenseLine, input: SettleInput) => {
     if (!line.id || !onSettle) return;
@@ -459,10 +480,10 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
             <col className="c-no" /><col className="c-date" /><col /><col className="c-area" /><col className="c-vehicle" /><col className="c-pay" /><col className="c-refr" /><col className="c-amt" /><col className="c-x" />
           </colgroup>
           <thead>
-            <tr><th className="ctr">#</th><th title="The day this sale happened">Date</th><th>Name</th><th>Area</th><th>Vehicle</th><th>Payment</th><th title="Reference number (GCash, bank, etc.)">Ref #</th><th className="num">Amount</th><th className="no-print" /></tr>
+            <tr><th className="ctr">#</th><th title="The day this sale happened">Date</th><th>Name</th><th>Area</th><th>Vehicle</th><th>Payment</th><th title="Reference number (GCash, bank, etc.)">Ref #</th><th className="num" title="What was expected back with the slip (optional)">Est. ₱</th><th className="num">Amount</th><th className="no-print" /></tr>
           </thead>
           <tbody>
-            {incRows.length === 0 && <tr><td colSpan={9} className="empty-row">No sales match this filter.</td></tr>}
+            {incRows.length === 0 && <tr><td colSpan={10} className="empty-row">No sales match this filter.</td></tr>}
             {incRows.slice(incPage.start, incPage.end).map(({ r, i }) => {
               const warn = toCents(r.amount) !== 0 && !r.name.trim();
               return (
@@ -478,14 +499,21 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
                     </select>
                   </td>
                   <td><div className="ref-cell"><input value={r.ref} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { ref: e.target.value })} aria-label={`Sale ${i + 1} reference`} />{incomeReceipt(r, i, true)}</div></td>
-                  <td><input className="num" inputMode="decimal" value={r.amount} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { amount: cleanAmount(e.target.value) })} aria-label={`Sale ${i + 1} amount`} onKeyDown={enterAdds(i === incomes.length - 1, r.amount, addIncome)} /></td>
+                  <td>
+                    <input className="num" inputMode="decimal" value={r.estimated} placeholder="optional" disabled={readOnly || frozenInc(r)} onChange={(e) => patch(setIncomes, i, { estimated: cleanAmount(e.target.value) })} aria-label={`Sale ${i + 1} estimated amount`} />
+                    {gapOf(r) !== 0 && <input value={r.gapNote} maxLength={191} placeholder={`${gapOf(r) < 0 ? "Short" : "Over"} ₱ ${formatPeso(Math.abs(gapOf(r)))}: why?`} disabled={readOnly || frozenInc(r)} onChange={(e) => patch(setIncomes, i, { gapNote: e.target.value })} aria-label={`Sale ${i + 1} short or over reason`} />}
+                  </td>
+                  <td>
+                    <input className="num" inputMode="decimal" value={r.amount} placeholder={isPendingIncome(r) ? "on Mark done" : ""} disabled={readOnly || isPendingIncome(r) || frozenInc(r)} onChange={(e) => patch(setIncomes, i, { amount: cleanAmount(e.target.value) })} aria-label={`Sale ${i + 1} amount`} onKeyDown={enterAdds(i === incomes.length - 1, r.amount, addIncome)} />
+                    {incomeDoneBtn(r, i)}
+                  </td>
                   <td className="x no-print">{!readOnly && <button className="rm" title="Remove line" aria-label={`Remove sale ${i + 1}`} onClick={() => removeRow(setIncomes, incomes, newIncome, i)}><Icon name="x" /></button>}</td>
                 </tr>
               );
             })}
           </tbody>
           <tfoot>
-            <tr><td colSpan={7}>Total Benta</td><td className="num">{money(t.totalBenta)}</td><td className="no-print" /></tr>
+            <tr><td colSpan={8}>Total Benta</td><td className="num">{money(t.totalBenta)}</td><td className="no-print" /></tr>
           </tfoot>
         </table>
       </div>
@@ -609,9 +637,11 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
           </select>
         </label>
         <label className="req-line"><span>Ref #</span><input value={r.ref} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { ref: e.target.value })} aria-label={`Sale ${i + 1} reference`} /></label>
-        <div className="req-line"><span>Receipt</span>{incomeReceipt(r, i, false)}</div>
-        <label className="req-line"><span>Amount ₱</span><input className="num" inputMode="decimal" value={r.amount} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { amount: cleanAmount(e.target.value) })} aria-label={`Sale ${i + 1} amount`} onKeyDown={(e) => { if (e.key === "Enter" && lineReady(r)) { e.preventDefault(); goNext(); } }} /></label>
-        {slipNav(readOnly || lineReady(r), p, readOnly ? undefined : () => removeSlot(p))}
+        <label className="req-line"><span>Estimated ₱</span><input className="num" inputMode="decimal" value={r.estimated} placeholder="optional" disabled={readOnly || frozenInc(r)} onChange={(e) => patch(setIncomes, i, { estimated: cleanAmount(e.target.value) })} aria-label={`Sale ${i + 1} estimated amount`} /></label>
+        {gapOf(r) !== 0 && !isPendingIncome(r) && <label className="req-line"><span>{gapOf(r) < 0 ? "Short" : "Over"} ₱ {formatPeso(Math.abs(gapOf(r)))}</span><input value={r.gapNote} maxLength={191} placeholder="Why? (required)" disabled={readOnly || frozenInc(r)} onChange={(e) => patch(setIncomes, i, { gapNote: e.target.value })} aria-label={`Sale ${i + 1} short or over reason`} /></label>}
+        <label className="req-line"><span>Amount ₱</span><input className="num" inputMode="decimal" value={r.amount} placeholder={isPendingIncome(r) ? "on Mark done" : ""} disabled={readOnly || isPendingIncome(r) || frozenInc(r)} onChange={(e) => patch(setIncomes, i, { amount: cleanAmount(e.target.value) })} aria-label={`Sale ${i + 1} amount`} onKeyDown={(e) => { if (e.key === "Enter" && incomeReady(r)) { e.preventDefault(); goNext(); } }} /></label>
+        {isPendingIncome(r) && !readOnly && onIncomeDone ? <div className="req-line pend-line">{incomeDoneBtn(r, i)}</div> : (r.proofs?.length ?? 0) > 0 ? <div className="req-line pend-line"><ReceiptAttach proofs={r.proofs ?? []} ready={false} notReadyReason="" label={`Sale ${i + 1}`} /></div> : null}
+        {slipNav(readOnly || incomeReady(r), p, readOnly ? undefined : () => removeSlot(p))}
       </article>
     );
   };
@@ -881,6 +911,8 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
           <strong>Returned{report.returnedBy ? ` by ${report.returnedBy.name}` : ""}:</strong> {report.returnReason}
         </div>
       )}
+
+      {doneInc !== null && incomes[doneInc]?.id && <IncomeDoneDialog name={incomes[doneInc].name} estimated={incomes[doneInc].estimated} reportId={report.id} lineId={incomes[doneInc].id!} proofs={incomes[doneInc].proofs ?? []} onProofs={(p) => setIncomes((prev) => prev.map((r) => (r.id === incomes[doneInc].id ? { ...r, proofs: p } : r)))} onClose={() => setDoneInc(null)} onConfirm={finishIncome} />}
 
       <PrintSheet report={report} branch={branch} timeStart={timeStart} timeEnd={timeEnd} otApproved={otApproved} otBy={otBy} expenses={expenses} incomes={incomes} cashIns={cashIns} totals={t} remarks={remarks} showStatus={showStatus} pendingCents={pendingCents} />
 

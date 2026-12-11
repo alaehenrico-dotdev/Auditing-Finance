@@ -37,6 +37,7 @@
   .ps-table .sl { width: 22mm; }
   .ps-table .amt-s { width: 20mm; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .ps-table .st { width: 16mm; }
+  .ps-sub { display: block; font-size: 8.5px; color: #444; }
   .ps-note { margin: 4px 0 0; font-size: 9.5px; color: #333; }
   .ps-table td.none { text-align: center; color: #666; font-style: italic; padding: 8px; }
   .ps-table tfoot td { font-weight: 700; border-top: 1.5px solid #000; border-bottom: 0; padding-top: 4px; }

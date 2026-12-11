@@ -4,7 +4,7 @@ import type { CashInLine, ExpenseLine, IncomeInput, IncomeLine, ReportDto, SaveP
 /** A new expense always starts Pending: the money is out until the person remits. */
 export const newExpense = (): ExpenseLine => ({ name: "", category: "OTHER", receiptNo: "", date: "", amount: "", status: "PENDING", returnedAmount: "0.00", liquidatedAmount: "0.00", returnedExcess: "0.00", returnNote: "", liquidationRemarks: "", settledAt: null, settledBy: null, slip: null, proofs: [] });
 export const newCashIn = (): CashInLine => ({ name: "", note: "", amount: "" });
-export const newIncome = (): IncomeLine => ({ date: "", name: "", area: "", vehicle: "", paymentType: "CASH", ref: "", amount: "" });
+export const newIncome = (): IncomeLine => ({ date: "", name: "", area: "", vehicle: "", paymentType: "CASH", ref: "", amount: "", estimated: "", gapNote: "", status: "DONE" });
 
 /** A saved "0.00" would look like data; show it as an empty cell instead. */
 export const shown = (a: string) => (toCents(a) === 0 ? "" : a);
@@ -22,7 +22,7 @@ export function buildPayload(f: Fields): SavePayload {
     // Status is not sent: it only changes through "Mark done", never by saving the sheet.
     expenses: f.expenses.map((e) => ({ id: e.id, name: e.name, category: e.category, receiptNo: e.receiptNo, date: e.date || undefined, amount: e.amount })),
     // Receipts are attached through their own upload; only the line's id is sent so it keeps them.
-    incomes: f.incomes.map((l): IncomeInput => ({ id: l.id, date: l.date || undefined, name: l.name, area: l.area, vehicle: l.vehicle, paymentType: l.paymentType, ref: l.ref, amount: l.amount })),
+    incomes: f.incomes.map((l): IncomeInput => ({ id: l.id, date: l.date || undefined, name: l.name, area: l.area, vehicle: l.vehicle, paymentType: l.paymentType, ref: l.ref, amount: l.amount, estimated: l.estimated ?? "", gapNote: l.gapNote ?? "" })),
     cashIns: f.cashIns.map((c) => ({ name: c.name, note: c.note, amount: c.amount })),
   };
 }
@@ -33,7 +33,7 @@ export function seedFields(report: ReportDto, draft: SavePayload | null): Fields
     branch: report.branch, timeStart: report.timeStart, timeEnd: report.timeEnd, otApproved: report.otApproved,
     otBy: report.otApprovedBy, allowance: shown(report.allowance), remarks: report.remarks,
     expenses: expenseRows(report.expenses),
-    incomes: report.incomes.length ? report.incomes.map((l) => ({ ...l, amount: shown(l.amount) })) : [newIncome()],
+    incomes: report.incomes.length ? report.incomes.map((l) => ({ ...l, estimated: l.estimated ?? "", gapNote: l.gapNote ?? "", status: l.status ?? "DONE", amount: shown(l.amount) })) : [newIncome()],
     cashIns: report.cashIns.map((c) => ({ ...c, amount: shown(c.amount) })),
   };
   if (!draft) return server;
@@ -53,11 +53,14 @@ export function seedFields(report: ReportDto, draft: SavePayload | null): Fields
     otBy: draft.otApprovedBy, allowance: draft.allowance === "0" ? "" : draft.allowance, remarks: draft.remarks,
     expenses: expenses.length ? expenses : [newExpense()],
     cashIns: draft.cashIns ?? [],
-    incomes: draft.incomes.length ? draft.incomes.map((l): IncomeLine => { const srv = l.id !== undefined ? knownIncomes.get(l.id) : undefined; return srv ? { ...l, date: l.date ?? srv.date, proofs: srv.proofs } : { ...l, date: l.date ?? "", id: undefined }; }) : [newIncome()],
+    incomes: draft.incomes.length ? draft.incomes.map((l): IncomeLine => { const srv = l.id !== undefined ? knownIncomes.get(l.id) : undefined; return srv ? { ...l, ...(srv.status === "DONE" && !!srv.settledAt && srv.estimated !== "" ? { amount: shown(srv.amount), estimated: srv.estimated, gapNote: srv.gapNote } : {}), status: srv.status, settledAt: srv.settledAt, date: l.date ?? srv.date, proofs: srv.proofs } : { ...l, estimated: l.estimated ?? "", gapNote: l.gapNote ?? "", status: "DONE", date: l.date ?? "", id: undefined }; }) : [newIncome()],
   };
 }
 
-export const isBlankLine = (e: { name: string; amount: string }) => e.name.trim() === "" && toCents(e.amount) === 0;
+/** A sale sent out with an estimate whose money has not been checked yet: it counts for nothing until Mark done. */
+export const isPendingIncome = (l: Pick<IncomeLine, "estimated" | "status" | "settledAt">) => (l.estimated ?? "").trim() !== "" && !(l.status === "DONE" && !!l.settledAt);
+
+export const isBlankLine = (e: { name: string; amount: string; estimated?: string }) => e.name.trim() === "" && toCents(e.amount) === 0 && (e.estimated ?? "").trim() === "";
 
 /** Cards layout: one slip per card, in the order they were started. A slot points at a line in expenses, incomes or cash ins; "s" is the single starting cash card. */
 export type Slot = { kind: "e" | "i" | "c" | "s"; idx: number };

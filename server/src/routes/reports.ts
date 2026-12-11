@@ -3,7 +3,7 @@ import { Router, type Request, type Response } from "express";
 import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
 import { computeReport, expectedRemit } from "../lib/reportMath.js";
-import { expenseDto, reportInclude, toDto, toSummary } from "../lib/reportDto.js";
+import { expenseDto, incomeDto, reportInclude, toDto, toSummary } from "../lib/reportDto.js";
 import { LineError, planExpenseSave, planIncomeSave } from "../lib/lineDiff.js";
 import { displayName, sniffProof, type ProofKind } from "../lib/proofFile.js";
 import { BadImage, optimizeProof } from "../lib/proofImage.js";
@@ -11,7 +11,7 @@ import { removeFiles, writeProof } from "../lib/proofStore.js";
 import { formatSlip, parseSlipNumber } from "../lib/slipNumber.js";
 import { openingCash, previousClosing } from "../lib/cashCarry.js";
 import { varianceNote } from "../lib/variance.js";
-import { approveBody, createBody, dropBlankLines, isRealDate, liquidateBody, publishProblems, reasonBody, saveBody, settleBody, type SaveBody } from "../lib/schemas.js";
+import { approveBody, createBody, incomeDoneBody, dropBlankLines, isRealDate, liquidateBody, publishProblems, reasonBody, saveBody, settleBody, type SaveBody } from "../lib/schemas.js";
 import { canApprove, canEdit, canPublish, canReopen, canReturn, type Check } from "../lib/workflow.js";
 import { requireAuth, requireRole, wrap } from "../middleware/auth.js";
 import { requirePasswordChanged } from "../middleware/passwordGate.js";
@@ -45,6 +45,13 @@ async function numberedMany<T extends { id: number }>(rows: T[]): Promise<(T & {
   return rows.map((r) => ({ ...r, no: no.get(r.id) ?? 0 }));
 }
 
+/** The estimate of a sale and the reason it differs; the reason is dropped when there is no estimate. */
+const estimateFields = (l: { estimated: string; gapNote: string }, status: "PENDING" | "DONE") => ({
+  estimatedAmount: l.estimated === "" ? null : l.estimated,
+  gapNote: l.estimated === "" ? null : l.gapNote.trim() || null,
+  status,
+});
+
 /**
  * Saves the sheet. Expense lines are matched by id so each keeps its Pending/Done state
  * (see lineDiff.ts); income lines are simply replaced. Every stored total is recomputed.
@@ -59,6 +66,8 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
   if (plan.deleteIds.length && (await tx.proofFile.count({ where: { expenseLineId: { in: plan.deleteIds } } })) > 0) {
     throw new LineError("A line with attached receipts cannot be removed.");
   }
+  // A phone-upload link made for a line dies with it (it is only a short-lived key; the photos are ProofFile rows, checked above).
+  await tx.captureToken.deleteMany({ where: { expenseLineId: { in: plan.deleteIds } } });
   await tx.expenseLine.deleteMany({ where: { id: { in: plan.deleteIds } } });
   // Park the survivors out of the way first: lineNo is unique per sheet, so renumbering
   // them one by one could otherwise collide with a line that has not moved yet.
@@ -79,24 +88,38 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
   }
 
   // Sales lines are matched by id too, so each keeps its receipts. A line with receipts cannot be dropped.
-  const existingIncomes = await tx.incomeLine.findMany({ where: { reportId }, select: { id: true } });
+  const existingIncomes = await tx.incomeLine.findMany({ where: { reportId }, select: { id: true, status: true, amount: true, estimatedAmount: true, settledAt: true } });
+  const storedIncome = new Map(existingIncomes.map((l) => [l.id, l]));
+  /**
+   * A sale with an estimate is PENDING (counting nothing) until Mark done, even if it was typed as a plain sale first.
+   * Once marked Done it is frozen. Any sale without an estimate is Done at once.
+   */
+  const incomeStatus = (l: { id?: number; estimated: string; amount: string }): "PENDING" | "DONE" => {
+    const stored = l.id !== undefined ? storedIncome.get(l.id) : undefined;
+    const marked = stored?.status === "DONE" && stored.settledAt !== null && stored.estimatedAmount !== null;
+    if (marked && (l.estimated === "" || !stored!.estimatedAmount!.equals(l.estimated) || !stored!.amount.equals(l.amount))) {
+      throw new LineError("A sale that was already marked Done can no longer be changed.");
+    }
+    return l.estimated === "" || marked ? "DONE" : "PENDING";
+  };
   const incPlan = planIncomeSave(existingIncomes.map((l) => l.id), b.incomes);
   if (incPlan.deleteIds.length && (await tx.proofFile.count({ where: { incomeLineId: { in: incPlan.deleteIds } } })) > 0) {
     throw new LineError("A sales line with attached receipts cannot be removed.");
   }
+  await tx.captureToken.deleteMany({ where: { incomeLineId: { in: incPlan.deleteIds } } });
   await tx.incomeLine.deleteMany({ where: { id: { in: incPlan.deleteIds } } });
   await tx.incomeLine.updateMany({ where: { reportId }, data: { lineNo: { increment: 100000 } } });
   for (const u of incPlan.updates) {
     await tx.incomeLine.update({
       where: { id: u.id },
-      data: { lineNo: u.lineNo, name: u.line.name, area: u.line.area || null, vehicle: u.line.vehicle || null, paymentType: u.line.paymentType, ref: u.line.ref || null, lineDate: dayOf(u.line.date), amount: u.line.amount },
+      data: { lineNo: u.lineNo, name: u.line.name, area: u.line.area || null, vehicle: u.line.vehicle || null, paymentType: u.line.paymentType, ref: u.line.ref || null, lineDate: dayOf(u.line.date), amount: incomeStatus(u.line) === "PENDING" ? "0" : u.line.amount, ...estimateFields(u.line, incomeStatus(u.line)) },
     });
   }
   if (incPlan.creates.length) {
     await tx.incomeLine.createMany({
       data: incPlan.creates.map((c) => ({
         reportId, lineNo: c.lineNo, name: c.line.name, area: c.line.area || null, vehicle: c.line.vehicle || null,
-        paymentType: c.line.paymentType, ref: c.line.ref || null, lineDate: dayOf(c.line.date), amount: c.line.amount,
+        paymentType: c.line.paymentType, ref: c.line.ref || null, lineDate: dayOf(c.line.date), amount: incomeStatus(c.line) === "PENDING" ? "0" : c.line.amount, ...estimateFields(c.line, incomeStatus(c.line)),
       })),
     });
   }
@@ -113,7 +136,7 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
   const t = computeReport({
     withdrawals,
     allowance: b.allowance,
-    incomes: b.incomes.map((l) => ({ paymentType: l.paymentType, amount: l.amount })),
+    incomes: b.incomes.filter((l) => incomeStatus(l) === "DONE").map((l) => ({ paymentType: l.paymentType, amount: l.amount })),
     expenses: b.expenses.map((l) => ({ amount: l.amount })),
     cashIns: b.cashIns.map((c) => ({ amount: c.amount })),
     returned: returned.map((l) => ({ amount: l.returnedAmount })),
@@ -220,6 +243,49 @@ const balanceOf = (l: { amount: Prisma.Decimal; liquidatedAmount: Prisma.Decimal
   l.amount.minus(l.liquidatedAmount).minus(l.returnedExcess);
 
 /** Saves how much of a Pending expense is accounted for so far (spent and excess handed back), so the list shows what is still unbalanced. */
+/**
+ * A sale sent out with an estimate is checked here: the money that came back is recorded (a short or over amount needs a
+ * reason) and only now counts in Total Benta, Cash Benta and Money Remit, in the same transaction under a sheet lock.
+ */
+reportsRouter.post("/:id/incomes/:lineId/done", requireRole("ENCODER"), wrap(async (req, res) => {
+  const r = await loadVisible(req, res);
+  if (!r) return;
+  if (r.status === "APPROVED") return fail(res, 409, "Approved sheets are final. Reopen it first.");
+  const lineId = Number(req.params.lineId);
+  if (!Number.isInteger(lineId) || lineId < 1) return fail(res, 400, "Bad sales line id.");
+  const body = incomeDoneBody.safeParse(req.body);
+  if (!body.success) return fail(res, 400, body.error.issues[0].message);
+  const got = new Prisma.Decimal(body.data.amount);
+  try {
+    const line = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM Report WHERE id = ${r.id} FOR UPDATE`;
+      const cur = await tx.incomeLine.findFirst({ where: { id: lineId, reportId: r.id } });
+      if (!cur) throw new LineError("Sales line not found on this sheet.", 409);
+      if (cur.status !== "PENDING" || cur.estimatedAmount === null) throw new LineError("This sale is not waiting for its money.");
+      const gap = got.minus(cur.estimatedAmount);
+      if (!gap.isZero() && body.data.note.trim().length < 3) throw new LineError(`The money is ${gap.isNegative() ? "short" : "over"} by ₱ ${gap.abs().toFixed(2)}. Say why.`, 400);
+      const sheet = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { allowance: true, cashBenta: true, totalBenta: true, nonCashBenta: true, cashIn: true, totalGastos: true, totalRemitted: true, totalWithdrawn: true } });
+      const cash = cur.paymentType === "CASH";
+      const cashBenta = cash ? sheet.cashBenta.plus(got) : sheet.cashBenta;
+      await tx.report.update({
+        where: { id: r.id },
+        data: { totalBenta: sheet.totalBenta.plus(got), cashBenta, nonCashBenta: cash ? sheet.nonCashBenta : sheet.nonCashBenta.plus(got), moneyRemit: expectedRemit({ ...sheet, cashBenta }) },
+      });
+      const done = await tx.incomeLine.update({
+        where: { id: cur.id },
+        data: { status: "DONE", amount: got, gapNote: gap.isZero() ? null : body.data.note.trim(), settledAt: new Date(), settledById: req.user!.id },
+        include: { proofs: livePhotos },
+      });
+      await audit(tx, req.user!.id, "INCOME_DONE", r.id, { lineNo: cur.lineNo, name: cur.name, estimated: cur.estimatedAmount.toFixed(2), amount: got.toFixed(2), gap: gap.toFixed(2), note: gap.isZero() ? null : body.data.note.trim() });
+      return done;
+    });
+    res.json({ line: incomeDto(line, r.reportDate) });
+  } catch (e) {
+    if (e instanceof LineError) return fail(res, e.status, e.message);
+    throw e;
+  }
+}));
+
 reportsRouter.post("/:id/expenses/:lineId/liquidated", requireRole("ENCODER"), wrap(async (req, res) => {
   const r = await loadVisible(req, res);
   if (!r) return;
