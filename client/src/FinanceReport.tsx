@@ -40,6 +40,7 @@ import { useAuth } from "./auth";
 import { clearDraft, loadDraft, saveDraft } from "./lib/draftStore";
 import { useAutosave, type RunResult } from "./lib/useAutosave";
 import { WithdrawPanel, type WithdrawInput } from "./WithdrawPanel";
+import type { CashInInput } from "./CashInDialog";
 import type { CashInLine, ExpenseCategory, ExpenseLine, IncomeInput, IncomeLine, PaymentType, PendingExpense, ReportDto, SavePayload, SettleInput } from "./types";
 import "./finance-report.css";
 import { Spinner } from "./Loader";
@@ -66,6 +67,8 @@ interface Props {
   onAttach?: (lineId: number, files: File[]) => Promise<IncomeLine | null>;
   /** Present while this person can take cash out of the sheet (anyone, unless it is approved). Resolves to an error message or null. */
   onWithdraw?: (v: WithdrawInput) => Promise<string | null>;
+  /** Admin only: add cash in to a published sheet. */
+  onCashIn?: (v: CashInInput) => Promise<string | null>;
   onVoidWithdrawal?: (id: number, v: WithdrawInput) => Promise<string | null>;
   onHistory?: () => void;
   /** Present while the encoder can mark an estimated sale done (any sheet but an approved one). Resolves to the updated line. */
@@ -74,7 +77,7 @@ interface Props {
   back?: React.ReactNode;
 }
 
-export function FinanceReport({ report, readOnly, busy, problems, onAutosave, onPublish, onSettle, onAttach, onWithdraw, onVoidWithdrawal, onHistory, onIncomeDone, back }: Props) {
+export function FinanceReport({ report, readOnly, busy, problems, onAutosave, onPublish, onSettle, onAttach, onWithdraw, onCashIn, onVoidWithdrawal, onHistory, onIncomeDone, back }: Props) {
   const { user } = useAuth();
   const dialog = useDialog();
   const toast = useToast();
@@ -692,7 +695,6 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
                     <div className="chooser-box">
                       <button onClick={() => choose("e")}><span className="ch-ico" aria-hidden="true"><Icon name="receipt" size={64} /></span>Nagastos?</button>
                       <button onClick={() => choose("i")}><span className="ch-ico" aria-hidden="true"><Icon name="trend" size={64} /></span>Pumasok?</button>
-                      <button onClick={() => choose("c")}><span className="ch-ico" aria-hidden="true"><Icon name="cashin" size={64} /></span>Cash in?</button>
                       {!report.startingCarried && !deck.some((d) => d.kind === "s") && <button onClick={() => choose("s")}><span className="ch-ico" aria-hidden="true"><Icon name="wallet" size={64} /></span>Starting cash?</button>}
                     </div>
                   </>
@@ -804,19 +806,18 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   // Cash that came in but is not a sale (a float or a top-up). It counts toward the remit, not Total Benta.
   const cashInCard = (
     <section className="card cashin-card">
-      <h2>Cash in <small>float or top-up, not a sale</small></h2>
+      <h2>Cash in <small>float or top-up, added by the admin</small></h2>
       {cashIns.length === 0 && <p className="muted small">Nothing yet.</p>}
       <ul className="cashin-list">
         {cashIns.map((c, i) => (
           <li key={i}>
-            <input placeholder="From (e.g. Admin float)" maxLength={191} value={c.name} disabled={readOnly} aria-label={`Cash in ${i + 1} from`} onChange={(e) => patch(setCashIns, i, { name: e.target.value })} />
-            <input className="num" inputMode="decimal" placeholder="0.00" value={c.amount} disabled={readOnly} aria-label={`Cash in ${i + 1} amount`} onChange={(e) => patch(setCashIns, i, { amount: cleanAmount(e.target.value) })} />
+            <input placeholder="From (e.g. Admin float)" maxLength={191} value={c.name} disabled aria-label={`Cash in ${i + 1} from`} onChange={(e) => patch(setCashIns, i, { name: e.target.value })} />
+            <input className="num" inputMode="decimal" placeholder="0.00" value={c.amount} disabled aria-label={`Cash in ${i + 1} amount`} onChange={(e) => patch(setCashIns, i, { amount: cleanAmount(e.target.value) })} />
             {!readOnly && <button type="button" className="rm" aria-label={`Remove cash in ${i + 1}`} onClick={() => setCashIns((prev) => prev.filter((_, j) => j !== i))}><Icon name="x" /></button>}
-            <input className="cashin-note" placeholder="Note (optional)" maxLength={191} value={c.note} disabled={readOnly} aria-label={`Cash in ${i + 1} note`} onChange={(e) => patch(setCashIns, i, { note: e.target.value })} />
+            <input className="cashin-note" placeholder="Note (optional)" maxLength={191} value={c.note} disabled aria-label={`Cash in ${i + 1} note`} onChange={(e) => patch(setCashIns, i, { note: e.target.value })} />
           </li>
         ))}
       </ul>
-      {!readOnly && <button type="button" className="ghost dark mini" onClick={() => setCashIns((prev) => [...prev, newCashIn()])}>+ Add cash in</button>}
       <p className="cashin-total">Total cash in <strong>{money(t.cashIn)}</strong></p>
     </section>
   );
@@ -844,7 +845,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
             </>}
       </dl>
       {report.receivedCash !== null && <p className="muted small">{report.varianceNote}</p>}
-      <WithdrawPanel withdrawals={report.withdrawals} maxCents={t.moneyRemit} onWithdraw={onWithdraw} onVoid={onVoidWithdrawal} />
+      <WithdrawPanel withdrawals={report.withdrawals} maxCents={t.moneyRemit} onWithdraw={onWithdraw} onVoid={onVoidWithdrawal} onCashIn={onCashIn} />
       <label className="remarks">
         Remarks
         <textarea rows={3} value={remarks} disabled={readOnly} onChange={(e) => setRemarks(e.target.value)} />

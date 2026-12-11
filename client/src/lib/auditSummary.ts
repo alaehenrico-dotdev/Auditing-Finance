@@ -60,6 +60,10 @@ export function auditSummary(action: string, detail: unknown): string[] {
       add(str(d.reason) && `Reason: ${str(d.reason)}`);
       add(`Money Remit now ${peso(d.moneyRemitAfter)}`);
       break;
+    case "CASH_IN":
+      add(`${peso(d.amount)} from ${str(d.name) || "unknown"}${str(d.note) ? ` (${str(d.note)})` : ""} added to Money Remit`);
+      add(`Money Remit now ${peso(d.moneyRemitAfter)}`);
+      break;
     case "BACKUP":
       add(`${str(d.name)} · ${d.withReceipts ? "with receipts" : "database only"} · ${size(num(d.size))}`);
       add(d.missingReceipts ? `${plural(num(d.missingReceipts), "receipt file")} missing from disk` : "");

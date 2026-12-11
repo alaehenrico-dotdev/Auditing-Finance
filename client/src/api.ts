@@ -108,6 +108,7 @@ export const api = {
   },
   incomeDone: (reportId: number, lineId: number, b: { amount: string; note: string }) => request<{ line: IncomeLine }>("POST", `/reports/${reportId}/incomes/${lineId}/done`, b),
   withdraw: (reportId: number, b: { amount: string; reason: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/withdrawals`, b),
+  addCashIn: (reportId: number, b: { name: string; note: string; amount: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/cash-ins`, b),
   voidWithdrawal: (reportId: number, id: number, b: { reason: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/withdrawals/${id}/void`, b),
   passcodeStatus: () => request<{ set: boolean }>("GET", "/passcode"),
   setPasscode: (b: { newPasscode: string; currentPasscode?: string; password?: string }) => request<{ set: true }>("PUT", "/passcode", b),

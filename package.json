@@ -1,7 +1,7 @@
 {
   "name": "ala-eh-finance-report",
   "private": true,
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Ala Eh Product Ventures - Auditing & Finance System (monorepo root)",
   "workspaces": [
     "server",

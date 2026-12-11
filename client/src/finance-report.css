@@ -1337,6 +1337,8 @@ button.mini .bg-ico .ico { width: 34px; height: 34px; } /* beats the 13px size s
 
 /* Withdraw (under the Money Remit) */
 .withdraw { display: grid; gap: 10px; margin-top: 12px; }
+.wd-actions { display: flex; gap: 10px; }
+.wd-actions .withdraw-btn { flex: 1; width: auto; }
 .withdraw-btn { width: 100%; justify-content: center; padding: 10px 14px; border-radius: 999px; font-weight: 600; }
 .wd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .wd-list li { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(120, 100, 60, .06); }

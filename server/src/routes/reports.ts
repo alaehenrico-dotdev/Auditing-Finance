@@ -11,7 +11,7 @@ import { removeFiles, writeProof } from "../lib/proofStore.js";
 import { formatSlip, parseSlipNumber } from "../lib/slipNumber.js";
 import { openingCash, previousClosing } from "../lib/cashCarry.js";
 import { varianceNote } from "../lib/variance.js";
-import { approveBody, createBody, incomeDoneBody, dropBlankLines, isRealDate, liquidateBody, publishProblems, reasonBody, saveBody, settleBody, type SaveBody } from "../lib/schemas.js";
+import { approveBody, cashInBody, createBody, incomeDoneBody, dropBlankLines, isRealDate, liquidateBody, publishProblems, reasonBody, saveBody, settleBody, type SaveBody } from "../lib/schemas.js";
 import { canApprove, canEdit, canPublish, canReopen, canReturn, type Check } from "../lib/workflow.js";
 import { requireAuth, requireRole, wrap } from "../middleware/auth.js";
 import { requirePasswordChanged } from "../middleware/passwordGate.js";
@@ -243,6 +243,37 @@ const balanceOf = (l: { amount: Prisma.Decimal; liquidatedAmount: Prisma.Decimal
   l.amount.minus(l.liquidatedAmount).minus(l.returnedExcess);
 
 /** Saves how much of a Pending expense is accounted for so far (spent and excess handed back), so the list shows what is still unbalanced. */
+/**
+ * An admin adds cash to a published sheet (a float or top-up, not a sale). The encoder cannot add cash in. The sheet is locked,
+ * the line is appended, and Total Cash In and Money Remit are recomputed in the same transaction. Published only: the encoder is
+ * not editing it, so a save cannot overwrite the new line.
+ */
+reportsRouter.post("/:id/cash-ins", requireRole("ADMIN"), wrap(async (req, res) => {
+  const r = await loadVisible(req, res);
+  if (!r) return;
+  if (r.status !== "PUBLISHED") return fail(res, 409, "Cash in can be added while the sheet is published, waiting for approval.");
+  const body = cashInBody.safeParse(req.body);
+  if (!body.success) return fail(res, 400, body.error.issues[0].message);
+  const add = new Prisma.Decimal(body.data.amount);
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM Report WHERE id = ${r.id} FOR UPDATE`;
+      const sheet = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { status: true, allowance: true, cashBenta: true, cashIn: true, totalGastos: true, totalRemitted: true, totalWithdrawn: true } });
+      if (sheet.status !== "PUBLISHED") throw new LineError("The sheet changed. Reload.");
+      const last = await tx.cashInLine.aggregate({ where: { reportId: r.id }, _max: { lineNo: true } });
+      await tx.cashInLine.create({ data: { reportId: r.id, lineNo: (last._max.lineNo ?? 0) + 1, source: body.data.name, note: body.data.note || null, amount: add } });
+      const cashIn = sheet.cashIn.plus(add);
+      const moneyRemit = expectedRemit({ ...sheet, cashIn });
+      await tx.report.update({ where: { id: r.id }, data: { cashIn, moneyRemit } });
+      await audit(tx, req.user!.id, "CASH_IN", r.id, { name: body.data.name, note: body.data.note, amount: add.toFixed(2), moneyRemitAfter: moneyRemit.toFixed(2) });
+    });
+    res.status(201).json({ ok: true });
+  } catch (e) {
+    if (e instanceof LineError) return fail(res, e.status, e.message);
+    throw e;
+  }
+}));
+
 /**
  * A sale sent out with an estimate is checked here: the money that came back is recorded (a short or over amount needs a
  * reason) and only now counts in Total Benta, Cash Benta and Money Remit, in the same transaction under a sheet lock.

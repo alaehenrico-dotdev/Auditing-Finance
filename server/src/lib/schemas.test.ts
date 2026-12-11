@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBody, dropBlankLines, publishProblems, saveBody } from "./schemas.js";
+import { createBody, dropBlankLines, publishProblems, saveBody , cashInBody } from "./schemas.js";
 
 const base = {
   otApproved: false,
@@ -92,5 +92,13 @@ describe("estimated sales", () => {
   });
   it("treats a sale without an estimate as before", () => {
     expect(saveBody.parse(base).incomes[0].estimated).toBe("");
+  });
+});
+
+describe("admin cash in", () => {
+  it("needs a source and a positive amount", () => {
+    expect(cashInBody.safeParse({ name: "Admin float", amount: "500" }).success).toBe(true);
+    expect(cashInBody.safeParse({ name: "", amount: "500" }).success).toBe(false);
+    expect(cashInBody.safeParse({ name: "Admin float", amount: "0" }).success).toBe(false);
   });
 });

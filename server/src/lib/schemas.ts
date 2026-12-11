@@ -78,6 +78,13 @@ export const liquidateBody = z.object({ amount, returned: amount.optional(), rem
 export const approveBody = z.object({ received: amount.optional() });
 
 /** Mark a sale with an estimate done: the money that actually came back, and why it differs from the estimate. */
+/** An admin adds money to a published sheet: where it came from, an optional note, and a positive amount. */
+export const cashInBody = z.object({
+  name: text(191).refine((v) => v.length >= 2, "Say where the money came from."),
+  note: text(191).default(""),
+  amount: amount.refine((v) => Number(v) > 0, "Enter the amount."),
+});
+
 export const incomeDoneBody = z.object({
   amount: amount.refine((v) => Number(v) > 0, "Enter the money that came back."),
   note: text(191).default(""),

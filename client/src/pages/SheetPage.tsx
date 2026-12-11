@@ -207,6 +207,8 @@ export function SheetPage() {
   };
   const canWithdraw = !!report && report.status !== "APPROVED";
   const onWithdraw = canWithdraw ? (v: { amount: string; reason: string; passcode: string }) => withdrawalCall(() => api.withdraw(report!.id, v), "Withdrawal recorded.") : undefined;
+  // Only the admin adds cash in, and only while the sheet waits for approval.
+  const onCashIn = isAdmin && report?.status === "PUBLISHED" ? (v: { name: string; note: string; amount: string }) => withdrawalCall(() => api.addCashIn(report.id, v), "Cash in added.") : undefined;
   const onVoidWithdrawal = canWithdraw ? (id: number, v: { amount: string; reason: string; passcode: string }) => withdrawalCall(() => api.voidWithdrawal(report!.id, id, { reason: v.reason, passcode: v.passcode }), "Withdrawal cancelled.") : undefined;
 
   const review = async (fn: () => Promise<ReportDto>) => {
@@ -236,6 +238,7 @@ export function SheetPage() {
         onAttach={onAttach}
         onIncomeDone={onIncomeDone}
         onWithdraw={onWithdraw}
+        onCashIn={onCashIn}
         onVoidWithdrawal={onVoidWithdrawal}
         onHistory={() => setShowHistory(true)}
         back={<Link to={base} className="back"><Icon name="back" />Back to list</Link>}
