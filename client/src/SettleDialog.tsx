@@ -3,10 +3,9 @@ import { createPortal } from "react-dom";
 import { CaptureQr } from "./CaptureQr";
 import { BgIcon, Icon } from "./Icon";
 import { Spinner } from "./Loader";
-import { SlipInput } from "./SlipInput";
 import { useAvailableSlips } from "./hooks/useAvailableSlips";
 import { cleanAmount, formatPeso, toCents } from "./lib/money";
-import { SLIP_STATE_TEXT, slipState } from "./lib/slips";
+import { formatSlip, SLIP_STATE_TEXT, slipState } from "./lib/slips";
 import { parseItems } from "./lib/liquidation";
 import { loadSettleDraft, saveSettleDraft } from "./lib/settleDraft";
 import type { ProofRef } from "./types";
@@ -44,13 +43,15 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
 }) {
   // Picked up where the encoder left off if the dialog was closed before Mark done was pressed.
   const [saved] = useState(() => loadSettleDraft(lineId));
-  const [slip, setSlip] = useState(saved?.slip || defaultSlip);
+  // The slip chosen on the sheet is the one on the paper handed over: it is shown here, not retyped. Only a line with no slip yet can pick one.
+  // A line with none yet takes the lowest unused slip; either way the box is never typed in.
+  const { available } = useAvailableSlips();
+  const slip = defaultSlip.trim() !== "" ? defaultSlip : available?.list.length ? formatSlip(available.list[0]) : "";
   const [items, setItems] = useState(saved?.items ?? itemsFromNote(savedNote));
-  useEffect(() => { saveSettleDraft(lineId, { slip, items }); }, [lineId, slip, items]);
+  useEffect(() => { saveSettleDraft(lineId, { slip: "", items }); }, [lineId, items]);
   const [remarks, setRemarks] = useState(savedRemarks);
   const [received, setReceived] = useState(proofs.length);
-  const [touched, setTouched] = useState(false);
-  const { available } = useAvailableSlips();
+  const touched = true;
 
   const given = toCents(amount);
   // Liquidation: what they report spending. The sukli is what is left of what they were given.
@@ -62,7 +63,7 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
   const returned = (back / 100).toFixed(2);
   // The list says whether the slip is really an unused one; if it could not be loaded (offline) the server decides.
   const sState = slipState(slip, available?.set ?? null);
-  const slipProblem = sState === "ok" || sState === "unknown" ? (slip.trim() === "" ? "Enter the number printed on the cash advance slip." : "") : sState === "empty" ? "Enter the number printed on the cash advance slip." : SLIP_STATE_TEXT[sState];
+  const slipProblem = sState === "ok" || sState === "unknown" ? (slip.trim() === "" ? "No unused slip left. Generate more on the Slips page." : "") : sState === "empty" ? "No unused slip left. Generate more on the Slips page." : SLIP_STATE_TEXT[sState];
   const problem =
     slipProblem ? slipProblem
     : filled.some((it) => it.label.trim() === "") ? "Give each amount a name, for example Fare."
@@ -80,7 +81,7 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
 
         <div className="field">
           <span>Cash advance slip number</span>
-          <SlipInput value={slip} onChange={setSlip} available={available} label="Cash advance slip number" autoFocus onBlur={() => setTouched(true)} />
+          <output className="slip-locked" aria-label="Cash advance slip number">{slip || "No unused slip"}</output>
           {slip.trim() !== "" && sState === "ok" && <small className="slip-hint ok">{SLIP_STATE_TEXT.ok}</small>}
         </div>
 

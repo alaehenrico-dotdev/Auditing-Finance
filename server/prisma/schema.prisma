@@ -55,18 +55,21 @@ model User {
   mustChangePassword Boolean  @default(false)
   createdAt          DateTime @default(now())
 
-  prepared      Report[]       @relation("PreparedBy")
-  settled       ExpenseLine[]  @relation("SettledBy")
-  progressed    ExpenseLine[]  @relation("ProgressBy")
-  approved      Report[]       @relation("ApprovedBy")
-  returned      Report[]       @relation("ReturnedBy")
-  audits        AuditLog[]
-  slipBatches   SlipBatch[]    @relation("SlipBatchCreator")
-  proofs        ProofFile[]    @relation("ProofUploader")
-  removedProofs ProofFile[]    @relation("ProofRemover")
-  captures      CaptureToken[]
-  withdrawals   Withdrawal[]   @relation("WithdrawalCreator")
-  voided        Withdrawal[]   @relation("WithdrawalVoider")
+  prepared           Report[]       @relation("PreparedBy")
+  settled            ExpenseLine[]  @relation("SettledBy")
+  incomesSettled     IncomeLine[]   @relation("IncomeSettledBy")
+  progressed         ExpenseLine[]  @relation("ProgressBy")
+  approved           Report[]       @relation("ApprovedBy")
+  returned           Report[]       @relation("ReturnedBy")
+  audits             AuditLog[]
+  slipBatches        SlipBatch[]    @relation("SlipBatchCreator")
+  printedSlipBatches SlipBatch[]    @relation("SlipBatchPrinter")
+  proofs             ProofFile[]    @relation("ProofUploader")
+  removedProofs      ProofFile[]    @relation("ProofRemover")
+  captures           CaptureToken[]
+  withdrawals        Withdrawal[]   @relation("WithdrawalCreator")
+  voided             Withdrawal[]   @relation("WithdrawalVoider")
+  exports            ExportFile[]   @relation("ExportCreator")
 }
 
 model Report {
@@ -164,24 +167,33 @@ model ExpenseLine {
 }
 
 model IncomeLine {
-  id          Int            @id @default(autoincrement())
-  reportId    Int
-  lineNo      Int
+  id              Int            @id @default(autoincrement())
+  reportId        Int
+  lineNo          Int
   /// Who remitted the money.
-  name        String
+  name            String
   /// Where the money came from.
-  area        String?
+  area            String?
   /// The vehicle (route) that remitted it.
-  vehicle     String?
-  paymentType PaymentType    @default(CASH)
-  ref         String?
+  vehicle         String?
+  paymentType     PaymentType    @default(CASH)
+  ref             String?
   /// The day this sale happened (defaults to the sheet's date).
-  lineDate    DateTime?      @db.Date
-  amount      Decimal        @db.Decimal(12, 2)
+  lineDate        DateTime?      @db.Date
+  amount          Decimal        @db.Decimal(12, 2)
+  /// What the person was expected to remit (for a delivery sent out with a slip). Optional; `amount` stays the real money.
+  estimatedAmount Decimal?       @db.Decimal(12, 2)
+  /// Why the money came back short or over the estimate. Required before publishing when the two differ.
+  gapNote         String?        @db.VarChar(191)
+  /// A sale with an estimate is PENDING (slip out, money not checked) and counts for nothing until Mark done (settledAt set); every other sale is DONE.
+  status          ExpenseStatus  @default(DONE)
+  settledAt       DateTime?
+  settledById     Int?
+  settledBy       User?          @relation("IncomeSettledBy", fields: [settledById], references: [id], onDelete: Restrict)
   /// Photos or PDFs of the payment (for example a GCash screenshot). Never deleted.
-  proofs      ProofFile[]
-  captures    CaptureToken[]
-  report      Report         @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  proofs          ProofFile[]
+  captures        CaptureToken[]
+  report          Report         @relation(fields: [reportId], references: [id], onDelete: Restrict)
 
   @@unique([reportId, lineNo])
 }
@@ -217,11 +229,16 @@ model AuditLog {
 
 /// One print run of cash advance slips (8 per A4 sheet). Never deleted.
 model SlipBatch {
-  id          Int      @id @default(autoincrement())
+  id          Int       @id @default(autoincrement())
   count       Int
   createdById Int
-  createdAt   DateTime @default(now())
-  createdBy   User     @relation("SlipBatchCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime  @default(now())
+  /// When the batch first went to the printer, and who sent it; null = generated but never printed. printCount > 1 means reprints.
+  printedAt   DateTime?
+  printedById Int?
+  printCount  Int       @default(0)
+  createdBy   User      @relation("SlipBatchCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  printedBy   User?     @relation("SlipBatchPrinter", fields: [printedById], references: [id], onDelete: Restrict)
   slips       Slip[]
 }
 
@@ -307,4 +324,22 @@ model Setting {
   value       String   @db.VarChar(255)
   updatedAt   DateTime @updatedAt
   updatedById Int?
+}
+
+/// A CSV an admin exported, kept exactly as handed over so it can be downloaded again. Never deleted.
+model ExportFile {
+  id          Int      @id @default(autoincrement())
+  /// "summary" (one row per sheet) or "lines" (every expense, sale, cash in and withdrawal).
+  kind        String   @db.VarChar(20)
+  fromDate    DateTime @db.Date
+  toDate      DateTime @db.Date
+  fileName    String   @db.VarChar(80)
+  rowCount    Int
+  size        Int
+  content     String   @db.LongText
+  createdById Int
+  createdAt   DateTime @default(now())
+  createdBy   User     @relation("ExportCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
 }

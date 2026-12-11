@@ -52,6 +52,10 @@ export function incomeDto(l: FullReport["incomes"][number], sheetDate: Date) {
     paymentType: l.paymentType,
     ref: l.ref ?? "",
     amount: money(l.amount),
+    estimated: l.estimatedAmount ? money(l.estimatedAmount) : "",
+    gapNote: l.gapNote ?? "",
+    status: l.status,
+    settledAt: iso(l.settledAt),
     proofs: l.proofs.map((p) => ({ id: p.id, name: p.originalName, mime: p.mime, size: p.size, at: p.createdAt.toISOString() })),
   };
 }

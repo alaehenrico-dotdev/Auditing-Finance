@@ -45,11 +45,18 @@ export interface IncomeLine {
   /** The day this sale happened, YYYY-MM-DD. Empty on a new line means the sheet's date. */
   date: string;
   name: string; area: string; vehicle: string; paymentType: PaymentType; ref: string; amount: string;
+  /** What was expected back (a delivery sent out with a slip); "" when the sale was not estimated. */
+  estimated: string;
+  /** Why the money came back short or over the estimate. */
+  gapNote: string;
+  /** An estimated sale is PENDING (counts nothing) until Mark done; any other sale is DONE. */
+  status: "PENDING" | "DONE";
+  settledAt?: string | null;
   /** Photos/PDFs of the payment (for example a GCash screenshot). */
   proofs?: ProofRef[];
 }
 /** The part of a sale the browser sends when saving. Receipts go through their own upload call. */
-export type IncomeInput = Pick<IncomeLine, "id" | "name" | "area" | "vehicle" | "paymentType" | "ref" | "amount"> & { date?: string };
+export type IncomeInput = Pick<IncomeLine, "id" | "name" | "area" | "vehicle" | "paymentType" | "ref" | "amount" | "estimated" | "gapNote"> & { date?: string };
 
 /** The part of an expense the browser sends: status is changed only through the settle call. */
 export type ExpenseInput = Pick<ExpenseLine, "id" | "name" | "category" | "receiptNo" | "amount"> & { date?: string };
@@ -130,6 +137,7 @@ export interface ReportSummary {
 
 export interface AuditEntry { id: number; at: string; by: string; username: string; action: string; entity: string; entityId: number; detail: unknown }
 export interface AuditFacets { users: { id: number; name: string }[]; actions: string[] }
+export interface ExportEntry { id: number; kind: "summary" | "lines"; from: string; to: string; fileName: string; rows: number; size: number; at: string; by: string }
 export interface AuditEvent { id: number; action: string; by: string; at: string; detail: Record<string, unknown> | null }
 
 /** An expense still waiting for the person to remit, as listed across all sheets. */
@@ -177,9 +185,9 @@ export interface SlipRow extends SlipRef {
   usedFor: { reportId: number; reportDate: string; name: string; amount: string; settledAt: string | null } | null;
 }
 export interface SlipPage { slips: SlipRow[]; total: number }
-export interface BatchRow { id: number; count: number; createdAt: string; createdBy: { id: number; name: string }; from: string; to: string; used: number }
+export interface BatchRow { id: number; count: number; createdAt: string; createdBy: { id: number; name: string }; from: string; to: string; used: number; printCount: number; printedAt: string | null; printedBy: string | null }
 export interface BatchPage { batches: BatchRow[]; total: number }
-export interface BatchDetail { id: number; count: number; createdAt: string; createdBy?: string; slips: { id: number; number: string }[] }
+export interface BatchDetail { id: number; count: number; createdAt: string; createdBy?: string; slips: { id: number; number: string }[]; used?: number; printCount?: number; printedAt?: string | null; printedBy?: string | null }
 
 /** Everything on the admin dashboard (GET /api/dashboard). Money is a "0.00" string. */
 export interface DashboardData {

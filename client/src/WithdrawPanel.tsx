@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Icon } from "./Icon";
+import { CashInDialog, type CashInInput } from "./CashInDialog";
 import { WithdrawDialog } from "./WithdrawDialog";
 import { formatPeso, toCents } from "./lib/money";
 import type { Withdrawal } from "./types";
@@ -13,21 +14,33 @@ interface Props {
   /** Absent when this person cannot withdraw on this sheet (for example it is approved). */
   onWithdraw?: (v: WithdrawInput) => Promise<string | null>;
   onVoid?: (id: number, v: WithdrawInput) => Promise<string | null>;
+  /** Admin only: adds cash in to the sheet. Absent for everyone else. */
+  onCashIn?: (v: CashInInput) => Promise<string | null>;
 }
 
 const stamp = (iso: string) => new Date(iso).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" });
 
 /** The Withdraw button under the Money Remit, and the sheet's withdrawals (cancelled ones stay, struck through). */
-export function WithdrawPanel({ withdrawals, maxCents, onWithdraw, onVoid }: Props) {
+export function WithdrawPanel({ withdrawals, maxCents, onWithdraw, onVoid, onCashIn }: Props) {
   const [open, setOpen] = useState(false);
+  const [cashing, setCashing] = useState(false);
   const [voiding, setVoiding] = useState<Withdrawal | null>(null);
-  if (!onWithdraw && withdrawals.length === 0) return null;
+  if (!onWithdraw && !onCashIn && withdrawals.length === 0) return null;
   return (
     <div className="withdraw">
-      {onWithdraw && (
-        <button type="button" className="withdraw-btn" onClick={() => setOpen(true)} disabled={maxCents <= 0}>
-          <Icon name="wallet" />Withdraw
-        </button>
+      {(onWithdraw || onCashIn) && (
+        <div className="wd-actions">
+          {onWithdraw && (
+            <button type="button" className="withdraw-btn" onClick={() => setOpen(true)} disabled={maxCents <= 0}>
+              <Icon name="wallet" />Withdraw
+            </button>
+          )}
+          {onCashIn && (
+            <button type="button" className="withdraw-btn" onClick={() => setCashing(true)}>
+              <Icon name="cashin" />Cash in
+            </button>
+          )}
+        </div>
       )}
       {withdrawals.length > 0 && (
         <ul className="wd-list" aria-label="Withdrawals">
@@ -42,6 +55,7 @@ export function WithdrawPanel({ withdrawals, maxCents, onWithdraw, onVoid }: Pro
           ))}
         </ul>
       )}
+      {cashing && onCashIn && <CashInDialog onSubmit={onCashIn} onClose={() => setCashing(false)} />}
       {open && onWithdraw && <WithdrawDialog mode="withdraw" maxCents={maxCents} onSubmit={onWithdraw} onClose={() => setOpen(false)} />}
       {voiding && onVoid && (
         <WithdrawDialog mode="void" summary={`₱ ${formatPeso(toCents(voiding.amount))} for "${voiding.reason}".`} onSubmit={(v) => onVoid(voiding.id, v)} onClose={() => setVoiding(null)} />

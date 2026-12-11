@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { BgIcon, Icon } from "../Icon";
+import { Icon } from "../Icon";
 import { SettleDialog } from "../SettleDialog";
 import { Link } from "react-router-dom";
 import { api } from "../api";
@@ -13,6 +13,7 @@ import { clearSettleDraft } from "../lib/settleDraft";
 import { LIQUIDATION_DAYS } from "../lib/overdue";
 import { ListSkeleton } from "../Loader";
 
+const dayMonth = (iso: string) => new Date(iso + "T00:00:00").toLocaleDateString("en-PH", { month: "short", day: "numeric" });
 const updatedAt = (iso: string) => new Date(iso).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 const CATEGORY_LABEL: Record<string, string> = { GAS: "Gas", SUPPLIES: "Supplies", FARE: "Fare", FOOD: "Food", ALLOWANCE: "Allowance", OTHER: "Other" };
@@ -71,24 +72,23 @@ export function PendingList({ base, canSettle }: { base: string; canSettle: bool
         <>
           <p className="pending-total"><strong>{list.total}</strong> pending · <strong>₱ {formatPeso(stillOut)}</strong> still out{(list.data?.overdue ?? 0) > 0 && <> · <strong className="due-late-text">{list.data!.overdue} overdue</strong></>} <small className="muted">(liquidate within {LIQUIDATION_DAYS} days)</small></p>
           <div className="scroll">
-            <table className="list">
+            <table className="list pending-table">
               <thead>
-                <tr><th>Name</th><th>Category</th><th>Given on</th><th>Deadline</th><th className="num">Amount</th><th className="num">Liquidated</th><th className="num">Returned excess</th><th className="num">Balance</th><th className="num">Receipts</th><th>Last updated</th><th /></tr>
+                <tr><th>Name</th><th>Category</th><th>Given on</th><th>Deadline</th><th className="num">Amount</th><th className="num">Liquidated</th><th className="num" title="Returned excess">Returned</th><th className="num">Balance</th><th className="num">Receipts</th><th>Last updated</th><th className="act" /></tr>
               </thead>
               <tbody>
                 {lines.map((l) => {
                   return (
                     <tr key={l.id}>
-                      <td>
+                      <td className="pname" title={[l.name, l.receiptNo && `Slip ${l.receiptNo}`, l.note, l.remarks && `Remarks: ${l.remarks}`].filter(Boolean).join(" · ")}>
                         <strong>{l.name}</strong>
                         {l.receiptNo && <small className="muted"> · Slip {l.receiptNo}</small>}
-                        {l.note && <div className="muted small">{l.note}</div>}
-                        {l.remarks && <div className="muted small"><em>Remarks: {l.remarks}</em></div>}
+                        {(l.note || l.remarks) && <small className="muted"> · {[l.note, l.remarks && `Remarks: ${l.remarks}`].filter(Boolean).join(" · ")}</small>}
                       </td>
                       <td>{CATEGORY_LABEL[l.category] ?? l.category}</td>
-                      <td>
-                        <Link to={`${base}/${l.reportId}`}>{longDate(l.date)}</Link>
-                        <div className="muted small">Sheet #{l.sheetNo}</div>
+                      <td title={longDate(l.date)}>
+                        <Link to={`${base}/${l.reportId}`}>{dayMonth(l.date)}</Link>
+                        <small className="muted"> · #{l.sheetNo}</small>
                       </td>
                       <td><DueBadge date={l.date} /></td>
                       <td className="num">₱ {formatPeso(toCents(l.amount))}</td>
@@ -96,9 +96,9 @@ export function PendingList({ base, canSettle }: { base: string; canSettle: bool
                       <td className="num">₱ {formatPeso(toCents(l.returnedExcess))}</td>
                       <td className="num"><strong className={toCents(l.balance) === 0 ? "" : "due-late-text"}>₱ {formatPeso(toCents(l.balance))}</strong></td>
                       <td className="num">{l.receipts === 0 ? "-" : l.receipts}</td>
-                      <td>{l.progressAt ? <>{updatedAt(l.progressAt)}<div className="muted small">{l.progressBy}</div></> : <span className="muted">Not started</span>}</td>
-                      <td className="num">
-                        {canSettle && <button className="mini" disabled={busyId === l.id} onClick={() => setSettling(l)}><BgIcon name="check" size={34} /><Icon name="check" />Mark done</button>}
+                      <td>{l.progressAt ? <span title={`By ${l.progressBy}`}>{updatedAt(l.progressAt)}</span> : <span className="muted">Not started</span>}</td>
+                      <td className="num act">
+                        {canSettle && <button className="mark-btn" disabled={busyId === l.id} onClick={() => setSettling(l)}>Mark done</button>}
                       </td>
                     </tr>
                   );

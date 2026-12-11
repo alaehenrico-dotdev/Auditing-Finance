@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { isPendingIncome } from "./lib/sheetFields";
 import { formatPeso, toCents, withdrawnByRole, type SheetTotals } from "./lib/money";
 import { CATEGORY_LABEL, PAYMENT_LABEL } from "./lib/labels";
 import { accountedFor } from "./lib/liquidation";
@@ -78,7 +79,7 @@ export function PrintSheet(p: Props) {
               <tr key={i}>
                 <td className="n">{i + 1}</td>
                 <td className="dt">{short(l.date || r.reportDate)}</td>
-                <td>{l.name}</td>
+                <td>{l.name}{(l.estimated ?? "").trim() !== "" && <small className="ps-sub">{isPendingIncome(l) ? `Est. ${peso(toCents(l.estimated))} · pending, not counted` : `Est. ${peso(toCents(l.estimated))}${toCents(l.amount) !== toCents(l.estimated) ? ` · ${toCents(l.amount) < toCents(l.estimated) ? "short" : "over"} ${peso(Math.abs(toCents(l.amount) - toCents(l.estimated)))}${l.gapNote ? `: ${l.gapNote}` : ""}` : ""}`}</small>}</td>
                 <td>{l.area}</td>
                 <td>{l.vehicle}</td>
                 <td>{PAYMENT_LABEL[l.paymentType]}</td>

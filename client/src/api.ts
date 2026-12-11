@@ -1,6 +1,6 @@
 import { overdueBefore } from "./lib/overdue";
 import { browserSave } from "./lib/pcCopy";
-import type { AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, RestoreResult, AuditEntry, AuditFacets } from "./types";
+import type { AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, RestoreResult, AuditEntry, AuditFacets, ExportEntry } from "./types";
 
 const KEY = "finance.token";
 
@@ -106,13 +106,25 @@ export const api = {
     for (const f of input.files ?? []) form.append("proofs", f);
     return request<{ line: ExpenseLine }>("POST", path, form);
   },
+  incomeDone: (reportId: number, lineId: number, b: { amount: string; note: string }) => request<{ line: IncomeLine }>("POST", `/reports/${reportId}/incomes/${lineId}/done`, b),
   withdraw: (reportId: number, b: { amount: string; reason: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/withdrawals`, b),
+  addCashIn: (reportId: number, b: { name: string; note: string; amount: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/cash-ins`, b),
   voidWithdrawal: (reportId: number, id: number, b: { reason: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/withdrawals/${id}/void`, b),
   passcodeStatus: () => request<{ set: boolean }>("GET", "/passcode"),
   setPasscode: (b: { newPasscode: string; currentPasscode?: string; password?: string }) => request<{ set: true }>("PUT", "/passcode", b),
   auditLog: (f: Record<string, string>, offset: number, limit: number) =>
     request<{ total: number; events: AuditEntry[] }>("GET", `/audit?${new URLSearchParams({ ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)), offset: String(offset), limit: String(limit) })}`),
   auditFacets: () => request<AuditFacets>("GET", "/audit/facets"),
+  exportsList: (offset: number, limit: number) => request<{ total: number; exports: ExportEntry[] }>("GET", `/exports?offset=${offset}&limit=${limit}`),
+  createExport: (o: { kind: string; from: string; to: string }) => request<{ export: ExportEntry }>("POST", "/exports", o),
+  /** Fetches a stored export with the sign-in token (a plain link cannot send it). */
+  downloadExport: async (e: { id: number; fileName: string }) => {
+    const token = getToken();
+    let res: Response;
+    try { res = await fetch(`/api/exports/${e.id}/download`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }); } catch { throw new NetworkError(); }
+    if (!res.ok) throw new ApiError("Could not download that export.", res.status);
+    browserSave(await res.blob(), e.fileName);
+  },
   backups: () => request<{ backups: BackupFile[]; restoring: boolean }>("GET", "/backups"),
   createBackup: (receipts = true) => request<{ backup: BackupFile & { receipts: number; missingReceipts: number } }>("POST", "/backups", { receipts }),
   /** Fetches a stored backup with the sign-in token (a plain link cannot send it). */
@@ -152,6 +164,7 @@ export const api = {
   availableSlips: () => request<{ ids: number[] }>("GET", "/slips/available"),
   batches: (offset = 0, limit = 10) => request<BatchPage>("GET", `/slips/batches?offset=${offset}&limit=${limit}`),
   batch: (id: number) => request<{ batch: BatchDetail }>("GET", `/slips/batches/${id}`),
+  printBatch: (id: number, reason?: string) => request<{ printCount: number; used: number }>("POST", `/slips/batches/${id}/print`, reason ? { reason } : {}),
   createBatch: (count: number) => request<{ batch: BatchDetail }>("POST", "/slips/batches", { count }),
   audit: (id: number) => request<{ events: AuditEvent[] }>("GET", `/reports/${id}/audit`),
 };

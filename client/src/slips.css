@@ -52,8 +52,6 @@
 /* ---------- Done expenses: slip number and receipts ---------- */
 .receipts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
 .slip-tag { font-size: 11px; font-weight: 700; letter-spacing: .3px; padding: 1px 6px; border-radius: 4px; background: #f1efe9; border: 1px solid #cfcbbf; font-variant-numeric: tabular-nums; }
-.shell-user .ghost-link { color: inherit; text-decoration: none; font-size: 13px; padding: 4px 8px; border-radius: 6px; }
-.shell-user .ghost-link:hover { text-decoration: underline; }
 @media screen { html[data-theme="dark"] .slip-tag { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.2); } }
 
 /* ---------- Smart slip box ---------- */
@@ -200,3 +198,37 @@ table.ledger tbody tr.settled td input:disabled, table.ledger tbody tr.settled t
 .time-foot button:disabled { opacity: .5; cursor: default; }
 @media screen { html[data-theme="dark"] .time-pop { background: #25221a; color: #f2efe6; border-color: rgba(255,255,255,.18); } html[data-theme="dark"] .time-pop button { background: #34301f; color: #f2efe6; } html[data-theme="dark"] .time-pop button.on { background: var(--gold, #c98f00); color: #fff; } html[data-theme="dark"] .time-foot { border-color: rgba(255,255,255,.12); } }
 @media print { .time-field { border: 0; padding: 0; } .time-field .ico { display: none; } }
+
+/* Generate slips: copy on the left, sheet stepper + A4 preview + action on the right */
+.slip-gen { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 32px; }
+.slip-gen-copy { flex: 1 1 280px; min-width: 0; }
+.slip-gen-ctl { display: flex; align-items: center; flex-wrap: wrap; gap: 16px 22px; }
+.sheet-stepper { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; background: color-mix(in srgb, var(--gold) 12%, var(--card)); }
+.sheet-stepper button { width: 34px; height: 34px; min-height: 0; padding: 0; border-radius: 50%; font-size: 18px; line-height: 1; justify-content: center; }
+.sheet-stepper output { display: flex; flex-direction: column; align-items: center; min-width: 96px; line-height: 1.15; }
+.sheet-stepper output b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.sheet-stepper output span { font-size: 11px; color: var(--muted); letter-spacing: .3px; }
+.sheet-preview { display: grid; grid-template-columns: repeat(2, 14px); gap: 3px; padding: 5px; width: 42px; height: 56px; box-sizing: content-box; background: #fff; border-radius: 3px; box-shadow: 0 1px 4px rgba(30, 25, 10, .2); }
+.sheet-preview i { border: 1px dashed color-mix(in srgb, var(--gold) 70%, transparent); border-radius: 2px; }
+.slip-gen .form-error { flex-basis: 100%; margin: 0; }
+@media (max-width: 560px) { .slip-gen-ctl { width: 100%; } .slip-gen-ctl > button:last-child { flex: 1 1 100%; justify-content: center; } }
+
+/* Generate button: warm gold gradient pill with a soft sheen and a faint printer behind the label */
+.slip-gen .gen-btn {
+  min-height: 42px; padding: 0 26px 0 20px; border: 0; border-radius: 999px; font-weight: 600; letter-spacing: .2px; color: #2a1d00;
+  background: linear-gradient(135deg, #f3c04a 0%, var(--gold) 55%, #b97a06 100%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .45) inset, 0 4px 12px -2px rgba(185, 122, 6, .45);
+  transition: box-shadow .2s ease, transform .15s ease, filter .2s ease;
+}
+.slip-gen .gen-btn:not(:disabled):hover { transform: translateY(-1px); filter: brightness(1.06); box-shadow: 0 1px 0 rgba(255, 255, 255, .5) inset, 0 8px 18px -4px rgba(185, 122, 6, .55); }
+.slip-gen .gen-btn:not(:disabled):active { transform: none; box-shadow: 0 1px 0 rgba(255, 255, 255, .3) inset, 0 2px 6px -2px rgba(185, 122, 6, .5); }
+.slip-gen .gen-btn:disabled { filter: saturate(.6); opacity: .75; }
+@media (prefers-reduced-motion: reduce) { .slip-gen .gen-btn { transition: none; } }
+
+/* Mark done: the slip number is fixed by the slip already handed over */
+.slip-locked { display: block; padding: 6px 0; font-size: 18px; font-weight: 600; letter-spacing: .5px; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--line); cursor: default; user-select: all; }
+
+/* Print state and the REPRINT stamp, so a second paper copy of a number is visible */
+.slip-toolbar .print-state { padding: 3px 10px; border-radius: 999px; font-size: 12px; background: color-mix(in srgb, var(--gold) 22%, transparent); }
+.slip { position: relative; }
+.slip-reprint { position: absolute; right: 8px; bottom: 26px; padding: 1px 8px; border: 1.5px solid #b00020; border-radius: 3px; color: #b00020; font-size: 10px; font-weight: 800; letter-spacing: 1.2px; transform: rotate(-8deg); opacity: .8; pointer-events: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }

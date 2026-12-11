@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBody, dropBlankLines, publishProblems, saveBody } from "./schemas.js";
+import { createBody, dropBlankLines, publishProblems, saveBody , cashInBody } from "./schemas.js";
 
 const base = {
   otApproved: false,
@@ -77,5 +77,28 @@ describe("line dates", () => {
   it("rejects a date that does not exist or is badly formed", () => {
     expect(saveBody.safeParse(line("2026-02-31")).success).toBe(false);
     expect(saveBody.safeParse(line("12/05/2026")).success).toBe(false);
+  });
+});
+
+describe("estimated sales", () => {
+  const sale = (over: object) => dropBlankLines(saveBody.parse({ ...base, incomes: [{ name: "Route 1", paymentType: "CASH", amount: "4800", estimated: "5000", ...over }] }));
+  it("needs a reason when the money differs from the estimate", () => {
+    expect(publishProblems(sale({}))[0]).toMatch(/short/);
+    expect(publishProblems(sale({ amount: "5200" }))[0]).toMatch(/over/);
+  });
+  it("is fine with a reason or when it matches", () => {
+    expect(publishProblems(sale({ gapNote: "Two stops cancelled" }))).toEqual([]);
+    expect(publishProblems(sale({ amount: "5000" }))).toEqual([]);
+  });
+  it("treats a sale without an estimate as before", () => {
+    expect(saveBody.parse(base).incomes[0].estimated).toBe("");
+  });
+});
+
+describe("admin cash in", () => {
+  it("needs a source and a positive amount", () => {
+    expect(cashInBody.safeParse({ name: "Admin float", amount: "500" }).success).toBe(true);
+    expect(cashInBody.safeParse({ name: "", amount: "500" }).success).toBe(false);
+    expect(cashInBody.safeParse({ name: "Admin float", amount: "0" }).success).toBe(false);
   });
 });

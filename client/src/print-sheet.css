@@ -27,18 +27,21 @@
   .ps-table thead { display: table-header-group; }
   .ps-table tfoot { display: table-row-group; }
   .ps-table tr { break-inside: avoid; }
-  .ps-table th { text-align: left; font-size: 9px; text-transform: uppercase; letter-spacing: .4px; color: #333; background: #efefef; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 3px 5px; }
-  .ps-table td { padding: 3px 5px; border-bottom: .5px solid #b5b5b5; overflow-wrap: anywhere; vertical-align: top; }
-  .ps-table .n { width: 7mm; text-align: center; color: #444; }
-  .ps-table .amt { width: 27mm; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ps-table th, .ps-table td { text-align: left; }
+  .ps-table th { text-align: left; font-size: 9px; text-transform: uppercase; letter-spacing: .4px; color: #333; background: #efefef; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 4px 6px; white-space: nowrap; }
+  .ps-table tbody tr:nth-child(even) td { background: #f8f8f8; }
+  .ps-table td { padding: 4px 6px; border-bottom: .5px solid #b5b5b5; overflow-wrap: anywhere; vertical-align: top; }
+  .ps-table .n { width: 7mm; text-align: left; color: #444; }
+  .ps-table .amt { width: 27mm; text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .ps-table .pay { width: 22mm; }
   .ps-table .ref { width: 30mm; }
   .ps-table .cat { width: 22mm; }
   .ps-table .sl { width: 22mm; }
-  .ps-table .amt-s { width: 20mm; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ps-table .amt-s { width: 20mm; text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .ps-table .st { width: 16mm; }
+  .ps-sub { display: block; font-size: 8.5px; color: #444; }
   .ps-note { margin: 4px 0 0; font-size: 9.5px; color: #333; }
-  .ps-table td.none { text-align: center; color: #666; font-style: italic; padding: 8px; }
+  .ps-table td.none { text-align: left; color: #666; font-style: italic; padding: 8px; }
   .ps-table tfoot td { font-weight: 700; border-top: 1.5px solid #000; border-bottom: 0; padding-top: 4px; }
 
   .ps-cash { display: grid; grid-template-columns: 1fr 88mm; gap: 8mm; align-items: start; break-inside: avoid; }

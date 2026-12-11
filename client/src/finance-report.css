@@ -171,7 +171,9 @@ button.danger { background: var(--red); border-color: var(--red); color: #fff; }
 .daily-bar label { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; padding: 0 20px; min-height: 60px; cursor: pointer; }
 .daily-bar label span { font-size: 18px; font-weight: 400; color: var(--ink); text-transform: none; letter-spacing: 0; }
 /* The native date input sits invisibly over the text, so the shown date is the control. */
-.daily-bar input[type="date"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.daily-pick { position: relative; flex: 1; min-width: 0; display: flex; }
+.daily-pick label { pointer-events: auto; }
+.daily-bar input[type="date"] { pointer-events: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
 .daily-bar:focus-within { box-shadow: 0 0 0 2px var(--gold); }
 .daily-bar button { border-radius: 0; padding: 0 32px; font-size: 18px; font-weight: 500; }
 .stats { display: flex; gap: 40px; }
@@ -1060,7 +1062,7 @@ td.date-cell { padding-left: 2px; padding-right: 2px; }
   position: relative; display: inline-flex; align-items: center; min-height: 34px; padding: 7px 46px 7px 16px; border-radius: 999px; overflow: hidden;
   border: 0; text-decoration: none; font-weight: 600; color: var(--ink); letter-spacing: .2px;
   background-color: color-mix(in srgb, var(--gold) 20%, var(--card));
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b8860b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3h12v18l-3-2-3 2-3-2-3 2z'/><path d='M9 8h6M9 12h6'/></svg>");
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b8860b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/><path d='M14 3v5h5M9 12h6M9 16h4'/></svg>");
   background-repeat: no-repeat; background-position: right 12px center; background-size: 22px;
   box-shadow: 0 1px 3px rgba(30, 25, 10, .14); transition: box-shadow .15s ease, transform .15s ease;
 }
@@ -1335,6 +1337,8 @@ button.mini .bg-ico .ico { width: 34px; height: 34px; } /* beats the 13px size s
 
 /* Withdraw (under the Money Remit) */
 .withdraw { display: grid; gap: 10px; margin-top: 12px; }
+.wd-actions { display: flex; gap: 10px; }
+.wd-actions .withdraw-btn { flex: 1; width: auto; }
 .withdraw-btn { width: 100%; justify-content: center; padding: 10px 14px; border-radius: 999px; font-weight: 600; }
 .wd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .wd-list li { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(120, 100, 60, .06); }
@@ -1342,3 +1346,55 @@ button.mini .bg-ico .ico { width: 34px; height: 34px; } /* beats the 13px size s
 .wd-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .passcode { gap: 10px; }
 .passcode .open-row { margin-top: 4px; }
+
+/* Pending expenses: one line per row; a long name/note is cut with an ellipsis (full text on hover) */
+table.pending-table { min-width: 1080px; }
+.pending-table th, .pending-table td { white-space: nowrap; padding: 8px; vertical-align: middle; }
+.pending-table td.pname { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+table.list.pending-table .num { text-align: left; }
+.pending-table { font-size: 14px; }
+
+/* Sheets list: one line per row, text starts at the left of every column; a long return reason is cut (full text on hover) */
+.sheets-table { min-width: 860px; }
+.sheets-table th, .sheets-table td { white-space: nowrap; padding: 8px 10px; vertical-align: middle; }
+table.list.sheets-table .num { text-align: left; }
+.sheets-table td.sheet-status { max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
+
+/* Same look as the Open Sheet button, sized for a table row */
+button.mark-btn { border-radius: 0; padding: 5px 14px 5px 24px; font-size: 14px; font-weight: 500; white-space: nowrap; line-height: 1.3; -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px); mask-image: linear-gradient(to right, transparent 0, #000 18px); transition: filter .15s; }
+button.mark-btn:hover:not(:disabled) { filter: brightness(1.06); }
+/* The action column stays in view when the table scrolls sideways */
+.pending-table .act { position: sticky; right: 0; background: var(--card); padding-left: 0; }
+
+/* Returned-sheets banner: the message left, Return history at the right end */
+.banner.returned.tab { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.banner.returned.tab button { flex: none; padding: 3px 12px; font-size: 13px; color: inherit; }
+
+/* Hover calendar under the date bar */
+.cal-pop { position: absolute; top: 100%; left: 0; z-index: 30; width: 280px; padding: 12px; background: #fff; box-shadow: 0 12px 36px rgba(30, 25, 10, .28); border-radius: 3px; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.cal-head button { width: 30px; height: 30px; padding: 0; font-size: 18px; line-height: 1; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.cal-dow { font-size: 11px; color: var(--muted); padding: 4px 0; }
+button.cal-day { padding: 0; height: 34px; border: 0; border-radius: 2px; background: transparent; color: var(--ink); font-weight: 400; }
+button.cal-day:hover { background: rgba(217, 154, 11, .18); }
+button.cal-day.today { box-shadow: inset 0 0 0 1px var(--gold); }
+button.cal-day.on { background: var(--gold); color: #1a1a1a; font-weight: 600; }
+:root[data-theme="dark"] .cal-pop { background: #26251d; }
+/* The calendar sits inside .daily-bar, so undo that bar's Open Sheet button styling (fade mask, padding, square corners) */
+.daily-bar .cal-pop button { -webkit-mask-image: none; mask-image: none; margin: 0; padding: 0; font-size: 14px; border-radius: 2px; filter: none; }
+.daily-bar .cal-pop .cal-head button { width: 30px; height: 30px; font-size: 20px; color: var(--ink); background: transparent; border: 1px solid var(--line); }
+.daily-bar .cal-pop .cal-head button:hover { background: rgba(217, 154, 11, .18); }
+.daily-bar .cal-pop button.cal-day { height: 34px; color: var(--ink); font-weight: 500; }
+.daily-bar .cal-pop button.cal-day.on { color: #1a1a1a; font-weight: 700; }
+
+/* Review card: the cash and reason boxes must read as boxes in both themes */
+.review input, .review textarea { box-sizing: border-box; width: 100%; border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent); border-radius: 8px; padding: 9px 12px; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font: inherit; }
+.review textarea { min-height: 76px; resize: vertical; }
+.review input:focus, .review textarea:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 30%, transparent); }
+:root[data-theme="dark"] .review input, :root[data-theme="dark"] .review textarea { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .28); }
+
+
+/* Pumasok with an estimate: Pending chip + Mark done beside it */
+.pend-line { display: flex; align-items: center; gap: 10px; }
+.done-btn { position: relative; overflow: hidden; }

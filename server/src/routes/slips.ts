@@ -68,7 +68,7 @@ slipsRouter.get("/batches", wrap(async (req, res) => {
   const [rows, total] = await Promise.all([
     prisma.slipBatch.findMany({
       orderBy: { id: "desc" }, skip, take,
-      include: { createdBy: { select: { id: true, name: true } }, slips: { select: { id: true, expense: { select: { id: true } } } } },
+      include: { createdBy: { select: { id: true, name: true } }, printedBy: { select: { name: true } }, slips: { select: { id: true, expense: { select: { id: true } } } } },
     }),
     prisma.slipBatch.count(),
   ]);
@@ -80,6 +80,7 @@ slipsRouter.get("/batches", wrap(async (req, res) => {
         id: b.id, count: b.count, createdAt: b.createdAt.toISOString(), createdBy: b.createdBy,
         from: formatSlip(Math.min(...ids)), to: formatSlip(Math.max(...ids)),
         used: b.slips.filter((s) => s.expense).length,
+        printCount: b.printCount, printedAt: b.printedAt?.toISOString() ?? null, printedBy: b.printedBy?.name ?? null,
       };
     }),
   });
@@ -88,9 +89,10 @@ slipsRouter.get("/batches", wrap(async (req, res) => {
 slipsRouter.get("/batches/:id", wrap(async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1 || id > 2147483647) return void res.status(400).json({ error: "Bad batch id." });
-  const b = await prisma.slipBatch.findUnique({ where: { id }, include: { createdBy: { select: { name: true } }, slips: { orderBy: { id: "asc" } } } });
+  const b = await prisma.slipBatch.findUnique({ where: { id }, include: { createdBy: { select: { name: true } }, printedBy: { select: { name: true } }, slips: { orderBy: { id: "asc" }, include: { expense: { select: { id: true } } } } } });
   if (!b) return void res.status(404).json({ error: "Batch not found." });
-  res.json({ batch: { id: b.id, count: b.count, createdAt: b.createdAt.toISOString(), createdBy: b.createdBy.name, slips: b.slips.map(slipDto) } });
+  res.json({ batch: { id: b.id, count: b.count, createdAt: b.createdAt.toISOString(), createdBy: b.createdBy.name, slips: b.slips.map(slipDto),
+    used: b.slips.filter((x) => x.expense).length, printCount: b.printCount, printedAt: b.printedAt?.toISOString() ?? null, printedBy: b.printedBy?.name ?? null } });
 }));
 
 /** Generates a batch of numbered slips and records who did it. The numbers are final the moment this returns. */
@@ -111,4 +113,36 @@ slipsRouter.post("/batches", requireRole("ENCODER"), wrap(async (req, res) => {
     return { id: b.id, count: b.count, createdAt: b.createdAt.toISOString(), slips: slips.map(slipDto) };
   });
   res.status(201).json({ batch });
+}));
+
+const printBody = z.object({ reason: z.string().trim().max(191).optional() });
+
+/**
+ * Called when the person presses Print. The first time marks the batch printed. Every later time is a reprint: it needs a
+ * reason, is counted, and is written to the audit trail, so two paper copies of one number never happen silently.
+ */
+slipsRouter.post("/batches/:id/print", requireRole("ENCODER"), wrap(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1 || id > 2147483647) return void res.status(400).json({ error: "Bad batch id." });
+  const body = printBody.safeParse(req.body ?? {});
+  if (!body.success) return void res.status(400).json({ error: "The reason is too long." });
+  const userId = req.user!.id;
+  const out = await prisma.$transaction(async (tx) => {
+    const b = await tx.slipBatch.findUnique({ where: { id }, select: { id: true, slips: { select: { id: true, expense: { select: { id: true } } } } } });
+    if (!b) return { status: 404 as const, error: "Batch not found." };
+    const used = b.slips.filter((s) => s.expense).length;
+    // The first print claims the batch atomically, so two tabs pressing Print at once cannot both count as the first.
+    const first = await tx.slipBatch.updateMany({ where: { id, printedAt: null }, data: { printedAt: new Date(), printedById: userId, printCount: 1 } });
+    if (first.count === 1) {
+      await tx.auditLog.create({ data: { userId, action: "PRINT_SLIPS", entity: "SlipBatch", entityId: id, detail: JSON.stringify({ count: b.slips.length }) } });
+      return { status: 200 as const, printCount: 1, used };
+    }
+    const reason = body.data.reason ?? "";
+    if (reason.length < 3) return { status: 400 as const, error: "This batch was already printed. Give a reason to print it again." };
+    const upd = await tx.slipBatch.update({ where: { id }, data: { printCount: { increment: 1 } }, select: { printCount: true } });
+    await tx.auditLog.create({ data: { userId, action: "REPRINT_SLIPS", entity: "SlipBatch", entityId: id, detail: JSON.stringify({ reason, copy: upd.printCount, alreadyUsed: used }) } });
+    return { status: 200 as const, printCount: upd.printCount, used };
+  });
+  if (out.status !== 200) return void res.status(out.status).json({ error: out.error });
+  res.json({ printCount: out.printCount, used: out.used });
 }));

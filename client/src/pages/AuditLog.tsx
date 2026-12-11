@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { ACTION_LABEL } from "../lib/auditLabels";
+import { auditSummary } from "../lib/auditSummary";
 import { usePagedList } from "../hooks/usePagedList";
 import { Pager } from "../Pager";
 import { ListSkeleton } from "../Loader";
@@ -16,6 +17,22 @@ function Subject({ e }: { e: AuditEntry }) {
   return <>{e.entity === "SlipBatch" ? `Print run #${e.entityId}` : e.entity}</>;
 }
 
+/** The action, with its details written out in words behind an expander (the first line stays visible as a preview). */
+function AuditWhat({ e }: { e: AuditEntry }) {
+  const lines = auditSummary(e.action, e.detail);
+  return (
+    <>
+      <strong>{ACTION_LABEL[e.action] ?? e.action}</strong>
+      {lines.length > 0 && (
+        <details className="audit-details">
+          <summary>{lines[0]}</summary>
+          {lines.slice(1).map((l, i) => <div className="audit-line" key={i}>{l}</div>)}
+        </details>
+      )}
+    </>
+  );
+}
+
 /** Admin-only, read-only trail of everything recorded. Drafts stay hidden, like everywhere else for admins. */
 export function AuditLog() {
   const [filters, setFilters] = useState(EMPTY);
@@ -25,7 +42,6 @@ export function AuditLog() {
   const fetchPage = useCallback((offset: number, limit: number) => api.auditLog(filters, offset, limit), [filters]);
   const list = usePagedList(fetchPage, 20);
   const set = (k: keyof typeof EMPTY) => (e: { target: { value: string } }) => setFilters((f) => ({ ...f, [k]: e.target.value }));
-  const label = (a: string) => ACTION_LABEL[a] ?? a;
 
   return (
     <main className="page">
@@ -42,7 +58,7 @@ export function AuditLog() {
           <label>What
             <select value={filters.action} onChange={set("action")}>
               <option value="">Anything</option>
-              {facets?.actions.map((a) => <option key={a} value={a}>{label(a)}</option>)}
+              {facets?.actions.map((a) => <option key={a} value={a}>{ACTION_LABEL[a] ?? a}</option>)}
             </select>
           </label>
           <label>From<input type="date" value={filters.from} max={filters.to || undefined} onChange={set("from")} /></label>
@@ -59,7 +75,7 @@ export function AuditLog() {
                   <tr key={e.id}>
                     <td>{when(e.at)}</td>
                     <td>{e.by}<small className="muted"> @{e.username}</small></td>
-                    <td>{label(e.action)}{e.detail !== null && <details><summary>Details</summary><pre>{JSON.stringify(e.detail, null, 2)}</pre></details>}</td>
+                    <td><AuditWhat e={e} /></td>
                     <td><Subject e={e} /></td>
                   </tr>
                 ))}

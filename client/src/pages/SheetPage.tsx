@@ -171,6 +171,17 @@ export function SheetPage() {
         return r.line;
       };
 
+  // Mark done on a sale with an estimate: the money came back; the server adds it to the totals.
+  const onIncomeDone = isAdmin || !report || report.status === "APPROVED"
+    ? undefined
+    : async (lineId: number, amount: string, note: string): Promise<IncomeLine | null> => {
+        const r = await guarded(() => api.incomeDone(report.id, lineId, { amount, note }));
+        if (!r) return null;
+        api.get(report.id).then((fresh) => setReport(fresh.report)).catch(() => {});
+        toast.ok("Marked Done. The money now counts in the totals.");
+        return r.line;
+      };
+
   // Receipts on a sales line: only while the sheet is open to the encoder (the server checks this too).
   const onAttach = isAdmin || !(report && (report.status === "DRAFT" || report.status === "RETURNED"))
     ? undefined
@@ -196,6 +207,8 @@ export function SheetPage() {
   };
   const canWithdraw = !!report && report.status !== "APPROVED";
   const onWithdraw = canWithdraw ? (v: { amount: string; reason: string; passcode: string }) => withdrawalCall(() => api.withdraw(report!.id, v), "Withdrawal recorded.") : undefined;
+  // Only the admin adds cash in, and only while the sheet waits for approval.
+  const onCashIn = isAdmin && report?.status === "PUBLISHED" ? (v: { name: string; note: string; amount: string }) => withdrawalCall(() => api.addCashIn(report.id, v), "Cash in added.") : undefined;
   const onVoidWithdrawal = canWithdraw ? (id: number, v: { amount: string; reason: string; passcode: string }) => withdrawalCall(() => api.voidWithdrawal(report!.id, id, { reason: v.reason, passcode: v.passcode }), "Withdrawal cancelled.") : undefined;
 
   const review = async (fn: () => Promise<ReportDto>) => {
@@ -223,7 +236,9 @@ export function SheetPage() {
         onPublish={onPublish}
         onSettle={onSettle}
         onAttach={onAttach}
+        onIncomeDone={onIncomeDone}
         onWithdraw={onWithdraw}
+        onCashIn={onCashIn}
         onVoidWithdrawal={onVoidWithdrawal}
         onHistory={() => setShowHistory(true)}
         back={<Link to={base} className="back"><Icon name="back" />Back to list</Link>}
