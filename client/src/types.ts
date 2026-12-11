@@ -130,6 +130,7 @@ export interface ReportSummary {
 
 export interface AuditEntry { id: number; at: string; by: string; username: string; action: string; entity: string; entityId: number; detail: unknown }
 export interface AuditFacets { users: { id: number; name: string }[]; actions: string[] }
+export interface ExportEntry { id: number; kind: "summary" | "lines"; from: string; to: string; fileName: string; rows: number; size: number; at: string; by: string }
 export interface AuditEvent { id: number; action: string; by: string; at: string; detail: Record<string, unknown> | null }
 
 /** An expense still waiting for the person to remit, as listed across all sheets. */

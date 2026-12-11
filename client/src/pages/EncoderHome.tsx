@@ -11,6 +11,8 @@ import { SETTLE_ENABLED } from "../lib/features";
 import { ReportTable, longDate } from "./ReportTable";
 import { BgIcon, Icon } from "../Icon";
 import { ListSkeleton, Spinner } from "../Loader";
+import { CalendarPopover } from "../CalendarPopover";
+import { ReturnHistory } from "../ReturnHistory";
 
 const today = () => {
   const d = new Date();
@@ -23,6 +25,8 @@ export function EncoderHome() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
+  const [showReturns, setShowReturns] = useState(false);
+  const [picking, setPicking] = useState(false);
   const { user } = useAuth();
   const uid = user?.id ?? 0;
 
@@ -66,11 +70,14 @@ export function EncoderHome() {
     <main className="page">
       <section className="daily" aria-label="Daily sheet">
         <div className="daily-bar">
-          <label>
-            <Icon name="calendar" size={22} />
-            <span>{date ? longDate(date) : "Select a date"}</span>
-            <input type="date" value={date} aria-label="Date" onClick={(e) => e.currentTarget.showPicker?.()} onChange={(e) => setDate(e.target.value)} />
-          </label>
+          <div className="daily-pick" onMouseEnter={() => setPicking(true)} onMouseLeave={() => setPicking(false)} onKeyDown={(e) => { if (e.key === "Escape") setPicking(false); }}>
+            <label onClick={() => setPicking(true)}>
+              <Icon name="calendar" size={22} />
+              <span>{date ? longDate(date) : "Select a date"}</span>
+              <input type="date" value={date} aria-label="Date" onChange={(e) => setDate(e.target.value)} />
+            </label>
+            {picking && <CalendarPopover value={date} onPick={(d) => { setDate(d); setPicking(false); }} />}
+          </div>
           <button onClick={open} disabled={busy || !date} aria-busy={busy}><BgIcon name="open" size={46} />{busy && <Spinner />}Open Sheet</button>
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
@@ -79,10 +86,12 @@ export function EncoderHome() {
 
       {SETTLE_ENABLED && <PendingList base="/reports" canSettle />}
 
+      {showReturns && <ReturnHistory sheets={needsAttention} base="/reports" onClose={() => setShowReturns(false)} />}
       <div className="sheets-stack">
       {needsAttention.length > 0 && (
         <div className="banner returned tab" role="status">
-          {needsAttention.length} sheet(s) were returned by the admin and need fixing: {needsAttention.map((r) => r.reportDate).join(", ")}.
+          <span>{needsAttention.length} sheet(s) were returned by the admin and need fixing: {needsAttention.map((r) => r.reportDate).join(", ")}.</span>
+          <button className="ghost dark" onClick={() => setShowReturns(true)}><Icon name="history" />Return history</button>
         </div>
       )}
       <section className={`card ${needsAttention.length > 0 ? "has-tab" : ""}`}>

@@ -67,6 +67,7 @@ model User {
   captures      CaptureToken[]
   withdrawals   Withdrawal[]   @relation("WithdrawalCreator")
   voided        Withdrawal[]   @relation("WithdrawalVoider")
+  exports       ExportFile[]   @relation("ExportCreator")
 }
 
 model Report {
@@ -307,4 +308,22 @@ model Setting {
   value       String   @db.VarChar(255)
   updatedAt   DateTime @updatedAt
   updatedById Int?
+}
+
+/// A CSV an admin exported, kept exactly as handed over so it can be downloaded again. Never deleted.
+model ExportFile {
+  id          Int      @id @default(autoincrement())
+  /// "summary" (one row per sheet) or "lines" (every expense, sale, cash in and withdrawal).
+  kind        String   @db.VarChar(20)
+  fromDate    DateTime @db.Date
+  toDate      DateTime @db.Date
+  fileName    String   @db.VarChar(80)
+  rowCount    Int
+  size        Int
+  content     String   @db.LongText
+  createdById Int
+  createdAt   DateTime @default(now())
+  createdBy   User     @relation("ExportCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
 }

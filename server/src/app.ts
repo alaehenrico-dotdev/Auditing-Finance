@@ -8,6 +8,7 @@ import { auditRouter } from "./routes/audit.js";
 import { backupsRouter } from "./routes/backups.js";
 import { authRouter } from "./routes/auth.js";
 import { captureRouter } from "./routes/capture.js";
+import { exportsRouter } from "./routes/exports.js";
 import { health } from "./routes/health.js";
 import { dashboardRouter } from "./routes/dashboard.js";
 import { passcodeRouter } from "./routes/passcode.js";
@@ -34,6 +35,7 @@ export function createApp() {
   app.use("/api/slips", slipsRouter);
   app.use("/api/audit", auditRouter);
   app.use("/api/backups", backupsRouter);
+  app.use("/api/exports", exportsRouter);
   app.use("/api/passcode", passcodeRouter);
   app.use("/api/proofs", proofsRouter);
 

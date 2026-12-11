@@ -76,6 +76,11 @@
   .ico-swap, .gear.spin, .tab-badge { animation: none; }
 }
 
+/* Admin exports */
+.export-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin: 10px 0 18px; }
+.export-form label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+.export-form button { display: inline-flex; align-items: center; gap: 6px; }
+
 /* Admin audit log */
 .audit-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin: 10px 0; }
 .audit-filters label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
@@ -109,3 +114,9 @@
   .settings-tab { width: auto; flex: none; white-space: nowrap; border-radius: 8px 8px 0 0; }
   .layout-choices { grid-template-columns: minmax(0, 1fr); }
 }
+.audit-table td strong { font-weight: 600; }
+.audit-line { margin-top: 2px; color: var(--muted); font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.audit-details { margin-top: 2px; }
+.audit-details summary { cursor: pointer; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.audit-details summary:hover { color: var(--ink); }
+.audit-details[open] summary { margin-bottom: 2px; color: var(--ink); }

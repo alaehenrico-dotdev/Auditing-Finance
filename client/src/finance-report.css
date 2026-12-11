@@ -171,7 +171,9 @@ button.danger { background: var(--red); border-color: var(--red); color: #fff; }
 .daily-bar label { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; padding: 0 20px; min-height: 60px; cursor: pointer; }
 .daily-bar label span { font-size: 18px; font-weight: 400; color: var(--ink); text-transform: none; letter-spacing: 0; }
 /* The native date input sits invisibly over the text, so the shown date is the control. */
-.daily-bar input[type="date"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.daily-pick { position: relative; flex: 1; min-width: 0; display: flex; }
+.daily-pick label { pointer-events: auto; }
+.daily-bar input[type="date"] { pointer-events: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
 .daily-bar:focus-within { box-shadow: 0 0 0 2px var(--gold); }
 .daily-bar button { border-radius: 0; padding: 0 32px; font-size: 18px; font-weight: 500; }
 .stats { display: flex; gap: 40px; }
