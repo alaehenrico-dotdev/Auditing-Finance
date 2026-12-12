@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api";
+import type { SlipKind } from "../lib/slips";
 
 export interface AvailableSlips {
   /** Unused slip numbers, lowest first. */
@@ -12,16 +13,16 @@ export interface AvailableSlips {
  * could not be loaded (offline); callers then claim nothing and the server checks the slip when it matters.
  * Call `reload()` after a slip is used or freed.
  */
-export function useAvailableSlips(enabled = true) {
+export function useAvailableSlips(enabled = true, kind: SlipKind = "CASH_ADVANCE") {
   const [ids, setIds] = useState<number[] | null>(null);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    api.availableSlips().then((r) => live && setIds(r.ids)).catch(() => live && setIds(null));
+    api.availableSlips(kind).then((r) => live && setIds(r.ids)).catch(() => live && setIds(null));
     return () => { live = false; };
-  }, [enabled, version]);
+  }, [enabled, version, kind]);
 
   const available = useMemo<AvailableSlips | null>(() => (ids ? { list: ids, set: new Set(ids) } : null), [ids]);
   const reload = useCallback(() => setVersion((v) => v + 1), []);

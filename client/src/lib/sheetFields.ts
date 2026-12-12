@@ -4,7 +4,7 @@ import type { CashInLine, ExpenseLine, IncomeInput, IncomeLine, ReportDto, SaveP
 /** A new expense always starts Pending: the money is out until the person remits. */
 export const newExpense = (): ExpenseLine => ({ name: "", category: "OTHER", receiptNo: "", date: "", amount: "", status: "PENDING", returnedAmount: "0.00", liquidatedAmount: "0.00", returnedExcess: "0.00", returnNote: "", liquidationRemarks: "", settledAt: null, settledBy: null, slip: null, proofs: [] });
 export const newCashIn = (): CashInLine => ({ name: "", note: "", amount: "" });
-export const newIncome = (): IncomeLine => ({ date: "", name: "", area: "", vehicle: "", paymentType: "CASH", ref: "", amount: "", estimated: "", gapNote: "", status: "DONE" });
+export const newIncome = (): IncomeLine => ({ date: "", name: "", area: "", vehicle: "", paymentType: "CASH", ref: "", slip: "", amount: "", estimated: "", gapNote: "", status: "DONE" });
 
 /** A saved "0.00" would look like data; show it as an empty cell instead. */
 export const shown = (a: string) => (toCents(a) === 0 ? "" : a);
@@ -22,7 +22,7 @@ export function buildPayload(f: Fields): SavePayload {
     // Status is not sent: it only changes through "Mark done", never by saving the sheet.
     expenses: f.expenses.map((e) => ({ id: e.id, name: e.name, category: e.category, receiptNo: e.receiptNo, date: e.date || undefined, amount: e.amount })),
     // Receipts are attached through their own upload; only the line's id is sent so it keeps them.
-    incomes: f.incomes.map((l): IncomeInput => ({ id: l.id, date: l.date || undefined, name: l.name, area: l.area, vehicle: l.vehicle, paymentType: l.paymentType, ref: l.ref, amount: l.amount, estimated: l.estimated ?? "", gapNote: l.gapNote ?? "" })),
+    incomes: f.incomes.map((l): IncomeInput => ({ id: l.id, date: l.date || undefined, name: l.name, area: l.area, vehicle: l.vehicle, paymentType: l.paymentType, ref: l.ref, slip: l.slip, amount: l.amount, estimated: l.estimated ?? "", gapNote: l.gapNote ?? "" })),
     cashIns: f.cashIns.map((c) => ({ name: c.name, note: c.note, amount: c.amount })),
   };
 }

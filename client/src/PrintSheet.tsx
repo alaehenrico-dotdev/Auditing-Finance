@@ -73,10 +73,10 @@ export function PrintSheet(p: Props) {
       <section className="ps-section">
         <h2>Pumasok na Pera <small>sales / money in</small></h2>
         <table className="ps-table">
-          <colgroup><col className="n" /><col className="dt" /><col /><col /><col /><col className="pay" /><col className="ref" /><col className="amt" /></colgroup>
+          <colgroup><col className="n" /><col className="dt" /><col /><col /><col /><col className="pay" /><col className="ref" /><col className="ref" /><col className="amt" /></colgroup>
           <thead><tr><th className="n">#</th><th>Date</th><th>Name</th><th>Area</th><th>Vehicle</th><th>Payment</th><th>Slip #</th><th>Ref #</th><th className="amt">Amount</th></tr></thead>
           <tbody>
-            {incs.length === 0 ? <tr><td colSpan={8} className="none">No entries.</td></tr> : incs.map((l, i) => (
+            {incs.length === 0 ? <tr><td colSpan={9} className="none">No entries.</td></tr> : incs.map((l, i) => (
               <tr key={i}>
                 <td className="n">{i + 1}</td>
                 <td className="dt">{short(l.date || r.reportDate)}</td>
@@ -84,12 +84,13 @@ export function PrintSheet(p: Props) {
                 <td>{l.area}</td>
                 <td>{l.vehicle}</td>
                 <td>{PAYMENT_LABEL[l.paymentType]}</td>
+                <td>{l.slip}</td>
                 <td>{l.ref}{(l.proofs?.length ?? 0) > 0 ? `${l.ref ? " " : ""}(${l.proofs!.length} receipt${l.proofs!.length > 1 ? "s" : ""})` : ""}</td>
                 <td className="amt">{cell(l.amount)}</td>
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><td colSpan={7}>Total Benta</td><td className="amt">{peso(t.totalBenta)}</td></tr></tfoot>
+          <tfoot><tr><td colSpan={8}>Total Benta</td><td className="amt">{peso(t.totalBenta)}</td></tr></tfoot>
         </table>
       </section>
 

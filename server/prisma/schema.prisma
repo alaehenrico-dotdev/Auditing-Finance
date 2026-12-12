@@ -195,6 +195,9 @@ model IncomeLine {
   /// Photos or PDFs of the payment (for example a GCash screenshot). Never deleted.
   proofs          ProofFile[]
   captures        CaptureToken[]
+  /// The Pumasok na Pera slip that went out with this sale; a slip is used once.
+  slipId          Int?           @unique
+  slip            Slip?          @relation(fields: [slipId], references: [id], onDelete: Restrict)
   report          Report         @relation(fields: [reportId], references: [id], onDelete: Restrict)
 
   @@unique([reportId, lineNo])
@@ -235,8 +238,15 @@ model AuditLog {
 }
 
 /// One print run of cash advance slips (8 per A4 sheet). Never deleted.
+/// Which paper a numbered slip is printed on: the cash advance slip for an expense (Nagastos) or the slip sent out with a sale (Pumasok na Pera).
+enum SlipKind {
+  CASH_ADVANCE
+  PUMASOK
+}
+
 model SlipBatch {
   id          Int       @id @default(autoincrement())
+  kind        SlipKind  @default(CASH_ADVANCE)
   count       Int
   createdById Int
   createdAt   DateTime  @default(now())
@@ -256,6 +266,7 @@ model Slip {
   createdAt DateTime     @default(now())
   batch     SlipBatch    @relation(fields: [batchId], references: [id], onDelete: Restrict)
   expense   ExpenseLine?
+  income    IncomeLine?
 
   @@index([batchId])
 }

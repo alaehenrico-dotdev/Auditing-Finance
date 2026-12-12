@@ -5,6 +5,7 @@ import { audit } from "../lib/audit.js";
 import { computeReport, expectedRemit } from "../lib/reportMath.js";
 import { adjustProblem } from "../lib/cashCarry.js";
 import { lockSheet } from "../lib/sheetLock.js";
+import { resolveIncomeSlips } from "../lib/incomeSlips.js";
 import { expenseDto, incomeDto, reportInclude, toDto, toSummary } from "../lib/reportDto.js";
 import { LineError, planExpenseSave, planIncomeSave } from "../lib/lineDiff.js";
 import { displayName, sniffProof, type ProofKind } from "../lib/proofFile.js";
@@ -114,17 +115,19 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
   }
   await tx.captureToken.deleteMany({ where: { incomeLineId: { in: incPlan.deleteIds } } });
   await tx.incomeLine.deleteMany({ where: { id: { in: incPlan.deleteIds } } });
-  await tx.incomeLine.updateMany({ where: { reportId }, data: { lineNo: { increment: 100000 } } });
+  // Slips are checked first, then every slip on this sheet's sales is let go so a save can move one between lines.
+  const slipIds = await resolveIncomeSlips(tx, b.incomes, existingIncomes.map((l) => l.id));
+  await tx.incomeLine.updateMany({ where: { reportId }, data: { lineNo: { increment: 100000 }, slipId: null } });
   for (const u of incPlan.updates) {
     await tx.incomeLine.update({
       where: { id: u.id },
-      data: { lineNo: u.lineNo, name: u.line.name, area: u.line.area || null, vehicle: u.line.vehicle || null, paymentType: u.line.paymentType, ref: u.line.ref || null, lineDate: dayOf(u.line.date), amount: incomeStatus(u.line) === "PENDING" ? "0" : u.line.amount, ...estimateFields(u.line, incomeStatus(u.line)) },
+      data: { slipId: slipIds[u.lineNo - 1], lineNo: u.lineNo, name: u.line.name, area: u.line.area || null, vehicle: u.line.vehicle || null, paymentType: u.line.paymentType, ref: u.line.ref || null, lineDate: dayOf(u.line.date), amount: incomeStatus(u.line) === "PENDING" ? "0" : u.line.amount, ...estimateFields(u.line, incomeStatus(u.line)) },
     });
   }
   if (incPlan.creates.length) {
     await tx.incomeLine.createMany({
       data: incPlan.creates.map((c) => ({
-        reportId, lineNo: c.lineNo, name: c.line.name, area: c.line.area || null, vehicle: c.line.vehicle || null,
+        reportId, lineNo: c.lineNo, slipId: slipIds[c.lineNo - 1], name: c.line.name, area: c.line.area || null, vehicle: c.line.vehicle || null,
         paymentType: c.line.paymentType, ref: c.line.ref || null, lineDate: dayOf(c.line.date), amount: incomeStatus(c.line) === "PENDING" ? "0" : c.line.amount, ...estimateFields(c.line, incomeStatus(c.line)),
       })),
     });
@@ -313,7 +316,7 @@ reportsRouter.post("/:id/incomes/:lineId/done", requireRole("ENCODER"), wrap(asy
       const done = await tx.incomeLine.update({
         where: { id: cur.id },
         data: { status: "DONE", amount: got, gapNote: gap.isZero() ? null : body.data.note.trim(), settledAt: new Date(), settledById: req.user!.id },
-        include: { proofs: livePhotos },
+        include: { proofs: livePhotos, slip: true },
       });
       await audit(tx, req.user!.id, "INCOME_DONE", r.id, { lineNo: cur.lineNo, name: cur.name, estimated: cur.estimatedAmount.toFixed(2), amount: got.toFixed(2), gap: gap.toFixed(2), note: gap.isZero() ? null : body.data.note.trim() });
       return done;
@@ -379,8 +382,9 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
   if (done) {
     slipId = parseSlipNumber(body.data.slip);
     if (slipId === null) return fail(res, 400, "Enter the number printed on the cash advance slip, for example SL-000123.");
-    const slip = await prisma.slip.findUnique({ where: { id: slipId }, include: { expense: { select: { id: true } } } });
+    const slip = await prisma.slip.findUnique({ where: { id: slipId }, include: { expense: { select: { id: true } }, batch: { select: { kind: true } } } });
     if (!slip) return fail(res, 400, `Slip ${formatSlip(slipId)} does not exist.`);
+    if (slip.batch.kind !== "CASH_ADVANCE") return fail(res, 400, `Slip ${formatSlip(slipId, "PUMASOK")} is a Pumasok na Pera slip. Use a cash advance slip (SL-).`);
     if (slip.expense) return fail(res, 409, `Slip ${formatSlip(slipId)} was already used for another expense.`);
     for (const f of files) {
       const k = sniffProof(f.buffer);
@@ -501,6 +505,8 @@ reportsRouter.put("/:id", requireRole("ENCODER"), wrap(async (req, res) => {
     });
   } catch (e) {
     if (e instanceof LineError) return fail(res, e.status, e.message);
+    // The slip is unique per sale: if another sheet claims it at the same moment, the second save lands here.
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return fail(res, 409, "A slip you typed was just used on another sale. Choose a different slip.");
     throw e;
   }
   res.json({ report: await numbered(toDto((await load(r.id))!)) });

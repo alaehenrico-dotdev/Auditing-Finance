@@ -39,6 +39,8 @@ export const incomeLine = z.object({
   vehicle: text(80).default(""),
   paymentType: z.enum(["CASH", "GCASH", "BANK", "CREDIT"]),
   ref: text(60).default(""),
+  /** The Pumasok na Pera slip that went out with this sale (for example PN-000123); empty when none. */
+  slip: text(20).default(""),
   date: lineDay,
   amount,
   /** What was expected back; empty when the sale was not estimated. */

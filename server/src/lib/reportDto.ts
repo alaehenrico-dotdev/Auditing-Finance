@@ -7,7 +7,7 @@ export const livePhotos = { where: { removedAt: null }, orderBy: { id: "asc" } }
 
 export const reportInclude = {
   expenses: { orderBy: { lineNo: "asc" }, include: { settledBy: { select: { id: true, name: true } }, slip: true, proofs: livePhotos } },
-  incomes: { orderBy: { lineNo: "asc" }, include: { proofs: livePhotos } },
+  incomes: { orderBy: { lineNo: "asc" }, include: { proofs: livePhotos, slip: true } },
   cashIns: { orderBy: { lineNo: "asc" }, include: { addedBy: { select: { name: true } } } },
   withdrawals: { orderBy: { id: "asc" }, include: { createdBy: { select: { id: true, name: true, role: true } }, voidedBy: { select: { id: true, name: true } } } },
   preparedBy: { select: { id: true, name: true } },
@@ -51,6 +51,7 @@ export function incomeDto(l: FullReport["incomes"][number], sheetDate: Date) {
     vehicle: l.vehicle ?? "",
     paymentType: l.paymentType,
     ref: l.ref ?? "",
+    slip: l.slip ? formatSlip(l.slip.id, "PUMASOK") : "",
     amount: money(l.amount),
     estimated: l.estimatedAmount ? money(l.estimatedAmount) : "",
     gapNote: l.gapNote ?? "",

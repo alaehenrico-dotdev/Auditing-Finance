@@ -61,7 +61,7 @@ lineProofsRouter.post("/:id/incomes/:lineId/proofs", requireRole("ENCODER"), pro
         });
       }
       await audit(tx, req.user!.id, "RECEIPT", r.id, { lineNo: line.lineNo, name: line.name, kind: "sale", added: stored.length, receipts: line.proofs.length + stored.length });
-      return tx.incomeLine.findUniqueOrThrow({ where: { id: line.id }, include: { proofs: livePhotos } });
+      return tx.incomeLine.findUniqueOrThrow({ where: { id: line.id }, include: { proofs: livePhotos, slip: true } });
     });
     res.json({ line: incomeDto(updated, r.reportDate) });
   } catch (e) {

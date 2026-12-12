@@ -83,6 +83,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const dialog = useDialog();
   const toast = useToast();
   const slips = useAvailableSlips(!readOnly);
+  const pumasokSlips = useAvailableSlips(!readOnly, "PUMASOK");
   const uid = user?.id ?? 0;
   // Anything typed earlier and never confirmed by the server (tab closed, no internet) comes back.
   const [found] = useState(() => (readOnly ? null : loadDraft(uid, report.id)));
@@ -164,6 +165,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     Array.from(sent.incomes.keys()).filter((i) => !isBlankLine(sent.incomes[i])).forEach((i, k) => { if (savedInc[k]) incWithIds[i].id = savedInc[k].id; });
     lastSaved.current = JSON.stringify({ ...sent, expenses: withIds, incomes: incWithIds });
     baseRef.current = r.report.updatedAt;
+    pumasokSlips.reload(); // a Pumasok slip was just taken or let go
     setExpenses((prev) => prev.map((row, i) => {
       const was = sent.expenses[i];
       const id = withIds[i]?.id;
@@ -372,6 +374,9 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   /** Slips already typed on the other lines of this sheet: not offered again, and flagged if typed twice. */
   const takenBy = (i: number): ReadonlySet<number> =>
     new Set(expenses.flatMap((e, j) => { const n = j === i ? null : parseSlip(e.receiptNo); return n === null ? [] : [n]; }));
+  /** Pumasok na Pera slips already typed on the other sales of this sheet. */
+  const takenByIncome = (i: number): ReadonlySet<number> =>
+    new Set(incomes.flatMap((l, j) => { const n = j === i ? null : parseSlip(l.slip); return n === null ? [] : [n]; }));
   // Slips are never typed: a line with an amount gets the lowest unused slip the sheet is not already using.
   useEffect(() => {
     if (readOnly || !slips.available) return;
@@ -484,10 +489,10 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
             <col className="c-no" /><col className="c-date" /><col /><col className="c-area" /><col className="c-vehicle" /><col className="c-pay" /><col className="c-refr" /><col className="c-amt" /><col className="c-x" />
           </colgroup>
           <thead>
-            <tr><th className="ctr">#</th><th title="The day this sale happened">Date</th><th>Name</th><th>Area</th><th>Vehicle</th><th>Payment</th><th title="Reference number (GCash, bank, etc.)">Ref #</th><th className="num" title="What was expected back with the slip (optional)">Est. ₱</th><th className="num">Amount</th><th className="no-print" /></tr>
+            <tr><th className="ctr">#</th><th title="The day this sale happened">Date</th><th>Name</th><th>Area</th><th>Vehicle</th><th>Payment</th><th title="The Pumasok na Pera slip that went out with this sale">Slip #</th><th title="Reference number (GCash, bank, etc.)">Ref #</th><th className="num" title="What was expected back with the slip (optional)">Est. ₱</th><th className="num">Amount</th><th className="no-print" /></tr>
           </thead>
           <tbody>
-            {incRows.length === 0 && <tr><td colSpan={10} className="empty-row">No sales match this filter.</td></tr>}
+            {incRows.length === 0 && <tr><td colSpan={11} className="empty-row">No sales match this filter.</td></tr>}
             {incRows.slice(incPage.start, incPage.end).map(({ r, i }) => {
               const warn = toCents(r.amount) !== 0 && !r.name.trim();
               return (
@@ -502,6 +507,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
                       {PAYMENT_TYPES.map((p) => <option key={p} value={p}>{PAYMENT_LABEL[p]}</option>)}
                     </select>
                   </td>
+                  <td><SlipInput kind="PUMASOK" value={r.slip} disabled={readOnly} available={pumasokSlips.available} taken={takenByIncome(i)} label={`Sale ${i + 1} slip number`} onChange={(v) => patch(setIncomes, i, { slip: v })} /></td>
                   <td><div className="ref-cell"><input value={r.ref} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { ref: e.target.value })} aria-label={`Sale ${i + 1} reference`} />{incomeReceipt(r, i, true)}</div></td>
                   <td>
                     <input className="num" inputMode="decimal" value={r.estimated} placeholder="optional" disabled={readOnly || frozenInc(r)} onChange={(e) => patch(setIncomes, i, { estimated: cleanAmount(e.target.value) })} aria-label={`Sale ${i + 1} estimated amount`} />
@@ -517,7 +523,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
             })}
           </tbody>
           <tfoot>
-            <tr><td colSpan={8}>Total Benta</td><td className="num">{money(t.totalBenta)}</td><td className="no-print" /></tr>
+            <tr><td colSpan={9}>Total Benta</td><td className="num">{money(t.totalBenta)}</td><td className="no-print" /></tr>
           </tfoot>
         </table>
       </div>
@@ -630,7 +636,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     const warn = toCents(r.amount) !== 0 && !r.name.trim();
     return (
       <article key={`i-${i}`} className={`req-slip ${p === cur ? "" : "is-off"} ${warn ? "warn" : ""} ${r.paymentType !== "CASH" ? "noncash" : ""}`}>
-        {slipHead("PUMASOK SLIP", i + 1)}
+        {slipHead("PUMASOK SLIP", <SlipInput kind="PUMASOK" value={r.slip} disabled={readOnly} available={pumasokSlips.available} taken={takenByIncome(i)} label={`Sale ${i + 1} slip number`} onChange={(v) => patch(setIncomes, i, { slip: v })} />, "Slip #")}
         <label className="req-line"><span>Date</span><input type="date" min="2000-01-01" max="2100-12-31" value={r.date || report.reportDate} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { date: dayValue(e.target.value) })} aria-label={`Sale ${i + 1} date`} /></label>
         <label className="req-line"><span>Name</span><input value={r.name} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { name: e.target.value })} aria-label={`Sale ${i + 1} name`} /></label>
         <label className="req-line"><span>Area</span><input value={r.area} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { area: e.target.value })} aria-label={`Sale ${i + 1} area`} /></label>

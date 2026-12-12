@@ -2,6 +2,11 @@ import { overdueBefore } from "./lib/overdue";
 import { browserSave } from "./lib/pcCopy";
 import type { AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, RestoreResult, AuditEntry, AuditFacets, ExportEntry, FormPrintPage } from "./types";
 
+import type { SlipKind } from "./lib/slips";
+
+/** The slip list endpoints take the kind as a short word. */
+const kindParam = (k: SlipKind) => (k === "PUMASOK" ? "pumasok" : "cash");
+
 const KEY = "finance.token";
 
 // localStorage (like the Stocks Monitoring System): the session survives closing the browser, so the app
@@ -160,14 +165,14 @@ export const api = {
   /** Takes a receipt off a line. It is only hidden: the file and its record are kept. */
   removeProof: (reportId: number, kind: "expenses" | "incomes", lineId: number, proofId: number) =>
     request<{ proofs: ProofRef[] }>("DELETE", `/reports/${reportId}/${kind}/${lineId}/proofs/${proofId}`),
-  slips: (status: "open" | "used" | "all", offset = 0, limit = 50) => request<SlipPage>("GET", `/slips?status=${status}&offset=${offset}&limit=${limit}`),
-  availableSlips: () => request<{ ids: number[] }>("GET", "/slips/available"),
+  slips: (status: "open" | "used" | "all", offset = 0, limit = 50, kind: SlipKind = "CASH_ADVANCE") => request<SlipPage>("GET", `/slips?status=${status}&offset=${offset}&limit=${limit}&kind=${kindParam(kind)}`),
+  availableSlips: (kind: SlipKind = "CASH_ADVANCE") => request<{ ids: number[] }>("GET", `/slips/available?kind=${kindParam(kind)}`),
   formPrints: (offset = 0, limit = 10) => request<FormPrintPage>("GET", `/form-prints?offset=${offset}&limit=${limit}`),
   recordFormPrint: (copies: number) => request<{ id: number }>("POST", "/form-prints", { copies }),
-  batches: (offset = 0, limit = 10) => request<BatchPage>("GET", `/slips/batches?offset=${offset}&limit=${limit}`),
+  batches: (offset = 0, limit = 10, kind: SlipKind = "CASH_ADVANCE") => request<BatchPage>("GET", `/slips/batches?offset=${offset}&limit=${limit}&kind=${kindParam(kind)}`),
   batch: (id: number) => request<{ batch: BatchDetail }>("GET", `/slips/batches/${id}`),
   printBatch: (id: number, reason?: string) => request<{ printCount: number; used: number }>("POST", `/slips/batches/${id}/print`, reason ? { reason } : {}),
-  createBatch: (count: number) => request<{ batch: BatchDetail }>("POST", "/slips/batches", { count }),
+  createBatch: (count: number, kind: SlipKind = "CASH_ADVANCE") => request<{ batch: BatchDetail }>("POST", "/slips/batches", { count, kind }),
   audit: (id: number) => request<{ events: AuditEvent[] }>("GET", `/reports/${id}/audit`),
 };
 

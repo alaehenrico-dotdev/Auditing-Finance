@@ -57,9 +57,11 @@ export interface IncomeLine {
   settledAt?: string | null;
   /** Photos/PDFs of the payment (for example a GCash screenshot). */
   proofs?: ProofRef[];
+  /** The Pumasok na Pera slip that went out with this sale (PN-000123); empty when none. */
+  slip: string;
 }
 /** The part of a sale the browser sends when saving. Receipts go through their own upload call. */
-export type IncomeInput = Pick<IncomeLine, "id" | "name" | "area" | "vehicle" | "paymentType" | "ref" | "amount" | "estimated" | "gapNote"> & { date?: string };
+export type IncomeInput = Pick<IncomeLine, "id" | "name" | "area" | "vehicle" | "paymentType" | "ref" | "slip" | "amount" | "estimated" | "gapNote"> & { date?: string };
 
 /** The part of an expense the browser sends: status is changed only through the settle call. */
 export type ExpenseInput = Pick<ExpenseLine, "id" | "name" | "category" | "receiptNo" | "amount"> & { date?: string };
@@ -197,7 +199,7 @@ export interface SlipRow extends SlipRef {
 export interface SlipPage { slips: SlipRow[]; total: number }
 export interface BatchRow { id: number; count: number; createdAt: string; createdBy: { id: number; name: string }; from: string; to: string; used: number; printCount: number; printedAt: string | null; printedBy: string | null }
 export interface BatchPage { batches: BatchRow[]; total: number }
-export interface BatchDetail { id: number; count: number; createdAt: string; createdBy?: string; slips: { id: number; number: string }[]; used?: number; printCount?: number; printedAt?: string | null; printedBy?: string | null }
+export interface BatchDetail { id: number; kind: "CASH_ADVANCE" | "PUMASOK"; count: number; createdAt: string; createdBy?: string; slips: { id: number; number: string }[]; used?: number; printCount?: number; printedAt?: string | null; printedBy?: string | null }
 
 /** Everything on the admin dashboard (GET /api/dashboard). Money is a "0.00" string. */
 export interface DashboardData {
