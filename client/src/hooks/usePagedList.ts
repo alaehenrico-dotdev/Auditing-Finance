@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+const REFRESH_MS = 30_000;
 
 interface Paged {
   total: number;
@@ -19,6 +21,8 @@ export function usePagedList<R extends Paged>(fetchPage: (offset: number, limit:
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [version, setVersion] = useState(0);
+  const hasData = useRef(false);
+  hasData.current = data !== null;
 
   // A different list (new fetchPage) starts again from page 1, decided during render so no frame
   // shows the old list under the new filter.
@@ -47,7 +51,10 @@ export function usePagedList<R extends Paged>(fetchPage: (offset: number, limit:
         setLoading(false);
       })
       .catch((e: unknown) => {
+        // A quiet refresh that fails keeps the rows already on screen
         if (cancelled) return;
+        setLoading(false);
+        if (hasData.current) return;
         setError(e instanceof Error ? e.message : "Could not load this page.");
         setLoading(false);
       });
@@ -55,6 +62,14 @@ export function usePagedList<R extends Paged>(fetchPage: (offset: number, limit:
       cancelled = true;
     };
   }, [fetchPage, page, pageSize, version]);
+
+  // The other role works in the same data: re-read quietly on a timer and when the tab regains focus
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === "visible") setVersion((v) => v + 1); };
+    const timer = window.setInterval(refresh, REFRESH_MS);
+    window.addEventListener("focus", refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
+  }, []);
 
   const goToPage = useCallback((n: number) => { setLoading(true); setPage(n); }, []);
   const setPageSize = useCallback((n: number) => { setLoading(true); setPage(1); setPageSizeState(n); }, []);

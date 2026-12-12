@@ -32,6 +32,7 @@ import { useDialog } from "./Dialogs";
 import { useToast } from "./Toaster";
 import { IncomeDoneDialog } from "./IncomeDoneDialog";
 import { api } from "./api";
+import { browserSave } from "./lib/pcCopy";
 import { DueBadge } from "./DueBadge";
 import { dueState } from "./lib/overdue";
 import { clearSettleDraft } from "./lib/settleDraft";
@@ -391,6 +392,14 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const allProblems = problems.length ? problems : issues;
 
   /** Print or save as PDF. The file name the browser suggests is the sheet's date. */
+  const [exporting, setExporting] = useState(false);
+  const exportPdf = async () => {
+    setExporting(true);
+    try {
+      browserSave(await api.exportSheetPdf(report.id), `finance-sheets-${report.reportDate}.pdf`);
+      toast.ok("PDF exported. It is kept in the Exports history.");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not export the PDF."); } finally { setExporting(false); }
+  };
   const printSheet = async () => {
     // Save what is on screen first, so the paper and the stored sheet say the same thing. Offline, the print still goes ahead.
     if (!readOnly && (dirty || auto.state === "saving")) await auto.flush();
@@ -896,7 +905,8 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
             {onHistory && <button className="ghost dark" onClick={onHistory}><span className="bg-ico" aria-hidden="true"><Icon name="history" size={44} /></span><Icon name="history" />History</button>}
             {user?.role === "ENCODER" && <Link to="/forms" className="slips-btn" title="Blank no-receipt forms"><span className="bg-ico" aria-hidden="true"><Icon name="file" size={44} /></span>Forms</Link>}
             <Link to={user?.role === "ADMIN" ? "/admin/slips" : "/slips"} className="slips-btn" title="Cash advance slips"><span className="bg-ico" aria-hidden="true"><Icon name="slip" size={44} /></span>Slips</Link>
-            <button className="ghost dark" onClick={printSheet} title="Opens the print dialog. Choose Save as PDF there for a file."><span className="bg-ico" aria-hidden="true"><Icon name="print" size={44} /></span><Icon name="print" />Print / PDF</button>
+            <button className="ghost dark" onClick={printSheet} title="Opens the print dialog. Choose Save as PDF there for a file."><span className="bg-ico" aria-hidden="true"><Icon name="print" size={44} /></span><Icon name="print" />Print</button>
+            <button className="ghost dark" disabled={exporting} aria-busy={exporting} onClick={() => void exportPdf()} title="Downloads the sheet with its tables as a PDF and records it in the Exports history."><span className="bg-ico" aria-hidden="true"><Icon name="download" size={44} /></span><Icon name="download" />Export PDF</button>
             {!readOnly && (
               <>
                 <button className="ghost dark" disabled={busy || !dirty || auto.state === "saving"} onClick={() => void auto.flush()}><span className="bg-ico" aria-hidden="true"><Icon name="save" size={44} /></span>{auto.state === "saving" ? <Spinner /> : <Icon name="save" />}Save now</button>

@@ -7,7 +7,7 @@ import { useToast } from "../Toaster";
 import { usePagedList } from "../hooks/usePagedList";
 import type { ExportEntry } from "../types";
 
-const KIND_LABEL = { summary: "Sheet totals", lines: "All lines" } as const;
+const KIND_LABEL = { summary: "Sheet totals", lines: "All lines", pdf: "Sheet PDF" } as const;
 const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" });
 const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -45,12 +45,13 @@ export function Exports() {
     <main className="page">
       <section className="card audit">
         <h2>Exports</h2>
-        <p className="muted small">Export published and approved sheets to a CSV that opens in Excel. Drafts are never included. Every export is kept below so it can be downloaded again.</p>
+        <p className="muted small">Export published and approved sheets to a CSV that opens in Excel, or to a PDF with the tables. Drafts are never included. Every export, including each PDF an encoder exports from a sheet, is kept below with who made it and when, so it can be downloaded again.</p>
         <div className="export-form">
           <label>What
             <select value={kind} onChange={(e) => setKind(e.target.value as ExportEntry["kind"])}>
               <option value="summary">Sheet totals (one row per sheet)</option>
-              <option value="lines">All lines (expenses, sales, cash in, withdrawals)</option>
+              <option value="lines">All lines (expenses, sales, deposits, withdrawals)</option>
+              <option value="pdf">Sheet PDF (one page per sheet, with the tables)</option>
             </select>
           </label>
           <label>From<input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>

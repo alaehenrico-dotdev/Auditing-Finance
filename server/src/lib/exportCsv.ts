@@ -1,6 +1,6 @@
 import type { ReportDto } from "./reportDto.js";
 
-export const EXPORT_KINDS = ["summary", "lines"] as const;
+export const EXPORT_KINDS = ["summary", "lines", "pdf"] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 
 type Cell = string | number;
@@ -41,6 +41,7 @@ export function lineRows(sheets: ReportDto[]): Cell[][] {
   return rows;
 }
 
-export const buildRows = (kind: ExportKind, sheets: ReportDto[]) => (kind === "summary" ? summaryRows(sheets) : lineRows(sheets));
+export const buildRows = (kind: "summary" | "lines", sheets: ReportDto[]) => (kind === "summary" ? summaryRows(sheets) : lineRows(sheets));
 
-export const exportFileName = (kind: ExportKind, from: string, to: string) => `finance-${kind === "summary" ? "sheets" : "lines"}-${from}_to_${to}.csv`;
+const NAMES = { summary: "sheets", lines: "lines", pdf: "sheets" } as const;
+export const exportFileName = (kind: ExportKind, from: string, to: string) => `finance-${NAMES[kind]}-${from}${from === to ? "" : `_to_${to}`}.${kind === "pdf" ? "pdf" : "csv"}`;

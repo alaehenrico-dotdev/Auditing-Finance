@@ -1,6 +1,6 @@
 import { overdueBefore } from "./lib/overdue";
 import { browserSave } from "./lib/pcCopy";
-import type { AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, RestoreResult, AuditEntry, AuditFacets, ExportEntry, FormPrintPage } from "./types";
+import type { FlowReport, AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, RestoreResult, AuditEntry, AuditFacets, ExportEntry, FormPrintPage } from "./types";
 
 import type { SlipKind } from "./lib/slips";
 
@@ -120,6 +120,7 @@ export const api = {
   auditLog: (f: Record<string, string>, offset: number, limit: number) =>
     request<{ total: number; events: AuditEntry[] }>("GET", `/audit?${new URLSearchParams({ ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)), offset: String(offset), limit: String(limit) })}`),
   auditFacets: () => request<AuditFacets>("GET", "/audit/facets"),
+  flow: (from: string, to: string) => request<FlowReport>("GET", `/flow?from=${from}&to=${to}`),
   exportsList: (offset: number, limit: number) => request<{ total: number; exports: ExportEntry[] }>("GET", `/exports?offset=${offset}&limit=${limit}`),
   createExport: (o: { kind: string; from: string; to: string }) => request<{ export: ExportEntry }>("POST", "/exports", o),
   /** Fetches a stored export with the sign-in token (a plain link cannot send it). */
@@ -129,6 +130,14 @@ export const api = {
     try { res = await fetch(`/api/exports/${e.id}/download`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }); } catch { throw new NetworkError(); }
     if (!res.ok) throw new ApiError("Could not download that export.", res.status);
     browserSave(await res.blob(), e.fileName);
+  },
+  /** Builds the sheet as a PDF on the server, which also records the export in the history. */
+  exportSheetPdf: async (id: number) => {
+    const token = getToken();
+    let res: Response;
+    try { res = await fetch(`/api/reports/${id}/pdf`, { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {} }); } catch { throw new NetworkError(); }
+    if (!res.ok) throw new ApiError("Could not export the PDF.", res.status);
+    return res.blob();
   },
   backups: () => request<{ backups: BackupFile[]; restoring: boolean }>("GET", "/backups"),
   createBackup: (receipts = true) => request<{ backup: BackupFile & { receipts: number; missingReceipts: number } }>("POST", "/backups", { receipts }),

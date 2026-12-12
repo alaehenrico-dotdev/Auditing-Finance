@@ -6,6 +6,7 @@ import { UpdateNotice } from "./UpdateNotice";
 import { AdminHome } from "./pages/AdminHome";
 import { AdminDashboard } from "./pages/AdminDashboard";
 import { Exports } from "./pages/Exports";
+import { Monitoring } from "./pages/Monitoring";
 import { AuditLog } from "./pages/AuditLog";
 import { EncoderHome } from "./pages/EncoderHome";
 import { ChangePassword } from "./pages/ChangePassword";
@@ -47,6 +48,7 @@ function AppRoutes() {
           <Route element={<Shell role="ADMIN" />}>
             <Route path="/admin" element={<AdminHome />} />
             <Route path="/admin/dashboard" element={<AdminDashboard />} />
+            <Route path="/admin/monitoring" element={<Monitoring />} />
             <Route path="/admin/exports" element={<Exports />} />
             <Route path="/admin/audit" element={<AuditLog />} />
             <Route path="/admin/reports/:id" element={<SheetPage />} />

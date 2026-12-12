@@ -149,7 +149,20 @@ export interface ReportSummary {
 
 export interface AuditEntry { id: number; at: string; by: string; username: string; action: string; entity: string; entityId: number; detail: unknown }
 export interface AuditFacets { users: { id: number; name: string }[]; actions: string[] }
-export interface ExportEntry { id: number; kind: "summary" | "lines"; from: string; to: string; fileName: string; rows: number; size: number; at: string; by: string }
+export interface FlowRow { id: number; date: string; status: Status; starting: string; cashBenta: string; cashIn: string; gastos: string; sukli: string; withdrawn: string; expected: string; received: string | null; variance: string | null; carryGap: string | null;
+  totalBenta: string; nonCashBenta: string; preparedBy: string; approvedBy: string | null; publishedAt: string | null; approvedAt: string | null;
+  pending: { count: number; amount: string };
+  deposits: { source: string; amount: string; at: string | null; by: string | null }[];
+  withdrawals: { amount: string; reason: string; at: string; by: string; voidedAt: string | null; voidReason: string }[];
+}
+export interface FlowReport {
+  rows: FlowRow[];
+  totals: { cashBenta: string; cashIn: string; gastos: string; sukli: string; withdrawn: string; variance: string };
+  issues: { id: number; date: string; text: string }[];
+  opening: string;
+  closing: string | null;
+}
+export interface ExportEntry { id: number; kind: "summary" | "lines" | "pdf"; from: string; to: string; fileName: string; rows: number; size: number; at: string; by: string }
 export interface AuditEvent { id: number; action: string; by: string; at: string; detail: Record<string, unknown> | null }
 
 /** An expense still waiting for the person to remit, as listed across all sheets. */
