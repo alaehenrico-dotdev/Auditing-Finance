@@ -56,6 +56,9 @@
   .ps-sum .big { margin-top: 4px; padding: 5px 6px; border: 1.5px solid #000; background: #efefef; font-size: 12px; }
   .ps-sum .big dt, .ps-sum .big dd { font-size: 12px; font-weight: 800; }
 
+  .ps-denoms { break-inside: avoid; width: 88mm; margin-left: auto; }
+  .ps-denoms .den, .ps-denoms .eq { text-align: right; font-weight: 700; }
+  .ps-denoms td { height: 5.5mm; border: .5px solid #777; }
   .ps-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; padding-top: 5px; border-top: .5px solid #777; font-size: 9.5px; color: #333; }
 }
 

@@ -39,6 +39,9 @@ interface Props {
  * only thing on the page, whichever layout the person is using. Built from the same figures as the screen, never from the
  * form fields, so it always matches what is saved.
  */
+/** Peso bills and coins counted by hand when the money is handed over. */
+const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
+
 export function PrintSheet(p: Props) {
   const { report: r, totals: t } = p;
   const day = DAYS[new Date(r.reportDate + "T00:00:00").getDay()];
@@ -191,6 +194,14 @@ export function PrintSheet(p: Props) {
           </dl>
           {r.receivedCash !== null && <p className="ps-note">{r.varianceNote}</p>}
         </div>
+      </section>
+
+      <section className="ps-section ps-denoms">
+        <table className="ps-table">
+          <thead><tr><th colSpan={2}>Money remitted</th><th>Total</th></tr></thead>
+          <tbody>{DENOMINATIONS.map((d) => <tr key={d}><td className="den">{d} x</td><td className="eq">=</td><td /></tr>)}</tbody>
+          <tfoot><tr><td colSpan={2} className="eq">TOTAL:</td><td /></tr></tfoot>
+        </table>
       </section>
 
       <footer className="ps-foot">
