@@ -68,6 +68,12 @@ export function Monitoring() {
             {data.issues.length > 0 && (
               <ul className="flow-issues">{data.issues.map((i, n) => <li key={n}><Link to={`/admin/reports/${i.id}`}>{longDate(i.date)}</Link> {i.text}</li>)}</ul>
             )}
+            {data.exceptions.length > 0 && (
+              <div className="flow-exceptions">
+                <h3>To review <small>{data.exceptions.length} item{data.exceptions.length > 1 ? "s" : ""} from the audit trail</small></h3>
+                <ul>{data.exceptions.map((x, n) => <li key={n}><Link to={`/admin/reports/${x.id}`}>{longDate(x.date)}</Link> {x.text} <small>{stamp(x.at)}</small></li>)}</ul>
+              </div>
+            )}
             {data.rows.length > 0 && (
               <div className="scroll">
                 <table className="list flow-table">

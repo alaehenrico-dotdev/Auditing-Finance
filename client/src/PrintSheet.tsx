@@ -19,6 +19,8 @@ const used = (l: { name: string; amount: string }) => l.name.trim() !== "" || to
 
 interface Props {
   report: ReportDto;
+  /** The name typed in when printing; it replaces the sheet's own Prepared by. */
+  preparedBy?: string;
   branch: string;
   timeStart: string;
   timeEnd: string;
@@ -170,7 +172,7 @@ export function PrintSheet(p: Props) {
           <h2>Remarks</h2>
           <div className="ps-remarks-box">{p.remarks}</div>
         </div>
-        <div>
+        <div className="ps-sumcol">
           <h2>Cash summary</h2>
           <dl className="ps-sum">
             {t.allowance !== 0 && <div><dt>Starting cash</dt><dd>{peso(t.allowance)}</dd></div>}
@@ -194,19 +196,19 @@ export function PrintSheet(p: Props) {
           </dl>
           {r.receivedCash !== null && <p className="ps-note">{r.varianceNote}</p>}
         </div>
-      </section>
-
-      <section className="ps-section ps-denoms">
+      <div className="ps-denoms">
         <table className="ps-table">
           <thead><tr><th colSpan={2}>Money remitted</th><th>Total</th></tr></thead>
           <tbody>{DENOMINATIONS.map((d) => <tr key={d}><td className="den">{d} x</td><td className="eq">=</td><td /></tr>)}</tbody>
           <tfoot><tr><td colSpan={2} className="eq">TOTAL:</td><td /></tr></tfoot>
         </table>
+      </div>
       </section>
+
 
       <footer className="ps-foot">
         <span>Status: <strong>{r.status}</strong> · Printed <span ref={stamp} /></span>
-        <span>Prepared by: <strong>{r.preparedBy.name}</strong></span>
+        <span>Prepared by: <strong>{p.preparedBy || r.preparedBy.name}</strong></span>
         <span>Approved by: <strong>{r.approvedBy?.name ?? "________________"}</strong>{r.approvedAt ? ` · ${new Date(r.approvedAt).toLocaleString("en-PH")}` : ""}</span>
       </footer>
     </section>

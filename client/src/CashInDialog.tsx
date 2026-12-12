@@ -3,7 +3,7 @@ import { Icon } from "./Icon";
 import { Spinner } from "./Loader";
 import { toCents } from "./lib/money";
 
-export type CashInInput = { name: string; note: string; amount: string };
+export type CashInInput = { name: string; note: string; amount: string; passcode: string };
 
 interface Props {
   /** Resolves to an error message to show, or null when it worked. */
@@ -16,9 +16,10 @@ export function CashInDialog({ onSubmit, onClose }: Props) {
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
   const [amount, setAmount] = useState("");
+  const [passcode, setPasscode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const ready = name.trim().length >= 2 && toCents(amount) > 0 && !busy;
+  const ready = name.trim().length >= 2 && toCents(amount) > 0 && passcode.length > 0 && !busy;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) onClose(); };
@@ -31,9 +32,9 @@ export function CashInDialog({ onSubmit, onClose }: Props) {
     if (!ready) return;
     setBusy(true);
     setError("");
-    const problem = await onSubmit({ name: name.trim(), note: note.trim(), amount });
+    const problem = await onSubmit({ name: name.trim(), note: note.trim(), amount, passcode });
     setBusy(false);
-    if (problem) setError(problem); else onClose();
+    if (problem) { setError(problem); setPasscode(""); } else onClose();
   };
 
   return (
@@ -55,6 +56,10 @@ export function CashInDialog({ onSubmit, onClose }: Props) {
         <label className="field">
           <span>Note (optional)</span>
           <input value={note} maxLength={191} onChange={(e) => setNote(e.target.value)} autoComplete="off" />
+        </label>
+        <label className="field">
+          <span>Passcode</span>
+          <input type="password" value={passcode} onChange={(e) => setPasscode(e.target.value)} autoComplete="off" />
         </label>
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="dialog-actions">

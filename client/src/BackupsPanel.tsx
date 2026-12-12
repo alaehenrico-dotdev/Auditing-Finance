@@ -39,6 +39,25 @@ export function BackupsPanel() {
   const [restoring, setRestoring] = useState(false);
   const [done, setDone] = useState<RestoreResult | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetPw, setResetPw] = useState("");
+  const [resetWord, setResetWord] = useState("");
+  const [resetting, setResetting] = useState(false);
+  const [resetDone, setResetDone] = useState<{ counts: Record<string, number>; backup: string } | null>(null);
+  const reset = async () => {
+    setResetting(true);
+    try {
+      setResetDone(await api.resetSystem(resetPw));
+      setResetOpen(false); setResetPw(""); setResetWord("");
+      toast.ok("Fresh start done. Reloading…");
+      // Reload so no sheet, list or count from before the reset stays on screen. Sign-in is kept.
+      window.setTimeout(() => window.location.reload(), 1500);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "The reset failed. Nothing was changed.");
+    } finally {
+      setResetting(false);
+    }
+  };
 
   const load = useCallback(() => {
     api.backups().then((r) => { setFiles(r.backups); setError(""); }).catch((e) => setError(e instanceof Error ? e.message : "Could not load backups."));
@@ -127,7 +146,7 @@ export function BackupsPanel() {
             {done.fromOlderVersion && <> This backup is from an older version of the system; anything added since then starts with its default value.</>}
             {done.restoredReceipts > 0 && <> {done.restoredReceipts} receipt file(s) were put back.</>}
             {done.missingReceipts > 0 && <> {done.missingReceipts} receipt record(s) still have no file: the backup did not hold them.</>}
-            {" "}The undo copy is {done.safetyBackup}. {done.counts.User ? "Accounts and passwords are now the backup's, so you may need to sign in again." : "Accounts were left as they are."}
+            {" "}The undo copy is {done.safetyBackup}. Accounts and passwords were left as they are.
           </div>
         )}
         <div className="open-row">
@@ -142,6 +161,22 @@ export function BackupsPanel() {
             <div className="open-row">
               <button className="danger solid" disabled={!ready} aria-busy={restoring} onClick={() => void restore()}>{restoring ? <><Spinner />Restoring…</> : <><Icon name="reopen" />Restore this backup</>}</button>
               <button className="ghost dark" disabled={restoring} onClick={() => { setPick(null); setPassword(""); setConfirm(""); }}>Cancel</button>
+            </div>
+          </div>
+        )}
+      </section>}
+
+      {isAdmin && <section className="settings-group">
+        <h3 className="bk-h">Fresh start <small>clears every sheet so you can begin again</small></h3>
+        <p className="muted small">Removes all sheets, expenses, sales, deposits, withdrawals and receipt records. Accounts, settings, the withdraw passcode, slip numbers, exports and the audit log stay. Receipt files are never deleted. A full backup is made first, and restoring it undoes the reset.</p>
+        {resetDone && <div className="banner" role="status"><strong>Reset done.</strong> Cleared {resetDone.counts.sheets} sheet(s). The undo copy is {resetDone.backup}.</div>}
+        {!resetOpen ? <div className="open-row"><button className="danger" onClick={() => { setResetOpen(true); setResetDone(null); }}><Icon name="x" />Reset the system…</button></div> : (
+          <div className="bk-confirm">
+            <label className="field"><span>Your password</span><input type="password" autoComplete="current-password" value={resetPw} onChange={(e) => setResetPw(e.target.value)} /></label>
+            <label className="field"><span>Type RESET to confirm</span><input value={resetWord} onChange={(e) => setResetWord(e.target.value)} autoComplete="off" spellCheck={false} /></label>
+            <div className="open-row">
+              <button className="danger solid" disabled={!resetPw || resetWord !== "RESET" || resetting} aria-busy={resetting} onClick={() => void reset()}>{resetting ? <><Spinner />Resetting…</> : <><Icon name="x" />Clear everything</>}</button>
+              <button className="ghost dark" disabled={resetting} onClick={() => { setResetOpen(false); setResetPw(""); setResetWord(""); }}>Cancel</button>
             </div>
           </div>
         )}

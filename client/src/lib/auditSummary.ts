@@ -18,8 +18,10 @@ export function auditSummary(action: string, detail: unknown): string[] {
   switch (action) {
     case "CREATE": add(str(d.date) && `Sheet for ${d.date}`); break;
     case "SAVE":
-      add(`${plural(num(d.expenses), "expense")}, ${plural(num(d.incomes), "sale")}, ${plural(num(d.cashIns), "deposit")}`);
+      add(`${plural(num(d.expenses), "expense")}, ${plural(num(d.incomes), "sale")}`);
       add(`Money Remit ${peso(d.moneyRemit)} · Sukli ${peso(d.sukli)}`);
+      if (Array.isArray(d.changes)) d.changes.forEach((c) => add(str(c)));
+      add(num(d.moreChanges) > 0 && `…and ${num(d.moreChanges)} more changes`);
       break;
     case "LIQUIDATE":
       add(`${who(d)}: spent ${peso(d.liquidated)} of ${peso(d.amount)}`);
@@ -67,6 +69,13 @@ export function auditSummary(action: string, detail: unknown): string[] {
     case "BACKUP":
       add(`${str(d.name)} · ${d.withReceipts ? "with receipts" : "database only"} · ${size(num(d.size))}`);
       add(d.missingReceipts ? `${plural(num(d.missingReceipts), "receipt file")} missing from disk` : "");
+      break;
+    case "OPENING":
+      add(`Starting cash ${peso(d.from)} -> ${peso(d.to)}`);
+      break;
+    case "RESET":
+      add(`Cleared ${plural(num(d.sheets), "sheet")}, ${plural(num(d.expenses), "expense")}, ${plural(num(d.sales), "sale")}, ${plural(num(d.deposits), "deposit")}, ${plural(num(d.withdrawals), "withdrawal")}`);
+      add(str(d.backup) && `Undo copy: ${d.backup}`);
       break;
     case "RESTORE":
       add(str(d.source) && `From ${d.source}`);

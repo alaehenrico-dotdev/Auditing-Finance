@@ -20,7 +20,10 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
+const STATUS_FILTERS = [["", "All"], ["DRAFT", "Draft"], ["RETURNED", "Returned"], ["PUBLISHED", "Published"], ["APPROVED", "Approved"]] as const;
+
 export function EncoderHome() {
+  const [status, setStatus] = useState("");
   const nav = useNavigate();
   const [date, setDate] = useState(today);
   const [error, setError] = useState("");
@@ -34,9 +37,9 @@ export function EncoderHome() {
 
   // One page at a time. No connection: the same page as last seen on this device, so sheets can still be opened.
   const fetchPage = useCallback(async (offset: number, limit: number): Promise<ReportPage> => {
-    const key = `sheets:${offset}:${limit}`;
+    const key = `sheets:${status}:${offset}:${limit}`;
     try {
-      const r = await api.list({ offset, limit });
+      const r = await api.list({ status: status || undefined, offset, limit });
       rememberList(uid, key, r);
       setOffline(false);
       return r;
@@ -46,7 +49,7 @@ export function EncoderHome() {
       setOffline(true);
       return last;
     }
-  }, [uid]);
+  }, [uid, status]);
   const list = usePagedList(fetchPage, 10);
   const rows = list.data?.reports ?? null;
 
@@ -105,8 +108,11 @@ export function EncoderHome() {
       )}
       <section className={`card ${needsAttention.length > 0 ? "has-tab" : ""}`}>
         <h2>My sheets</h2>
+        <div className="sheet-filters" role="group" aria-label="Filter sheets by status">
+          {STATUS_FILTERS.map(([id, label]) => <button key={id} type="button" className={`hist-chip ${status === id ? "on" : ""}`} aria-pressed={status === id} onClick={() => setStatus(id)}>{label}</button>)}
+        </div>
         {list.error && <p className="form-error" role="alert">{list.error}</p>}
-        {rows === null ? list.error ? null : <ListSkeleton /> : <ReportTable rows={rows} base="/reports" />}
+        {rows === null ? list.error ? null : <ListSkeleton /> : rows.length === 0 && status ? <p className="empty">No {status.toLowerCase()} sheets.</p> : <ReportTable rows={rows} base="/reports" />}
         <Pager page={list.page} pageSize={list.pageSize} total={list.total} loading={list.loading} onPage={list.goToPage} onPageSize={list.setPageSize} label="My sheets pages" />
       </section>
       </div>

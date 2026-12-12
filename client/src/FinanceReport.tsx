@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link } from "react-router-dom";
 import { BgIcon, Icon } from "./Icon";
 import { Field, Sign } from "./SheetParts";
@@ -233,29 +234,6 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   // Remitted cards fold open and shut; the first one starts open.
   const [remOpen, setRemOpen] = useState<Record<number, boolean>>({});
   const remPage = useLocalPage(doneLines.length);
-  // Cards layout: when the input card leaves a big empty space above the sign-off, History moves into it.
-  const cardsRef = useRef<HTMLDivElement>(null);
-  const [histWide, setHistWide] = useState(false);
-  const wideKey = [deckRaw.length, expenses.length, incomes.length, cashIns.length, doneLines.length].join(":");
-  useLayoutEffect(() => {
-    const el = cardsRef.current;
-    if (!el) return;
-    const measure = () => {
-      // Measure in the normal arrangement so the answer never depends on the previous one.
-      const had = el.classList.contains("hist-wide");
-      el.classList.remove("hist-wide");
-      const input = el.querySelector<HTMLElement>(":scope > .input-card");
-      const sign = el.querySelector<HTMLElement>(":scope > .cards-sign");
-      const twoUp = window.matchMedia("(min-width: 1100px)").matches;
-      const gap = input && sign && twoUp ? sign.getBoundingClientRect().top - input.getBoundingClientRect().bottom : 0;
-      const want = gap >= 320;
-      if (want && had) el.classList.add("hist-wide");
-      setHistWide(want);
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [wideKey, pos]);
   // Smart search on the Remitted cards: every word must match somewhere (name, slip #, item, note, amount, receipts).
   const [remQ, setRemQ] = useState("");
   const remRows = useMemo(() => {
@@ -393,16 +371,28 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
 
   /** Print or save as PDF. The file name the browser suggests is the sheet's date. */
   const [exporting, setExporting] = useState(false);
+  const [preparedBy, setPreparedBy] = useState("");
+  /** Print and PDF both ask who prepared the sheet; the name typed here is the one on the paper. */
+  const askPreparedBy = () => dialog.ask({
+    title: "Prepared by", message: "This name is printed on the sheet.", label: "Prepared by", minLength: 2,
+    initial: preparedBy || report.preparedBy.name, confirmLabel: "Continue", icon: "print",
+  });
   const exportPdf = async () => {
+    const name = await askPreparedBy();
+    if (!name) return;
+    setPreparedBy(name);
     setExporting(true);
     try {
-      browserSave(await api.exportSheetPdf(report.id), `finance-sheets-${report.reportDate}.pdf`);
+      browserSave(await api.exportSheetPdf(report.id, name), `finance-sheets-${report.reportDate}.pdf`);
       toast.ok("PDF exported. It is kept in the Exports history.");
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not export the PDF."); } finally { setExporting(false); }
   };
   const printSheet = async () => {
     // Save what is on screen first, so the paper and the stored sheet say the same thing. Offline, the print still goes ahead.
+    const name = await askPreparedBy();
+    if (!name) return;
     if (!readOnly && (dirty || auto.state === "saving")) await auto.flush();
+    flushSync(() => setPreparedBy(name));
     const prev = document.title;
     document.title = `Finance Report ${report.reportDate}`;
     const restore = () => { document.title = prev; window.removeEventListener("afterprint", restore); };
@@ -686,15 +676,15 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const historyItems: HistItem[] = layout !== "cards" ? [] : deck.map((d, p) => {
     if (d.kind === "e") {
       const r = expenses[d.idx];
-      return { date: r.date || report.reportDate, p, kind: "e", status: r.status === "DONE" ? "done" : "pending", late: r.status !== "DONE" && toCents(r.amount) !== 0 && dueState(r.date || report.reportDate).kind === "late", name: r.name, slip: r.status === "DONE" && r.slip ? r.slip.number : r.receiptNo, amount: money(toCents(r.amount)), sub: CATEGORY_LABEL[r.category], extra: "" };
+      return { date: r.date || report.reportDate, p, kind: "e", status: r.status === "DONE" ? "done" : "pending", late: r.status !== "DONE" && toCents(r.amount) !== 0 && dueState(r.date || report.reportDate).kind === "late", name: r.name, slip: r.status === "DONE" && r.slip ? r.slip.number : r.receiptNo, amount: money(toCents(r.amount)), sub: CATEGORY_LABEL[r.category], extra: "", canRemove: !readOnly && r.status !== "DONE" };
     }
     if (d.kind === "c") {
       const c = cashIns[d.idx];
-      return { date: report.reportDate, p, kind: "c", status: "cash", late: false, name: c.name, slip: "", amount: money(toCents(c.amount)), sub: c.note, extra: "" };
+      return { date: report.reportDate, p, kind: "c", status: "cash", late: false, name: c.name, slip: "", amount: money(toCents(c.amount)), sub: c.note, extra: "", canRemove: false };
     }
     if (d.kind === "s") return { date: report.reportDate, p, kind: "s", status: "cash", late: false, name: "Starting cash", slip: "", amount: money(t.allowance), sub: report.startingCarried ? "From the previous day" : "Opening cash", extra: "" };
     const r = incomes[d.idx];
-    return { date: r.date || report.reportDate, p, kind: "i", status: "sale", late: false, name: r.name, slip: "", amount: money(toCents(r.amount)), sub: [r.area, r.vehicle, PAYMENT_LABEL[r.paymentType]].filter(Boolean).join(" · "), extra: r.ref };
+    return { date: r.date || report.reportDate, p, kind: "i", status: "sale", late: false, name: r.name, slip: "", amount: money(toCents(r.amount)), sub: [r.area, r.vehicle, PAYMENT_LABEL[r.paymentType]].filter(Boolean).join(" · "), extra: r.ref, pend: isPendingIncome(r), canRemove: !readOnly && !frozenInc(r) };
   });
   const deckCard = layout !== "cards" ? null : (
     <section className="input-card deck" aria-label="Input">
@@ -722,10 +712,10 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
         </div>
       </div>
       <div className="deck-totals no-print">
-        <span>Total Gastos <strong>{money(t.totalGastos)}</strong> {showStatus && <em title={`Done ${money(doneCents)}`}>Pending {money(pendingCents)}</em>}</span>
-        <span>Total Benta <strong>{money(t.totalBenta)}</strong></span>
-        {t.cashIn !== 0 && <span>Deposit <strong>{money(t.cashIn)}</strong></span>}
-        <span className="muted">{deck.length} slip(s){showStatus && pendingCount > 0 ? ` · ${pendingCount} pending` : ""}</span>
+        <div className="dt-stat gastos"><small>Total Gastos</small><strong>{money(t.totalGastos)}</strong>{showStatus && <em title={`Done ${money(doneCents)}`}>Pending {money(pendingCents)}</em>}</div>
+        <div className="dt-stat benta"><small>Total Benta</small><strong>{money(t.totalBenta)}</strong></div>
+        {t.cashIn !== 0 && <div className="dt-stat deposit"><small>Deposit</small><strong>{money(t.cashIn)}</strong></div>}
+        <div className="dt-count"><strong>{deck.length}</strong> slip(s){showStatus && pendingCount > 0 ? <> · <b>{pendingCount}</b> pending</> : ""}</div>
       </div>
     </section>
   );
@@ -933,16 +923,16 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
 
       {doneInc !== null && incomes[doneInc]?.id && <IncomeDoneDialog name={incomes[doneInc].name} estimated={incomes[doneInc].estimated} reportId={report.id} lineId={incomes[doneInc].id!} proofs={incomes[doneInc].proofs ?? []} onProofs={(p) => setIncomes((prev) => prev.map((r) => (r.id === incomes[doneInc].id ? { ...r, proofs: p } : r)))} onClose={() => setDoneInc(null)} onConfirm={finishIncome} />}
 
-      <PrintSheet report={report} branch={branch} timeStart={timeStart} timeEnd={timeEnd} otApproved={otApproved} otBy={otBy} expenses={expenses} incomes={incomes} cashIns={cashIns} totals={t} remarks={remarks} showStatus={showStatus} pendingCents={pendingCents} />
+      <PrintSheet preparedBy={preparedBy} report={report} branch={branch} timeStart={timeStart} timeEnd={timeEnd} otApproved={otApproved} otBy={otBy} expenses={expenses} incomes={incomes} cashIns={cashIns} totals={t} remarks={remarks} showStatus={showStatus} pendingCents={pendingCents} />
 
       <div className="fr-sheet">
       <RowPeek />
         {layout === "cards" ? (
-          <div ref={cardsRef} className={`cards-layout ${showStatus ? "" : "no-remit"} ${histWide ? "hist-wide" : ""}`}>
+          <div className={`cards-layout ${showStatus ? "" : "no-remit"}`}>
             {deckCard}
             {showStatus && <div className="cards-remitted">{remittedCards}</div>}
             <div className="cards-cash">{cashCard}</div>
-            <HistoryCards withStatus={showStatus} items={historyItems} current={cur} onPick={setPos} onAudit={onHistory} />
+            <HistoryCards withStatus={showStatus} items={historyItems} current={cur} onPick={setPos} onAudit={onHistory} onRemove={removeSlot} />
             <div className="cards-sign">{signoffCard}</div>
           </div>
         ) : (

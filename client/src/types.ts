@@ -159,6 +159,7 @@ export interface FlowReport {
   rows: FlowRow[];
   totals: { cashBenta: string; cashIn: string; gastos: string; sukli: string; withdrawn: string; variance: string };
   issues: { id: number; date: string; text: string }[];
+  exceptions: { id: number; date: string; at: string; text: string }[];
   opening: string;
   closing: string | null;
 }
