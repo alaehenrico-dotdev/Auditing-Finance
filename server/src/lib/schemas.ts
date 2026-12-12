@@ -148,3 +148,10 @@ export const voidWithdrawalBody = z.object({ reason: text(191).min(3, "Say why i
 
 /** Set or change the shared passcode. Allowed with the current passcode, or (admin) with their own account password. */
 export const changePasscodeBody = z.object({ newPasscode: passcode, currentPasscode: z.string().optional(), password: z.string().optional() });
+
+/** A week or month to print or export: inclusive dates, at most a year apart. */
+const calendarDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-12-31.").refine((v) => new Date(`${v}T00:00:00.000Z`).toISOString().slice(0, 10) === v, "That date does not exist.");
+export const periodRange = z.object({ from: calendarDay, to: calendarDay })
+  .refine((b) => b.from <= b.to, { message: "The start date is after the end date." })
+  .refine((b) => (Date.parse(b.to) - Date.parse(b.from)) / 86_400_000 < 366, { message: "Choose at most 366 days." });
+export const periodPdfBody = periodRange.and(z.object({ preparedBy: z.string().trim().min(1, "Enter the name for Prepared by.").max(60) }));

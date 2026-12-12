@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBody, dropBlankLines, publishProblems, saveBody , cashInBody } from "./schemas.js";
+import { createBody, dropBlankLines, publishProblems, saveBody , cashInBody, periodPdfBody, periodRange } from "./schemas.js";
 
 const base = {
   otApproved: false,
@@ -101,5 +101,21 @@ describe("admin cash in", () => {
     expect(cashInBody.safeParse({ name: "", amount: "500", passcode: "1234" }).success).toBe(false);
     expect(cashInBody.safeParse({ name: "Admin float", amount: "0", passcode: "1234" }).success).toBe(false);
     expect(cashInBody.safeParse({ name: "Admin float", amount: "500" }).success).toBe(false); // no passcode
+  });
+});
+
+describe("period range", () => {
+  it("accepts a week and a month", () => {
+    expect(periodRange.safeParse({ from: "2026-12-07", to: "2026-12-13" }).success).toBe(true);
+    expect(periodRange.safeParse({ from: "2026-12-01", to: "2026-12-31" }).success).toBe(true);
+  });
+  it("refuses a backwards, impossible or over-long range", () => {
+    expect(periodRange.safeParse({ from: "2026-12-13", to: "2026-12-07" }).success).toBe(false);
+    expect(periodRange.safeParse({ from: "2026-02-30", to: "2026-03-01" }).success).toBe(false);
+    expect(periodRange.safeParse({ from: "2025-01-01", to: "2026-12-31" }).success).toBe(false);
+  });
+  it("needs a Prepared by name for the PDF", () => {
+    expect(periodPdfBody.safeParse({ from: "2026-12-07", to: "2026-12-13", preparedBy: "Ana" }).success).toBe(true);
+    expect(periodPdfBody.safeParse({ from: "2026-12-07", to: "2026-12-13", preparedBy: "  " }).success).toBe(false);
   });
 });

@@ -28,6 +28,8 @@ import { SettleDialog } from "./SettleDialog";
 import { depositLabel, depositWhen } from "./lib/deposits";
 import { SETTLE_ENABLED } from "./lib/features";
 import { CATEGORY_LABEL, PAYMENT_LABEL } from "./lib/labels";
+import { PeriodDialog, type PeriodChoice } from "./PeriodDialog";
+import { PrintPeriod } from "./PrintPeriod";
 import { PrintSheet } from "./PrintSheet";
 import { useDialog } from "./Dialogs";
 import { useToast } from "./Toaster";
@@ -372,30 +374,37 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   /** Print or save as PDF. The file name the browser suggests is the sheet's date. */
   const [exporting, setExporting] = useState(false);
   const [preparedBy, setPreparedBy] = useState("");
-  /** Print and PDF both ask who prepared the sheet; the name typed here is the one on the paper. */
-  const askPreparedBy = () => dialog.ask({
-    title: "Prepared by", message: "This name is printed on the sheet.", label: "Prepared by", minLength: 2,
-    initial: preparedBy || report.preparedBy.name, confirmLabel: "Continue", icon: "print",
-  });
+  const [periodSheets, setPeriodSheets] = useState<ReportDto[] | null>(null);
+  const [asking, setAsking] = useState<{ kind: "print" | "pdf"; done: (c: PeriodChoice | null) => void } | null>(null);
+  /** Print and PDF both ask what to include (this day, a week, a month) and who prepared it; that name is the one on the paper. */
+  const askPeriod = (kind: "print" | "pdf") => new Promise<PeriodChoice | null>((done) => setAsking({ kind, done }));
+  const closeAsk = (c: PeriodChoice | null) => { asking?.done(c); setAsking(null); };
   const exportPdf = async () => {
-    const name = await askPreparedBy();
-    if (!name) return;
-    setPreparedBy(name);
+    const c = await askPeriod("pdf");
+    if (!c) return;
+    setPreparedBy(c.preparedBy);
     setExporting(true);
     try {
-      browserSave(await api.exportSheetPdf(report.id, name), `finance-sheets-${report.reportDate}.pdf`);
+      const { from, to } = c.period;
+      browserSave(c.scope === "day" ? await api.exportSheetPdf(report.id, c.preparedBy) : await api.exportPeriodPdf(from, to, c.preparedBy), c.scope === "day" ? `finance-sheets-${report.reportDate}.pdf` : `finance-sheets-${from}_to_${to}.pdf`);
       toast.ok("PDF exported. It is kept in the Exports history.");
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not export the PDF."); } finally { setExporting(false); }
   };
   const printSheet = async () => {
-    // Save what is on screen first, so the paper and the stored sheet say the same thing. Offline, the print still goes ahead.
-    const name = await askPreparedBy();
-    if (!name) return;
-    if (!readOnly && (dirty || auto.state === "saving")) await auto.flush();
-    flushSync(() => setPreparedBy(name));
+    const c = await askPeriod("print");
+    if (!c) return;
+    let sheets: ReportDto[] | null = null;
+    if (c.scope === "day") {
+      // Save what is on screen first, so the paper and the stored sheet say the same thing. Offline, the print still goes ahead.
+      if (!readOnly && (dirty || auto.state === "saving")) await auto.flush();
+    } else {
+      try { sheets = (await api.sheetsInPeriod(c.period.from, c.period.to)).reports; } catch (e) { toast.error(e instanceof Error ? e.message : "Could not load those sheets."); return; }
+      if (!sheets.length) { toast.error("No published or approved sheets in that period."); return; }
+    }
+    flushSync(() => { setPreparedBy(c.preparedBy); setPeriodSheets(sheets); });
     const prev = document.title;
-    document.title = `Finance Report ${report.reportDate}`;
-    const restore = () => { document.title = prev; window.removeEventListener("afterprint", restore); };
+    document.title = c.scope === "day" ? `Finance Report ${report.reportDate}` : `Finance Report ${c.period.from} to ${c.period.to}`;
+    const restore = () => { document.title = prev; setPeriodSheets(null); window.removeEventListener("afterprint", restore); };
     window.addEventListener("afterprint", restore);
     window.print();
   };
@@ -923,7 +932,9 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
 
       {doneInc !== null && incomes[doneInc]?.id && <IncomeDoneDialog name={incomes[doneInc].name} estimated={incomes[doneInc].estimated} reportId={report.id} lineId={incomes[doneInc].id!} proofs={incomes[doneInc].proofs ?? []} onProofs={(p) => setIncomes((prev) => prev.map((r) => (r.id === incomes[doneInc].id ? { ...r, proofs: p } : r)))} onClose={() => setDoneInc(null)} onConfirm={finishIncome} />}
 
-      <PrintSheet preparedBy={preparedBy} report={report} branch={branch} timeStart={timeStart} timeEnd={timeEnd} otApproved={otApproved} otBy={otBy} expenses={expenses} incomes={incomes} cashIns={cashIns} totals={t} remarks={remarks} showStatus={showStatus} pendingCents={pendingCents} />
+      {asking && <PeriodDialog title={asking.kind === "print" ? "Print" : "Export PDF"} icon={asking.kind === "print" ? "print" : "download"} sheetDate={report.reportDate} initialName={preparedBy || report.preparedBy.name} onChoose={closeAsk} onClose={() => closeAsk(null)} />}
+
+      {periodSheets ? <PrintPeriod reports={periodSheets} preparedBy={preparedBy} /> : <PrintSheet preparedBy={preparedBy} report={report} branch={branch} timeStart={timeStart} timeEnd={timeEnd} otApproved={otApproved} otBy={otBy} expenses={expenses} incomes={incomes} cashIns={cashIns} totals={t} remarks={remarks} showStatus={showStatus} pendingCents={pendingCents} />}
 
       <div className="fr-sheet">
       <RowPeek />

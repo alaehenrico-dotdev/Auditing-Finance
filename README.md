@@ -24,6 +24,8 @@ npm run seed:dev                 # optional: demo sheets for a LOCAL database on
 | **Encoder** | Open the day's sheet, save drafts, publish to the admin. Fixes a sheet the admin returned. |
 | **Admin** | Sees published sheets only, plus a Dashboard (`/admin/dashboard`: sales, expenses, cash received vs expected, open cash advances, receipt gaps and recent activity). Approves, or returns with a reason. Can reopen an approved sheet with a reason. Also has a read-only **Audit log** (`/admin/audit`) of everything recorded, filterable by person, action and date (history of draft sheets stays hidden), and **Exports** (`/admin/exports`): CSV of sheet totals or every line for a date range, each kept in a history that can be downloaded again. Never edits lines, and cannot approve a sheet they prepared. |
 
+**Print and Export PDF** (on any sheet) first ask what to include: this day, a week (Monday to Sunday) or a month, and the Prepared by name that goes on the paper. A week or month is every published or approved sheet the person can see in that period (an encoder: their own), printed back to back with all the details of each daily report, or as one PDF that is kept in the Exports history.
+
 Lifecycle: `DRAFT -> PUBLISHED -> APPROVED`; the admin can send `PUBLISHED` or `APPROVED` back to `RETURNED`,
 and the encoder republishes. One sheet per date. Every step is written to the append-only audit log.
 

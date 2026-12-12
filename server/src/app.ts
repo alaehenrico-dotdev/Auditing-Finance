@@ -12,6 +12,7 @@ import { captureRouter } from "./routes/capture.js";
 import { exportsRouter } from "./routes/exports.js";
 import { flowRouter } from "./routes/flow.js";
 import { sheetPdfRouter } from "./routes/sheetPdf.js";
+import { periodRouter } from "./routes/period.js";
 import { health } from "./routes/health.js";
 import { dashboardRouter } from "./routes/dashboard.js";
 import { passcodeRouter } from "./routes/passcode.js";
@@ -34,6 +35,7 @@ export function createApp() {
   app.use("/api/auth", authRouter);
   // The phone side of QR receipt capture: no login, one random expiring token per line.
   app.use("/api/capture", captureRouter);
+  app.use("/api/reports", periodRouter);
   app.use("/api/reports", sheetPdfRouter);
   app.use("/api/reports", reportsRouter);
   app.use("/api/dashboard", dashboardRouter);
