@@ -6,6 +6,7 @@ import { config } from "./config.js";
 import type { NextFunction, Request, Response } from "express";
 import { auditRouter } from "./routes/audit.js";
 import { backupsRouter } from "./routes/backups.js";
+import { resetRouter } from "./routes/reset.js";
 import { authRouter } from "./routes/auth.js";
 import { captureRouter } from "./routes/capture.js";
 import { exportsRouter } from "./routes/exports.js";
@@ -40,6 +41,7 @@ export function createApp() {
   app.use("/api/form-prints", formPrintsRouter);
   app.use("/api/audit", auditRouter);
   app.use("/api/backups", backupsRouter);
+  app.use("/api/reset", resetRouter);
   app.use("/api/exports", exportsRouter);
   app.use("/api/flow", flowRouter);
   app.use("/api/passcode", passcodeRouter);

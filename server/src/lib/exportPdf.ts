@@ -27,11 +27,11 @@ function table(doc: PDFKit.PDFDocument, title: string, heads: string[], widths: 
   rows.forEach((r) => row(r, false));
 }
 
-function sheetPage(doc: PDFKit.PDFDocument, r: ReportDto) {
+function sheetPage(doc: PDFKit.PDFDocument, r: ReportDto, preparedBy?: string) {
   const w = doc.page.width - MARGIN * 2;
   doc.font("Helvetica-Bold").fontSize(14).text(`Ala Eh Product Ventures - Sheet ${r.reportDate}`, MARGIN, MARGIN);
   doc.font("Helvetica").fontSize(9)
-    .text(`${r.status} | Prepared by ${r.preparedBy.name}${r.approvedBy ? ` | Approved by ${r.approvedBy.name}` : ""}`, MARGIN);
+    .text(`${r.status} | Prepared by ${preparedBy ?? r.preparedBy.name}${r.approvedBy ? ` | Approved by ${r.approvedBy.name}` : ""}`, MARGIN);
   const t = r.totals;
   const sums: Row[] = [
     ["Starting cash", r.allowance], ["Total benta", t.totalBenta], ["Cash benta", t.cashBenta], ["Non-cash benta", t.nonCashBenta],
@@ -71,14 +71,14 @@ function denominations(doc: PDFKit.PDFDocument) {
 }
 
 /** One PDF for the chosen sheets, each starting on its own page. */
-export function sheetsPdf(sheets: ReportDto[]): Promise<Buffer> {
+export function sheetsPdf(sheets: ReportDto[], preparedBy?: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: "A4", margin: MARGIN, autoFirstPage: false });
     const chunks: Buffer[] = [];
     doc.on("data", (c: Buffer) => chunks.push(c));
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
-    sheets.forEach((r) => { doc.addPage(); sheetPage(doc, r); });
+    sheets.forEach((r) => { doc.addPage(); sheetPage(doc, r, preparedBy); });
     doc.end();
   });
 }

@@ -113,7 +113,7 @@ export const api = {
   },
   incomeDone: (reportId: number, lineId: number, b: { amount: string; note: string }) => request<{ line: IncomeLine }>("POST", `/reports/${reportId}/incomes/${lineId}/done`, b),
   withdraw: (reportId: number, b: { amount: string; reason: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/withdrawals`, b),
-  addCashIn: (reportId: number, b: { name: string; note: string; amount: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/cash-ins`, b),
+  addCashIn: (reportId: number, b: { name: string; note: string; amount: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/cash-ins`, b),
   voidWithdrawal: (reportId: number, id: number, b: { reason: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/withdrawals/${id}/void`, b),
   passcodeStatus: () => request<{ set: boolean }>("GET", "/passcode"),
   setPasscode: (b: { newPasscode: string; currentPasscode?: string; password?: string }) => request<{ set: true }>("PUT", "/passcode", b),
@@ -132,10 +132,10 @@ export const api = {
     browserSave(await res.blob(), e.fileName);
   },
   /** Builds the sheet as a PDF on the server, which also records the export in the history. */
-  exportSheetPdf: async (id: number) => {
+  exportSheetPdf: async (id: number, preparedBy: string) => {
     const token = getToken();
     let res: Response;
-    try { res = await fetch(`/api/reports/${id}/pdf`, { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {} }); } catch { throw new NetworkError(); }
+    try { res = await fetch(`/api/reports/${id}/pdf`, { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ preparedBy }) }); } catch { throw new NetworkError(); }
     if (!res.ok) throw new ApiError("Could not export the PDF.", res.status);
     return res.blob();
   },
@@ -159,6 +159,8 @@ export const api = {
     if (o.file) form.set("file", o.file);
     return request<{ result: RestoreResult }>("POST", "/backups/restore", form);
   },
+  /** Fresh start: clears sheets and their lines. Needs the admin password and the word RESET. */
+  resetSystem: (password: string) => request<{ counts: Record<string, number>; backup: string }>("POST", "/reset", { password, confirm: "RESET" }),
   /** Attaches receipt photos/PDFs to one sales line (the line must already be saved). */
   attachIncomeProofs: (reportId: number, lineId: number, files: File[]) => {
     const form = new FormData();

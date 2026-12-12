@@ -2,19 +2,21 @@ import { useState } from "react";
 import { Icon } from "./Icon";
 import { shortDate } from "./lib/dates";
 
-export interface HistItem { date: string; p: number; kind: "e" | "i" | "c" | "s"; status: "pending" | "done" | "sale" | "cash"; late: boolean; name: string; slip: string; amount: string; sub: string; extra: string }
+export interface HistItem { date: string; p: number; kind: "e" | "i" | "c" | "s"; status: "pending" | "done" | "sale" | "cash"; late: boolean; name: string; slip: string; amount: string; sub: string; extra: string; canRemove?: boolean; /** A sale sent out with an estimate, not marked Done yet. */ pend?: boolean }
 type HistFilter = "all" | "pending" | "overdue" | "done" | "nagastos" | "pumasok" | "cash";
 const FILTERS: { id: HistFilter; label: string }[] = [{ id: "all", label: "All" }, { id: "pending", label: "Pending" }, { id: "overdue", label: "Overdue" }, { id: "done", label: "Done" }, { id: "pumasok", label: "Pumasok" }, { id: "cash", label: "Cash" }];
 const FILTERS_PLAIN: { id: HistFilter; label: string }[] = [{ id: "all", label: "All" }, { id: "nagastos", label: "Nagastos" }, { id: "pumasok", label: "Pumasok" }, { id: "cash", label: "Cash" }];
 
+const isPend = (i: HistItem) => i.status === "pending" || !!i.pend;
+
 /** Every card on the sheet as a small entry: filter by status, search by anything on it, click to bring it forward. */
-export function HistoryCards({ withStatus, items, current, onPick, onAudit }: { withStatus: boolean; items: HistItem[]; current: number; onPick: (p: number) => void; onAudit?: () => void }) {
+export function HistoryCards({ withStatus, items, current, onPick, onAudit, onRemove }: { withStatus: boolean; items: HistItem[]; current: number; onPick: (p: number) => void; onAudit?: () => void; onRemove?: (p: number) => void }) {
   const [filter, setFilter] = useState<HistFilter>("all");
   const [q, setQ] = useState("");
-  const count = (f: HistFilter) => items.filter((i) => (f === "all" ? true : f === "pending" ? i.status === "pending" : f === "overdue" ? i.late : f === "done" ? i.status === "done" : f === "nagastos" ? i.kind === "e" : f === "cash" ? i.kind === "c" || i.kind === "s" : i.kind === "i")).length;
+  const count = (f: HistFilter) => items.filter((i) => (f === "all" ? true : f === "pending" ? isPend(i) : f === "overdue" ? i.late : f === "done" ? i.status === "done" : f === "nagastos" ? i.kind === "e" : f === "cash" ? i.kind === "c" || i.kind === "s" : i.kind === "i")).length;
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const shownItems = items.filter((i) => {
-    if (filter === "pending" && i.status !== "pending") return false;
+    if (filter === "pending" && !isPend(i)) return false;
     if (filter === "overdue" && !i.late) return false;
     if (filter === "done" && i.status !== "done") return false;
     if (filter === "pumasok" && i.kind !== "i") return false;
@@ -36,17 +38,19 @@ export function HistoryCards({ withStatus, items, current, onPick, onAudit }: { 
       </div>
       <ol className="hist-list">
         {shownItems.length === 0 ? <li className="muted small hist-empty">{items.length === 0 ? "No cards yet." : "No card matches."}</li> : shownItems.map((i) => (
-          <li key={i.p}>
-            <button className={`hist-card ${i.status} ${i.p === current ? "on" : ""}`} onClick={() => onPick(i.p)} title={`#${i.p + 1} · ${i.name.trim() || "(no name)"}${i.sub ? ` · ${i.sub}` : ""} · ${shortDate(i.date)}`}>
+          <li key={i.p} className="hist-row">
+            <button className={`hist-card ${i.status} k-${i.kind} ${i.p === current ? "on" : ""}`} onClick={() => onPick(i.p)} title={`#${i.p + 1} · ${i.name.trim() || "(no name)"}${i.sub ? ` · ${i.sub}` : ""} · ${shortDate(i.date)}`}>
               <span className="hist-top"><strong>{i.name.trim() || "(no name)"}</strong><b>{i.amount}</b></span>
               <span className="hist-sub">
                 <span className={`hist-tag ${i.late ? "late" : i.status}`}>{i.status === "done" ? "Done" : i.late ? "Overdue" : i.status === "pending" ? (withStatus ? "Pending" : "Nagastos") : i.kind === "c" ? "Deposit" : i.kind === "s" ? "Starting cash" : "Pumasok"}</span>
+                {i.pend && withStatus && <span className="hist-tag pending">Pending</span>}
                 {i.slip && <span className="slip-tag">{i.slip}</span>}
                 <span className="muted hist-date">{shortDate(i.date)}</span>
                 {i.sub && <span className="muted hist-cat">{i.sub}</span>}
                 <span className="hist-no">#{i.p + 1}</span>
               </span>
             </button>
+            {onRemove && <button type="button" className="rm hist-x no-print" disabled={!i.canRemove} title={i.canRemove ? "Remove this slip" : "This slip cannot be removed (it is Done, a deposit, or the sheet is locked)"} aria-label={`Remove card ${i.p + 1}`} onClick={() => onRemove(i.p)}><Icon name="x" /></button>}
           </li>
         ))}
       </ol>

@@ -172,3 +172,18 @@
 .flow-detail ul { margin: 0; padding-left: 18px; }
 .flow-void { text-decoration: line-through; opacity: .7; }
 .flow-detail-row td { background: rgba(0, 0, 0, .03); }
+.flow-exceptions { margin: 0 0 14px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.flow-exceptions h3 { margin: 0 0 4px; font-size: 14px; }
+.flow-exceptions h3 small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.flow-exceptions ul { margin: 0; padding-left: 18px; font-size: 13px; }
+.flow-exceptions li small { color: var(--muted); margin-left: 4px; }
+
+/* Tabs: a longer, eased fade-in from the left (many stops, so no visible band), brighter toward the rounded end. */
+:root {
+  --tab-fade-rest: linear-gradient(90deg, rgba(255,255,255,0) 0, rgba(255,255,255,.004) 14px, rgba(255,255,255,.015) 30px, rgba(255,255,255,.035) 50px, rgba(255,255,255,.06) 72px, rgba(255,255,255,.075) 100%);
+  --tab-fade-hover: linear-gradient(90deg, rgba(255,255,255,0) 0, rgba(255,255,255,.01) 14px, rgba(255,255,255,.04) 30px, rgba(255,255,255,.08) 50px, rgba(255,255,255,.125) 72px, rgba(255,255,255,.15) 100%);
+  --tab-fade-active: linear-gradient(90deg, rgba(255,255,255,0) 0, rgba(255,255,255,.02) 14px, rgba(255,255,255,.07) 30px, rgba(255,255,255,.13) 50px, rgba(255,255,255,.19) 72px, rgba(255,255,255,.23) 100%);
+}
+.shell-bar .shell-tabs a:not(.active), .shell-bar .slips-tab { background: var(--tab-fade-rest); }
+.shell-bar .shell-tabs a:not(.active):hover, .shell-bar .slips-tab:hover { background: var(--tab-fade-hover); }
+.tab-ind, .shell-bar .slips-tab.active { background: var(--tab-fade-active); }

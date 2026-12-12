@@ -5,6 +5,7 @@ import { audit } from "../lib/audit.js";
 import { computeReport, expectedRemit } from "../lib/reportMath.js";
 import { adjustProblem } from "../lib/cashCarry.js";
 import { lockSheet } from "../lib/sheetLock.js";
+import { diffSave } from "../lib/saveDiff.js";
 import { resolveIncomeSlips } from "../lib/incomeSlips.js";
 import { expenseDto, incomeDto, reportInclude, toDto, toSummary } from "../lib/reportDto.js";
 import { LineError, planExpenseSave, planIncomeSave } from "../lib/lineDiff.js";
@@ -22,8 +23,8 @@ import { proofUpload } from "../middleware/upload.js";
 import { config } from "../config.js";
 import { livePhotos } from "../lib/reportDto.js";
 import { lineProofsRouter } from "./lineProofs.js";
-import { withdrawalsRouter } from "./withdrawals.js";
-import { denied, fail, load, loadVisible } from "./sheetAccess.js";
+import { guessLimit, passcodeAccepted, withdrawalsRouter } from "./withdrawals.js";
+import { denied, fail, load, loadVisible, syncOpening } from "./sheetAccess.js";
 
 export const reportsRouter = Router();
 reportsRouter.use(requireAuth, requirePasswordChanged);
@@ -64,7 +65,7 @@ const estimateFields = (l: { estimated: string; gapNote: string }, status: "PEND
 async function applySave(tx: Prisma.TransactionClient, reportId: number, b: SaveBody) {
   // Before any read: a withdrawal that commits during this save must be counted, not overwritten.
   await lockSheet(tx, reportId);
-  const sheet = await tx.report.findUniqueOrThrow({ where: { id: reportId }, select: { reportDate: true } });
+  const sheet = await tx.report.findUniqueOrThrow({ where: { id: reportId }, select: { reportDate: true, allowance: true } });
   // Starting cash comes from the previous approved day. Only the first sheet (nothing approved before it) takes the figure typed.
   const opening = (await previousClosing(tx, sheet.reportDate, reportId)) ?? new Prisma.Decimal(b.allowance);
   const dayOf = (d?: string) => (d ? toDate(d) : sheet.reportDate);
@@ -95,7 +96,7 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
   }
 
   // Sales lines are matched by id too, so each keeps its receipts. A line with receipts cannot be dropped.
-  const existingIncomes = await tx.incomeLine.findMany({ where: { reportId }, select: { id: true, status: true, amount: true, estimatedAmount: true, settledAt: true } });
+  const existingIncomes = await tx.incomeLine.findMany({ where: { reportId }, select: { id: true, status: true, amount: true, estimatedAmount: true, settledAt: true, name: true, area: true, vehicle: true, paymentType: true, ref: true } });
   const storedIncome = new Map(existingIncomes.map((l) => [l.id, l]));
   /**
    * A sale with an estimate is PENDING (counting nothing) until Mark done, even if it was typed as a plain sale first.
@@ -110,6 +111,11 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
     return l.estimated === "" || marked ? "DONE" : "PENDING";
   };
   const incPlan = planIncomeSave(existingIncomes.map((l) => l.id), b.incomes);
+  // Compared as stored: a pending sale counts 0 whatever was typed in the amount box.
+  const diff = diffSave(
+    { allowance: sheet.allowance, expenses: existing, incomes: existingIncomes.map((l) => ({ ...l, estimated: l.estimatedAmount })) },
+    { ...b, allowance: opening, incomes: b.incomes.map((l) => ({ ...l, amount: incomeStatus(l) === "PENDING" ? "0" : l.amount })) },
+  );
   if (incPlan.deleteIds.length && (await tx.proofFile.count({ where: { incomeLineId: { in: incPlan.deleteIds } } })) > 0) {
     throw new LineError("A sales line with attached receipts cannot be removed.");
   }
@@ -162,7 +168,7 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
     },
   });
   if (saved.count !== 1) throw new LineError("This sheet was just published or approved, so it can no longer be edited. Reload.");
-  return t;
+  return { ...t, diff };
 }
 
 // ---- lists ---------------------------------------------------------------------------------
@@ -254,7 +260,7 @@ const balanceOf = (l: { amount: Prisma.Decimal; liquidatedAmount: Prisma.Decimal
  * the line is appended, and Total Cash In and Money Remit are recomputed in the same transaction. Published only: the encoder is
  * not editing it, so a save cannot overwrite the new line.
  */
-reportsRouter.post("/:id/cash-ins", requireRole("ADMIN"), wrap(async (req, res) => {
+reportsRouter.post("/:id/cash-ins", requireRole("ADMIN"), guessLimit, wrap(async (req, res) => {
   const r = await loadVisible(req, res);
   if (!r) return;
   if (r.status !== "PUBLISHED" && r.status !== "APPROVED") return fail(res, 409, "A deposit can be added while the sheet is published, waiting for approval, or on the latest approved sheet.");
@@ -262,6 +268,7 @@ reportsRouter.post("/:id/cash-ins", requireRole("ADMIN"), wrap(async (req, res) 
   if (approvedProblem) return fail(res, 409, approvedProblem);
   const body = cashInBody.safeParse(req.body);
   if (!body.success) return fail(res, 400, body.error.issues[0].message);
+  if (!(await passcodeAccepted(res, body.data.passcode))) return;
   const add = new Prisma.Decimal(body.data.amount);
   try {
     await prisma.$transaction(async (tx) => {
@@ -465,7 +472,8 @@ reportsRouter.post("/", requireRole("ENCODER"), wrap(async (req, res) => {
   const existing = await prisma.report.findUnique({ where: { reportDate: date }, include: reportInclude });
   if (existing) {
     if (existing.preparedById !== u.id) return fail(res, 409, `${existing.preparedBy.name} already opened the sheet for this date.`);
-    return void res.json({ report: await numbered(toDto(existing)), created: false });
+    const fresh = (existing.status === "DRAFT" || existing.status === "RETURNED") && (await syncOpening(existing.id, u.id)) ? (await load(existing.id)) ?? existing : existing;
+    return void res.json({ report: await numbered(toDto(fresh)), created: false });
   }
   try {
     const id = await prisma.$transaction(async (tx) => {
@@ -497,10 +505,10 @@ reportsRouter.put("/:id", requireRole("ENCODER"), wrap(async (req, res) => {
   const b = dropBlankLines(body.data);
   try {
     await prisma.$transaction(async (tx) => {
-      const t = await applySave(tx, r.id, b);
+      const { diff, ...t } = await applySave(tx, r.id, b);
       await audit(tx, req.user!.id, "SAVE", r.id, {
         expenses: b.expenses.length, incomes: b.incomes.length,
-        moneyRemit: t.moneyRemit.toFixed(2), sukli: t.totalRemitted.toFixed(2),
+        moneyRemit: t.moneyRemit.toFixed(2), sukli: t.totalRemitted.toFixed(2), ...diff,
       });
     });
   } catch (e) {

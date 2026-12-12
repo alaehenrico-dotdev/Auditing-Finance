@@ -19,14 +19,14 @@ import { denied, fail, loadVisible } from "./sheetAccess.js";
 export const withdrawalsRouter = Router();
 
 // Wrong guesses must not be possible at speed; counted per signed-in person. Only failures count, so a busy day of real withdrawals never locks anyone out.
-const guessLimit = rateLimit({
+export const guessLimit = rateLimit({
   windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true,
   keyGenerator: (req) => `user-${req.user?.id ?? 0}`,
   message: { error: "Too many attempts. Wait a few minutes." },
 });
 
 /** Sends the passcode error itself and returns false when the passcode is not usable. */
-async function passcodeAccepted(res: Response, given: string): Promise<boolean> {
+export async function passcodeAccepted(res: Response, given: string): Promise<boolean> {
   const check = await checkPasscode(given);
   if (check === "ok") return true;
   fail(res, check === "unset" ? 409 : 403, check === "unset" ? "No passcode is set yet. Set one in Settings first." : "That passcode is not correct.");

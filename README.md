@@ -44,7 +44,8 @@ when; it is never deleted, only cancelled with a reason (also with the passcode)
 ## Backups
 
 **Settings > Backups.** One `.zip` holds `database.json`, a readable `database.sql` and every receipt file (`uploads/`).
-- Admin: full backup, download, and restore (password + typing RESTORE; a safety copy is taken first). Older-version backups restore; newer ones are refused.
+- Admin: full backup, download, and restore (password + typing RESTORE; a safety copy is taken first). Older-version backups restore; newer ones are refused. A restore never touches accounts, passwords or settings (the withdraw passcode).
+- Admin **Fresh start** (same panel): password + typing RESET. Takes a full backup first, then clears sheets, lines, deposits, withdrawals and receipt records; accounts, settings, slips, exports and the audit log stay. Restoring that backup undoes it.
 - Encoder: backup and download without accounts or the passcode hash; cannot restore.
 - One **Back up now** button, with a choice of *Everything* (database and receipt photos) or *Database only*. It saves on the server and in a folder on the PC (pick one inside Documents the first time), and saves the same copy by itself at the end of every month while the app is open (the gear shows a red dot when one is due). `scripts/pull-backups.ps1` does the same from Windows Task Scheduler with no browser.
 - `deploy/healthcheck.sh` (cron on the VPS) alerts a webhook when the app, the database or the backups look unhealthy (see `deploy/DATABASE.md`).

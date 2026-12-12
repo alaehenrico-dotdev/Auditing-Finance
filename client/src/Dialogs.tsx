@@ -23,6 +23,8 @@ export interface AskOptions extends DialogOptions {
   /** The answer must be at least this long before the button works. */
   minLength?: number;
   placeholder?: string;
+  /** Text the box starts with. */
+  initial?: string;
 }
 
 interface Api {
@@ -40,7 +42,7 @@ const Ctx = createContext<Api | null>(null);
 
 function Box({ open, close }: { open: Open; close: (v: boolean | string | null) => void }) {
   const o = open.o;
-  const [text, setText] = useState("");
+  const [text, setText] = useState(open.kind === "ask" ? open.o.initial ?? "" : "");
   const confirmRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const ask = open.kind === "ask" ? open.o : null;

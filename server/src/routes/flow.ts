@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { buildFlow } from "../lib/cashFlow.js";
 import { previousClosing } from "../lib/cashCarry.js";
+import { flowExceptions, type ExceptionEvent } from "../lib/flowExceptions.js";
 import { requireAuth, requireRole, wrap } from "../middleware/auth.js";
 import { requirePasswordChanged } from "../middleware/passwordGate.js";
 
@@ -12,6 +13,7 @@ export const flowRouter = Router();
 flowRouter.use(requireAuth, requirePasswordChanged, requireRole("ADMIN"));
 
 const MAX_DAYS = 366;
+const safeJson = (s: string | null): Record<string, unknown> => { try { const v = s ? JSON.parse(s) : {}; return v && typeof v === "object" ? v : {}; } catch { return {}; } };
 const toDate = (s: string) => new Date(`${s}T00:00:00.000Z`);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => toDate(s).toISOString().slice(0, 10) === s, "That date does not exist.");
 const query = z.object({ from: day, to: day })
@@ -27,7 +29,7 @@ flowRouter.get("/", wrap(async (req, res) => {
     orderBy: { reportDate: "asc" },
     select: {
       id: true, reportDate: true, status: true, allowance: true, cashBenta: true, cashIn: true, totalGastos: true, totalRemitted: true, totalWithdrawn: true, moneyRemit: true, receivedCash: true,
-      totalBenta: true, nonCashBenta: true, publishedAt: true, approvedAt: true,
+      totalBenta: true, nonCashBenta: true, publishedAt: true, approvedAt: true, approvedById: true,
       preparedBy: { select: { name: true } }, approvedBy: { select: { name: true } },
       cashIns: { orderBy: { lineNo: "asc" }, select: { source: true, amount: true, addedAt: true, addedBy: { select: { name: true } } } },
       withdrawals: { orderBy: { id: "asc" }, select: { amount: true, reason: true, createdAt: true, voidedAt: true, voidReason: true, createdBy: { select: { name: true } } } },
@@ -43,5 +45,12 @@ flowRouter.get("/", wrap(async (req, res) => {
     deposits: x.cashIns.map((c) => ({ source: c.source, amount: c.amount.toFixed(2), at: iso(c.addedAt), by: c.addedBy?.name ?? null })),
     withdrawals: x.withdrawals.map((w) => ({ amount: w.amount.toFixed(2), reason: w.reason, at: w.createdAt.toISOString(), by: w.createdBy.name, voidedAt: iso(w.voidedAt), voidReason: w.voidReason ?? "" })),
   }]));
-  res.json({ ...flow, rows: flow.rows.map((r) => ({ ...r, ...detail.get(r.id)! })) });
+  const events = await prisma.auditLog.findMany({
+    where: { entity: "Report", entityId: { in: sheets.map((x) => x.id) }, action: { in: ["RETURN", "REOPEN", "WITHDRAW", "WITHDRAW_VOID", "CASH_IN"] } },
+    orderBy: { id: "asc" },
+    select: { action: true, entityId: true, userId: true, detail: true, createdAt: true, user: { select: { name: true } } },
+  });
+  const parsed: ExceptionEvent[] = events.map((a) => ({ action: a.action, sheetId: a.entityId, userId: a.userId, userName: a.user.name, at: a.createdAt, detail: safeJson(a.detail) }));
+  const exceptions = flowExceptions(sheets.map((x) => ({ id: x.id, date: x.reportDate.toISOString().slice(0, 10), approvedById: x.approvedById })), parsed);
+  res.json({ ...flow, exceptions, rows: flow.rows.map((r) => ({ ...r, ...detail.get(r.id)! })) });
 }));
