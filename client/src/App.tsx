@@ -6,6 +6,7 @@ import { UpdateNotice } from "./UpdateNotice";
 import { AdminHome } from "./pages/AdminHome";
 import { AdminDashboard } from "./pages/AdminDashboard";
 import { Exports } from "./pages/Exports";
+import { Monitoring } from "./pages/Monitoring";
 import { AuditLog } from "./pages/AuditLog";
 import { EncoderHome } from "./pages/EncoderHome";
 import { ChangePassword } from "./pages/ChangePassword";
@@ -13,6 +14,8 @@ import { Login } from "./pages/Login";
 import { Shell } from "./pages/Shell";
 import { SlipPrint } from "./pages/SlipPrint";
 import { Slips } from "./pages/Slips";
+import { Forms } from "./pages/Forms";
+import { FormPrint } from "./pages/FormPrint";
 import { MobileCapture } from "./pages/MobileCapture";
 import { SheetPage } from "./pages/SheetPage";
 import { PageLoader, TopProgress } from "./Loader";
@@ -34,15 +37,18 @@ function AppRoutes() {
           <Route path="/login" element={<Login />} />
           <Route path="/" element={<Home />} />
           <Route path="/slips/print/:id" element={<SlipPrint />} />
+          <Route path="/forms/print/:copies" element={<FormPrint />} />
           <Route path="/m/upload/:token" element={<MobileCapture />} />
           <Route element={<Shell role="ENCODER" />}>
             <Route path="/reports" element={<EncoderHome />} />
             <Route path="/reports/:id" element={<SheetPage />} />
             <Route path="/slips" element={<Slips canGenerate />} />
+            <Route path="/forms" element={<Forms />} />
           </Route>
           <Route element={<Shell role="ADMIN" />}>
             <Route path="/admin" element={<AdminHome />} />
             <Route path="/admin/dashboard" element={<AdminDashboard />} />
+            <Route path="/admin/monitoring" element={<Monitoring />} />
             <Route path="/admin/exports" element={<Exports />} />
             <Route path="/admin/audit" element={<AuditLog />} />
             <Route path="/admin/reports/:id" element={<SheetPage />} />

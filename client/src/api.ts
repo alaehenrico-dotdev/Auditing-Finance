@@ -1,6 +1,11 @@
 import { overdueBefore } from "./lib/overdue";
 import { browserSave } from "./lib/pcCopy";
-import type { AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, RestoreResult, AuditEntry, AuditFacets, ExportEntry } from "./types";
+import type { FlowReport, AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, RestoreResult, AuditEntry, AuditFacets, ExportEntry, FormPrintPage } from "./types";
+
+import type { SlipKind } from "./lib/slips";
+
+/** The slip list endpoints take the kind as a short word. */
+const kindParam = (k: SlipKind) => (k === "PUMASOK" ? "pumasok" : "cash");
 
 const KEY = "finance.token";
 
@@ -115,6 +120,7 @@ export const api = {
   auditLog: (f: Record<string, string>, offset: number, limit: number) =>
     request<{ total: number; events: AuditEntry[] }>("GET", `/audit?${new URLSearchParams({ ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)), offset: String(offset), limit: String(limit) })}`),
   auditFacets: () => request<AuditFacets>("GET", "/audit/facets"),
+  flow: (from: string, to: string) => request<FlowReport>("GET", `/flow?from=${from}&to=${to}`),
   exportsList: (offset: number, limit: number) => request<{ total: number; exports: ExportEntry[] }>("GET", `/exports?offset=${offset}&limit=${limit}`),
   createExport: (o: { kind: string; from: string; to: string }) => request<{ export: ExportEntry }>("POST", "/exports", o),
   /** Fetches a stored export with the sign-in token (a plain link cannot send it). */
@@ -124,6 +130,14 @@ export const api = {
     try { res = await fetch(`/api/exports/${e.id}/download`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }); } catch { throw new NetworkError(); }
     if (!res.ok) throw new ApiError("Could not download that export.", res.status);
     browserSave(await res.blob(), e.fileName);
+  },
+  /** Builds the sheet as a PDF on the server, which also records the export in the history. */
+  exportSheetPdf: async (id: number) => {
+    const token = getToken();
+    let res: Response;
+    try { res = await fetch(`/api/reports/${id}/pdf`, { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {} }); } catch { throw new NetworkError(); }
+    if (!res.ok) throw new ApiError("Could not export the PDF.", res.status);
+    return res.blob();
   },
   backups: () => request<{ backups: BackupFile[]; restoring: boolean }>("GET", "/backups"),
   createBackup: (receipts = true) => request<{ backup: BackupFile & { receipts: number; missingReceipts: number } }>("POST", "/backups", { receipts }),
@@ -160,12 +174,14 @@ export const api = {
   /** Takes a receipt off a line. It is only hidden: the file and its record are kept. */
   removeProof: (reportId: number, kind: "expenses" | "incomes", lineId: number, proofId: number) =>
     request<{ proofs: ProofRef[] }>("DELETE", `/reports/${reportId}/${kind}/${lineId}/proofs/${proofId}`),
-  slips: (status: "open" | "used" | "all", offset = 0, limit = 50) => request<SlipPage>("GET", `/slips?status=${status}&offset=${offset}&limit=${limit}`),
-  availableSlips: () => request<{ ids: number[] }>("GET", "/slips/available"),
-  batches: (offset = 0, limit = 10) => request<BatchPage>("GET", `/slips/batches?offset=${offset}&limit=${limit}`),
+  slips: (status: "open" | "used" | "all", offset = 0, limit = 50, kind: SlipKind = "CASH_ADVANCE") => request<SlipPage>("GET", `/slips?status=${status}&offset=${offset}&limit=${limit}&kind=${kindParam(kind)}`),
+  availableSlips: (kind: SlipKind = "CASH_ADVANCE") => request<{ ids: number[] }>("GET", `/slips/available?kind=${kindParam(kind)}`),
+  formPrints: (offset = 0, limit = 10) => request<FormPrintPage>("GET", `/form-prints?offset=${offset}&limit=${limit}`),
+  recordFormPrint: (copies: number) => request<{ id: number }>("POST", "/form-prints", { copies }),
+  batches: (offset = 0, limit = 10, kind: SlipKind = "CASH_ADVANCE") => request<BatchPage>("GET", `/slips/batches?offset=${offset}&limit=${limit}&kind=${kindParam(kind)}`),
   batch: (id: number) => request<{ batch: BatchDetail }>("GET", `/slips/batches/${id}`),
   printBatch: (id: number, reason?: string) => request<{ printCount: number; used: number }>("POST", `/slips/batches/${id}/print`, reason ? { reason } : {}),
-  createBatch: (count: number) => request<{ batch: BatchDetail }>("POST", "/slips/batches", { count }),
+  createBatch: (count: number, kind: SlipKind = "CASH_ADVANCE") => request<{ batch: BatchDetail }>("POST", "/slips/batches", { count, kind }),
   audit: (id: number) => request<{ events: AuditEvent[] }>("GET", `/reports/${id}/audit`),
 };
 

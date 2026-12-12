@@ -14,7 +14,7 @@ interface Props {
   /** Absent when this person cannot withdraw on this sheet (for example it is approved). */
   onWithdraw?: (v: WithdrawInput) => Promise<string | null>;
   onVoid?: (id: number, v: WithdrawInput) => Promise<string | null>;
-  /** Admin only: adds cash in to the sheet. Absent for everyone else. */
+  /** Admin only: adds a deposit to the sheet. Absent for everyone else. */
   onCashIn?: (v: CashInInput) => Promise<string | null>;
 }
 
@@ -37,7 +37,7 @@ export function WithdrawPanel({ withdrawals, maxCents, onWithdraw, onVoid, onCas
           )}
           {onCashIn && (
             <button type="button" className="withdraw-btn" onClick={() => setCashing(true)}>
-              <Icon name="cashin" />Cash in
+              <Icon name="cashin" />Deposit
             </button>
           )}
         </div>

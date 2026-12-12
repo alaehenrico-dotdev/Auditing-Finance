@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import type { SlipKind } from "../lib/slips";
 import { BgIcon, Icon } from "../Icon";
 import { Pager } from "../Pager";
 import { usePagedList } from "../hooks/usePagedList";
@@ -12,28 +13,32 @@ import { ListSkeleton, Spinner } from "../Loader";
 const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" });
 
 /**
- * Cash advance slips. The encoder generates a numbered batch (8 to an A4 sheet) and prints it; the numbers are saved,
- * so a slip number typed when marking an expense Done can be matched against this record. The admin sees the same
- * list, read only.
+ * Slips of both kinds: Nagastos (cash advance) and Pumasok na Pera. The encoder generates a numbered batch (8 to an
+ * A4 sheet) and prints it; the numbers are saved, so a slip number typed on a sheet line can be matched against this
+ * record. The admin sees the same list, read only.
  */
 export function Slips({ canGenerate }: { canGenerate: boolean }) {
   const nav = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const kind: SlipKind = params.get("kind") === "pumasok" ? "PUMASOK" : "CASH_ADVANCE";
+  const pumasok = kind === "PUMASOK";
+  const noun = pumasok ? "Pumasok na Pera slips" : "cash advance slips";
   const [sheets, setSheets] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const fetchBatches = useCallback((offset: number, limit: number) => api.batches(offset, limit), []);
+  const fetchBatches = useCallback((offset: number, limit: number) => api.batches(offset, limit, kind), [kind]);
   const batches = usePagedList(fetchBatches, 10);
 
   const [filter, setFilter] = useState<"open" | "used" | "all">("open");
-  const fetchSlips = useCallback((offset: number, limit: number) => api.slips(filter, offset, limit), [filter]);
+  const fetchSlips = useCallback((offset: number, limit: number) => api.slips(filter, offset, limit, kind), [filter, kind]);
   const slips = usePagedList(fetchSlips, 10);
 
   const generate = async () => {
     setBusy(true);
     setError("");
     try {
-      const { batch } = await api.createBatch(sheets * 8);
+      const { batch } = await api.createBatch(sheets * 8, kind);
       nav(`/slips/print/${batch.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not generate the slips.");
@@ -47,10 +52,15 @@ export function Slips({ canGenerate }: { canGenerate: boolean }) {
     <main className="page">
       <Link to="/" className="back"><Icon name="back" />Back</Link>
 
+      <div className="tabs" role="tablist" aria-label="Slip type">
+        <button type="button" role="tab" aria-selected={!pumasok} className={pumasok ? "" : "on"} onClick={() => setParams({})}>Nagastos <small>cash advance</small></button>
+        <button type="button" role="tab" aria-selected={pumasok} className={pumasok ? "on" : ""} onClick={() => setParams({ kind: "pumasok" })}>Pumasok na Pera <small>money in</small></button>
+      </div>
+
       {canGenerate && (
         <section className="card slip-gen">
           <div className="slip-gen-copy">
-            <h2>Generate cash advance slips</h2>
+            <h2>Generate {noun}</h2>
             <p className="muted small">Each slip gets its own number, saved here. They print 8 to an A4 sheet; cut along the dashed lines.</p>
           </div>
           <div className="slip-gen-ctl">
@@ -69,7 +79,7 @@ export function Slips({ canGenerate }: { canGenerate: boolean }) {
       <section className="card">
         <h2>Print runs</h2>
         {batches.error && <p className="form-error" role="alert">{batches.error}</p>}
-        {batches.data === null ? <ListSkeleton /> : batches.data.batches.length === 0 ? <p className="empty">No slips generated yet.</p> : (
+        {batches.data === null ? <ListSkeleton /> : batches.data.batches.length === 0 ? <p className="empty">No {noun} generated yet.</p> : (
           <div className="scroll">
             <table className="list">
               <thead><tr><th>Generated</th><th>By</th><th>Numbers</th><th>Print</th><th className="num">Used</th><th /></tr></thead>

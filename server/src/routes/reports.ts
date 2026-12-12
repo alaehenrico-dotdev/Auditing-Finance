@@ -3,6 +3,9 @@ import { Router, type Request, type Response } from "express";
 import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
 import { computeReport, expectedRemit } from "../lib/reportMath.js";
+import { adjustProblem } from "../lib/cashCarry.js";
+import { lockSheet } from "../lib/sheetLock.js";
+import { resolveIncomeSlips } from "../lib/incomeSlips.js";
 import { expenseDto, incomeDto, reportInclude, toDto, toSummary } from "../lib/reportDto.js";
 import { LineError, planExpenseSave, planIncomeSave } from "../lib/lineDiff.js";
 import { displayName, sniffProof, type ProofKind } from "../lib/proofFile.js";
@@ -29,12 +32,14 @@ reportsRouter.use(withdrawalsRouter);
 
 const toDate = (s: string) => new Date(`${s}T00:00:00.000Z`);
 /** Sheet number as people read it: the Nth sheet made. Database ids skip numbers (test or failed inserts), so they are never shown. */
-async function numbered<T extends { id: number; reportDate: string }>(d: T): Promise<T & { no: number; startingCarried: boolean }> {
-  const [no, previous] = await Promise.all([
+async function numbered<T extends { id: number; reportDate: string; status: string }>(d: T): Promise<T & { no: number; startingCarried: boolean; canAdjust: boolean }> {
+  const [no, previous, problem] = await Promise.all([
     prisma.report.count({ where: { id: { lte: d.id } } }),
     previousClosing(prisma, toDate(d.reportDate), d.id),
+    adjustProblem(prisma, { id: d.id, status: d.status, reportDate: toDate(d.reportDate) }),
   ]);
-  return { ...d, no, startingCarried: previous !== null };
+  // True only for the latest approved sheet: cash can still be withdrawn or deposited there.
+  return { ...d, no, startingCarried: previous !== null, canAdjust: d.status === "APPROVED" && problem === "" };
 }
 
 /** The same numbers for a whole page of rows in one query (instead of one count per row). */
@@ -57,6 +62,8 @@ const estimateFields = (l: { estimated: string; gapNote: string }, status: "PEND
  * (see lineDiff.ts); income lines are simply replaced. Every stored total is recomputed.
  */
 async function applySave(tx: Prisma.TransactionClient, reportId: number, b: SaveBody) {
+  // Before any read: a withdrawal that commits during this save must be counted, not overwritten.
+  await lockSheet(tx, reportId);
   const sheet = await tx.report.findUniqueOrThrow({ where: { id: reportId }, select: { reportDate: true } });
   // Starting cash comes from the previous approved day. Only the first sheet (nothing approved before it) takes the figure typed.
   const opening = (await previousClosing(tx, sheet.reportDate, reportId)) ?? new Prisma.Decimal(b.allowance);
@@ -108,27 +115,26 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
   }
   await tx.captureToken.deleteMany({ where: { incomeLineId: { in: incPlan.deleteIds } } });
   await tx.incomeLine.deleteMany({ where: { id: { in: incPlan.deleteIds } } });
-  await tx.incomeLine.updateMany({ where: { reportId }, data: { lineNo: { increment: 100000 } } });
+  // Slips are checked first, then every slip on this sheet's sales is let go so a save can move one between lines.
+  const slipIds = await resolveIncomeSlips(tx, b.incomes, existingIncomes.map((l) => l.id));
+  await tx.incomeLine.updateMany({ where: { reportId }, data: { lineNo: { increment: 100000 }, slipId: null } });
   for (const u of incPlan.updates) {
     await tx.incomeLine.update({
       where: { id: u.id },
-      data: { lineNo: u.lineNo, name: u.line.name, area: u.line.area || null, vehicle: u.line.vehicle || null, paymentType: u.line.paymentType, ref: u.line.ref || null, lineDate: dayOf(u.line.date), amount: incomeStatus(u.line) === "PENDING" ? "0" : u.line.amount, ...estimateFields(u.line, incomeStatus(u.line)) },
+      data: { slipId: slipIds[u.lineNo - 1], lineNo: u.lineNo, name: u.line.name, area: u.line.area || null, vehicle: u.line.vehicle || null, paymentType: u.line.paymentType, ref: u.line.ref || null, lineDate: dayOf(u.line.date), amount: incomeStatus(u.line) === "PENDING" ? "0" : u.line.amount, ...estimateFields(u.line, incomeStatus(u.line)) },
     });
   }
   if (incPlan.creates.length) {
     await tx.incomeLine.createMany({
       data: incPlan.creates.map((c) => ({
-        reportId, lineNo: c.lineNo, name: c.line.name, area: c.line.area || null, vehicle: c.line.vehicle || null,
+        reportId, lineNo: c.lineNo, slipId: slipIds[c.lineNo - 1], name: c.line.name, area: c.line.area || null, vehicle: c.line.vehicle || null,
         paymentType: c.line.paymentType, ref: c.line.ref || null, lineDate: dayOf(c.line.date), amount: incomeStatus(c.line) === "PENDING" ? "0" : c.line.amount, ...estimateFields(c.line, incomeStatus(c.line)),
       })),
     });
   }
 
-  // Cash in is not a sale and has no receipts, so its lines are simply replaced.
-  await tx.cashInLine.deleteMany({ where: { reportId } });
-  if (b.cashIns.length) {
-    await tx.cashInLine.createMany({ data: b.cashIns.map((c, i) => ({ reportId, lineNo: i + 1, source: c.name, note: c.note || null, amount: c.amount })) });
-  }
+  // Deposits are the admin's records (with the time and who made them): a save never rewrites them, it only counts them.
+  const deposits = await tx.cashInLine.findMany({ where: { reportId }, select: { amount: true } });
 
   // Sukli comes from the Done expense lines (frozen, so saving never changes it).
   const returned = await tx.expenseLine.findMany({ where: { reportId }, select: { returnedAmount: true } });
@@ -138,7 +144,7 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
     allowance: b.allowance,
     incomes: b.incomes.filter((l) => incomeStatus(l) === "DONE").map((l) => ({ paymentType: l.paymentType, amount: l.amount })),
     expenses: b.expenses.map((l) => ({ amount: l.amount })),
-    cashIns: b.cashIns.map((c) => ({ amount: c.amount })),
+    cashIns: deposits,
     returned: returned.map((l) => ({ amount: l.returnedAmount })),
   });
 
@@ -251,21 +257,26 @@ const balanceOf = (l: { amount: Prisma.Decimal; liquidatedAmount: Prisma.Decimal
 reportsRouter.post("/:id/cash-ins", requireRole("ADMIN"), wrap(async (req, res) => {
   const r = await loadVisible(req, res);
   if (!r) return;
-  if (r.status !== "PUBLISHED") return fail(res, 409, "Cash in can be added while the sheet is published, waiting for approval.");
+  if (r.status !== "PUBLISHED" && r.status !== "APPROVED") return fail(res, 409, "A deposit can be added while the sheet is published, waiting for approval, or on the latest approved sheet.");
+  const approvedProblem = await adjustProblem(prisma, r);
+  if (approvedProblem) return fail(res, 409, approvedProblem);
   const body = cashInBody.safeParse(req.body);
   if (!body.success) return fail(res, 400, body.error.issues[0].message);
   const add = new Prisma.Decimal(body.data.amount);
   try {
     await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM Report WHERE id = ${r.id} FOR UPDATE`;
-      const sheet = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { status: true, allowance: true, cashBenta: true, cashIn: true, totalGastos: true, totalRemitted: true, totalWithdrawn: true } });
-      if (sheet.status !== "PUBLISHED") throw new LineError("The sheet changed. Reload.");
+      await lockSheet(tx, r.id);
+      const sheet = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { status: true, reportDate: true, receivedCash: true, allowance: true, cashBenta: true, cashIn: true, totalGastos: true, totalRemitted: true, totalWithdrawn: true } });
+      if (sheet.status !== r.status) throw new LineError("The sheet changed. Reload.");
+      const problem = await adjustProblem(tx, { id: r.id, status: sheet.status, reportDate: sheet.reportDate });
+      if (problem) throw new LineError(problem);
       const last = await tx.cashInLine.aggregate({ where: { reportId: r.id }, _max: { lineNo: true } });
-      await tx.cashInLine.create({ data: { reportId: r.id, lineNo: (last._max.lineNo ?? 0) + 1, source: body.data.name, note: body.data.note || null, amount: add } });
+      await tx.cashInLine.create({ data: { reportId: r.id, lineNo: (last._max.lineNo ?? 0) + 1, source: body.data.name, note: body.data.note || null, amount: add, addedAt: new Date(), addedById: req.user!.id } });
       const cashIn = sheet.cashIn.plus(add);
       const moneyRemit = expectedRemit({ ...sheet, cashIn });
-      await tx.report.update({ where: { id: r.id }, data: { cashIn, moneyRemit } });
-      await audit(tx, req.user!.id, "CASH_IN", r.id, { name: body.data.name, note: body.data.note, amount: add.toFixed(2), moneyRemitAfter: moneyRemit.toFixed(2) });
+      const approved = sheet.status === "APPROVED";
+      await tx.report.update({ where: { id: r.id }, data: { cashIn, moneyRemit, ...(approved && sheet.receivedCash ? { receivedCash: sheet.receivedCash.plus(add) } : {}) } });
+      await audit(tx, req.user!.id, "CASH_IN", r.id, { name: body.data.name, note: body.data.note, amount: add.toFixed(2), moneyRemitAfter: moneyRemit.toFixed(2), ...(approved ? { afterApproval: true } : {}) });
     });
     res.status(201).json({ ok: true });
   } catch (e) {
@@ -289,7 +300,7 @@ reportsRouter.post("/:id/incomes/:lineId/done", requireRole("ENCODER"), wrap(asy
   const got = new Prisma.Decimal(body.data.amount);
   try {
     const line = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM Report WHERE id = ${r.id} FOR UPDATE`;
+      await lockSheet(tx, r.id);
       const cur = await tx.incomeLine.findFirst({ where: { id: lineId, reportId: r.id } });
       if (!cur) throw new LineError("Sales line not found on this sheet.", 409);
       if (cur.status !== "PENDING" || cur.estimatedAmount === null) throw new LineError("This sale is not waiting for its money.");
@@ -305,7 +316,7 @@ reportsRouter.post("/:id/incomes/:lineId/done", requireRole("ENCODER"), wrap(asy
       const done = await tx.incomeLine.update({
         where: { id: cur.id },
         data: { status: "DONE", amount: got, gapNote: gap.isZero() ? null : body.data.note.trim(), settledAt: new Date(), settledById: req.user!.id },
-        include: { proofs: livePhotos },
+        include: { proofs: livePhotos, slip: true },
       });
       await audit(tx, req.user!.id, "INCOME_DONE", r.id, { lineNo: cur.lineNo, name: cur.name, estimated: cur.estimatedAmount.toFixed(2), amount: got.toFixed(2), gap: gap.toFixed(2), note: gap.isZero() ? null : body.data.note.trim() });
       return done;
@@ -371,8 +382,9 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
   if (done) {
     slipId = parseSlipNumber(body.data.slip);
     if (slipId === null) return fail(res, 400, "Enter the number printed on the cash advance slip, for example SL-000123.");
-    const slip = await prisma.slip.findUnique({ where: { id: slipId }, include: { expense: { select: { id: true } } } });
+    const slip = await prisma.slip.findUnique({ where: { id: slipId }, include: { expense: { select: { id: true } }, batch: { select: { kind: true } } } });
     if (!slip) return fail(res, 400, `Slip ${formatSlip(slipId)} does not exist.`);
+    if (slip.batch.kind !== "CASH_ADVANCE") return fail(res, 400, `Slip ${formatSlip(slipId, "PUMASOK")} is a Pumasok na Pera slip. Use a cash advance slip (SL-).`);
     if (slip.expense) return fail(res, 409, `Slip ${formatSlip(slipId)} was already used for another expense.`);
     for (const f of files) {
       const k = sniffProof(f.buffer);
@@ -394,6 +406,7 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
       stored.push({ ...w, file, kind: prep.kind, size: prep.buf.length });
     }
     const updated = await prisma.$transaction(async (tx) => {
+      await lockSheet(tx, r.id);
       // The status in the filter means a double click (or two tabs) can only settle it once.
       const n = await tx.expenseLine.updateMany({
         where: { id: line.id, status: line.status },
@@ -486,12 +499,14 @@ reportsRouter.put("/:id", requireRole("ENCODER"), wrap(async (req, res) => {
     await prisma.$transaction(async (tx) => {
       const t = await applySave(tx, r.id, b);
       await audit(tx, req.user!.id, "SAVE", r.id, {
-        expenses: b.expenses.length, incomes: b.incomes.length, cashIns: b.cashIns.length,
+        expenses: b.expenses.length, incomes: b.incomes.length,
         moneyRemit: t.moneyRemit.toFixed(2), sukli: t.totalRemitted.toFixed(2),
       });
     });
   } catch (e) {
     if (e instanceof LineError) return fail(res, e.status, e.message);
+    // The slip is unique per sale: if another sheet claims it at the same moment, the second save lands here.
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return fail(res, 409, "A slip you typed was just used on another sale. Choose a different slip.");
     throw e;
   }
   res.json({ report: await numbered(toDto((await load(r.id))!)) });
@@ -537,19 +552,23 @@ reportsRouter.post("/:id/approve", requireRole("ADMIN"), wrap(async (req, res) =
   if (!r || denied(res, canApprove(r.status, req.user!.id, r.preparedById))) return;
   const body = approveBody.safeParse(req.body ?? {});
   if (!body.success) return fail(res, 400, body.error.issues[0].message);
-  const received = body.data.received === undefined ? r.moneyRemit : new Prisma.Decimal(body.data.received);
-  const pending = r.expenses.filter((l) => l.status === "PENDING").reduce((n, l) => n.plus(l.amount), new Prisma.Decimal(0));
   try {
     await prisma.$transaction(async (tx) => {
-      // updateMany with the status in the filter: if two admins click at once, only one wins.
+      // The figures are read under the lock: a withdrawal or deposit made while the admin looked at the sheet is counted.
+      await lockSheet(tx, r.id);
+      const live = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { status: true, moneyRemit: true, totalRemitted: true } });
+      if (live.status !== "PUBLISHED") throw new LineError("Someone else just handled this sheet. Reload.");
+      const received = body.data.received === undefined ? live.moneyRemit : new Prisma.Decimal(body.data.received);
+      const pending = (await tx.expenseLine.aggregate({ where: { reportId: r.id, status: "PENDING" }, _sum: { amount: true } }))._sum.amount ?? new Prisma.Decimal(0);
+      // The status in the filter still means that if two admins click at once, only one wins.
       const n = await tx.report.updateMany({
         where: { id: r.id, status: "PUBLISHED" },
         data: { status: "APPROVED", approvedById: req.user!.id, approvedAt: new Date(), receivedCash: received },
       });
       if (n.count !== 1) throw new LineError("Someone else just handled this sheet. Reload.");
       await audit(tx, req.user!.id, "APPROVE", r.id, {
-        moneyRemit: r.moneyRemit.toFixed(2), sukli: r.totalRemitted.toFixed(2),
-        received: received.toFixed(2), variance: received.minus(r.moneyRemit).toFixed(2), note: varianceNote(r.moneyRemit, received, pending),
+        moneyRemit: live.moneyRemit.toFixed(2), sukli: live.totalRemitted.toFixed(2),
+        received: received.toFixed(2), variance: received.minus(live.moneyRemit).toFixed(2), note: varianceNote(live.moneyRemit, received, pending),
       });
     });
   } catch (e) {

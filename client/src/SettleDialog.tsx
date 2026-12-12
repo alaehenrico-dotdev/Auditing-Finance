@@ -115,6 +115,7 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
 
         <div className="field">
           <span>Receipt photo</span>
+          <small className="muted">No official receipt? Print a no-receipt form from the Forms tab, have it filled in and signed, and photograph that instead.</small>
           <CaptureQr reportId={reportId} kind="expenses" lineId={lineId} initial={proofs} onProofs={(p) => { setReceived(p.length); onProofs?.(p); }} />
         </div>
 

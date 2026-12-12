@@ -18,7 +18,7 @@ export function auditSummary(action: string, detail: unknown): string[] {
   switch (action) {
     case "CREATE": add(str(d.date) && `Sheet for ${d.date}`); break;
     case "SAVE":
-      add(`${plural(num(d.expenses), "expense")}, ${plural(num(d.incomes), "sale")}, ${plural(num(d.cashIns), "cash-in")}`);
+      add(`${plural(num(d.expenses), "expense")}, ${plural(num(d.incomes), "sale")}, ${plural(num(d.cashIns), "deposit")}`);
       add(`Money Remit ${peso(d.moneyRemit)} · Sukli ${peso(d.sukli)}`);
       break;
     case "LIQUIDATE":
@@ -76,6 +76,8 @@ export function auditSummary(action: string, detail: unknown): string[] {
       add(`${str(d.kind) || "Sheets"} ${d.from ?? ""} to ${d.to ?? ""} · ${plural(num(d.rows), "row")}`);
       break;
     case "GENERATE_SLIPS": add(`${plural(num(d.count), "slip")}: ${d.from} to ${d.to}`); break;
+    case "EXPORT_PDF": add(`Sheet exported as PDF (${str(d.status) || "sheet"})`); break;
+    case "PRINT_FORMS": add(`${plural(num(d.copies), "form")} printed`); break;
     case "PRINT_SLIPS": add(`${plural(num(d.count), "slip")} printed`); break;
     case "REPRINT_SLIPS":
       add(`Copy ${d.copy}${num(d.alreadyUsed) ? ` · ${plural(num(d.alreadyUsed), "slip")} already used` : ""}`);

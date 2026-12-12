@@ -40,7 +40,7 @@ dashboardRouter.get("/", wrap(async (req, res) => {
       where: openLines,
       select: { id: true, name: true, amount: true, liquidatedAmount: true, returnedExcess: true, lineDate: true, report: { select: { reportDate: true } } },
     }),
-    prisma.slip.count(),
+    prisma.slip.count({ where: { batch: { kind: "CASH_ADVANCE" } } }),
     prisma.slip.count({ where: { expense: { isNot: null } } }),
     prisma.expenseLine.count({ where: { status: "DONE", report: inRange, proofs: { none: { removedAt: null } } } }),
     prisma.incomeLine.count({ where: { paymentType: { not: "CASH" }, report: inRange, proofs: { none: { removedAt: null } } } }),

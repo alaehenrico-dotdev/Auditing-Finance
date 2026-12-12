@@ -167,7 +167,7 @@ export function AdminDashboard() {
           <div className="dash-tiles">
             <Tile icon="trend" label="Total Benta (sales)" value={peso(d.money.totalBenta)} sub={`Cash ${peso(d.money.cashBenta)} · not cash ${peso(d.money.nonCashBenta)}`} />
             <Tile icon="receipt" label="Total Gastos (expenses)" value={peso(d.money.totalGastos)} sub={`Sukli returned ${peso(d.money.sukli)}`} />
-            <Tile icon="cashin" label="Cash in (not sales)" value={peso(d.money.cashIn)} />
+            <Tile icon="cashin" label="Deposit (not sales)" value={peso(d.money.cashIn)} />
             <Tile icon="wallet" label="Expected vs received" value={peso(d.money.receivedRemit)} sub={`Expected ${peso(d.money.expectedRemit)}`} />
             <Tile icon="scale" label="Over / short" value={signed(d.money.variance)} tone={toCents(d.money.variance) === 0 ? "good" : "bad"} sub="approved sheets only" />
           </div>

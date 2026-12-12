@@ -24,6 +24,7 @@ import { useLocalPage } from "./hooks/useLocalPage";
 import { useAvailableSlips } from "./hooks/useAvailableSlips";
 import { formatSlip, parseSlip, slipState } from "./lib/slips";
 import { SettleDialog } from "./SettleDialog";
+import { depositLabel, depositWhen } from "./lib/deposits";
 import { SETTLE_ENABLED } from "./lib/features";
 import { CATEGORY_LABEL, PAYMENT_LABEL } from "./lib/labels";
 import { PrintSheet } from "./PrintSheet";
@@ -31,6 +32,7 @@ import { useDialog } from "./Dialogs";
 import { useToast } from "./Toaster";
 import { IncomeDoneDialog } from "./IncomeDoneDialog";
 import { api } from "./api";
+import { browserSave } from "./lib/pcCopy";
 import { DueBadge } from "./DueBadge";
 import { dueState } from "./lib/overdue";
 import { clearSettleDraft } from "./lib/settleDraft";
@@ -67,7 +69,7 @@ interface Props {
   onAttach?: (lineId: number, files: File[]) => Promise<IncomeLine | null>;
   /** Present while this person can take cash out of the sheet (anyone, unless it is approved). Resolves to an error message or null. */
   onWithdraw?: (v: WithdrawInput) => Promise<string | null>;
-  /** Admin only: add cash in to a published sheet. */
+  /** Admin only: add a deposit to a published sheet, or the latest approved one. */
   onCashIn?: (v: CashInInput) => Promise<string | null>;
   onVoidWithdrawal?: (id: number, v: WithdrawInput) => Promise<string | null>;
   onHistory?: () => void;
@@ -82,6 +84,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const dialog = useDialog();
   const toast = useToast();
   const slips = useAvailableSlips(!readOnly);
+  const pumasokSlips = useAvailableSlips(!readOnly, "PUMASOK");
   const uid = user?.id ?? 0;
   // Anything typed earlier and never confirmed by the server (tab closed, no internet) comes back.
   const [found] = useState(() => (readOnly ? null : loadDraft(uid, report.id)));
@@ -163,6 +166,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     Array.from(sent.incomes.keys()).filter((i) => !isBlankLine(sent.incomes[i])).forEach((i, k) => { if (savedInc[k]) incWithIds[i].id = savedInc[k].id; });
     lastSaved.current = JSON.stringify({ ...sent, expenses: withIds, incomes: incWithIds });
     baseRef.current = r.report.updatedAt;
+    pumasokSlips.reload(); // a Pumasok slip was just taken or let go
     setExpenses((prev) => prev.map((row, i) => {
       const was = sent.expenses[i];
       const id = withIds[i]?.id;
@@ -371,6 +375,9 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   /** Slips already typed on the other lines of this sheet: not offered again, and flagged if typed twice. */
   const takenBy = (i: number): ReadonlySet<number> =>
     new Set(expenses.flatMap((e, j) => { const n = j === i ? null : parseSlip(e.receiptNo); return n === null ? [] : [n]; }));
+  /** Pumasok na Pera slips already typed on the other sales of this sheet. */
+  const takenByIncome = (i: number): ReadonlySet<number> =>
+    new Set(incomes.flatMap((l, j) => { const n = j === i ? null : parseSlip(l.slip); return n === null ? [] : [n]; }));
   // Slips are never typed: a line with an amount gets the lowest unused slip the sheet is not already using.
   useEffect(() => {
     if (readOnly || !slips.available) return;
@@ -385,6 +392,14 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const allProblems = problems.length ? problems : issues;
 
   /** Print or save as PDF. The file name the browser suggests is the sheet's date. */
+  const [exporting, setExporting] = useState(false);
+  const exportPdf = async () => {
+    setExporting(true);
+    try {
+      browserSave(await api.exportSheetPdf(report.id), `finance-sheets-${report.reportDate}.pdf`);
+      toast.ok("PDF exported. It is kept in the Exports history.");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not export the PDF."); } finally { setExporting(false); }
+  };
   const printSheet = async () => {
     // Save what is on screen first, so the paper and the stored sheet say the same thing. Offline, the print still goes ahead.
     if (!readOnly && (dirty || auto.state === "saving")) await auto.flush();
@@ -483,10 +498,10 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
             <col className="c-no" /><col className="c-date" /><col /><col className="c-area" /><col className="c-vehicle" /><col className="c-pay" /><col className="c-refr" /><col className="c-amt" /><col className="c-x" />
           </colgroup>
           <thead>
-            <tr><th className="ctr">#</th><th title="The day this sale happened">Date</th><th>Name</th><th>Area</th><th>Vehicle</th><th>Payment</th><th title="Reference number (GCash, bank, etc.)">Ref #</th><th className="num" title="What was expected back with the slip (optional)">Est. ₱</th><th className="num">Amount</th><th className="no-print" /></tr>
+            <tr><th className="ctr">#</th><th title="The day this sale happened">Date</th><th>Name</th><th>Area</th><th>Vehicle</th><th>Payment</th><th title="The Pumasok na Pera slip that went out with this sale">Slip #</th><th title="Reference number (GCash, bank, etc.)">Ref #</th><th className="num" title="What was expected back with the slip (optional)">Est. ₱</th><th className="num">Amount</th><th className="no-print" /></tr>
           </thead>
           <tbody>
-            {incRows.length === 0 && <tr><td colSpan={10} className="empty-row">No sales match this filter.</td></tr>}
+            {incRows.length === 0 && <tr><td colSpan={11} className="empty-row">No sales match this filter.</td></tr>}
             {incRows.slice(incPage.start, incPage.end).map(({ r, i }) => {
               const warn = toCents(r.amount) !== 0 && !r.name.trim();
               return (
@@ -501,6 +516,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
                       {PAYMENT_TYPES.map((p) => <option key={p} value={p}>{PAYMENT_LABEL[p]}</option>)}
                     </select>
                   </td>
+                  <td><SlipInput kind="PUMASOK" value={r.slip} disabled={readOnly} available={pumasokSlips.available} taken={takenByIncome(i)} label={`Sale ${i + 1} slip number`} onChange={(v) => patch(setIncomes, i, { slip: v })} /></td>
                   <td><div className="ref-cell"><input value={r.ref} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { ref: e.target.value })} aria-label={`Sale ${i + 1} reference`} />{incomeReceipt(r, i, true)}</div></td>
                   <td>
                     <input className="num" inputMode="decimal" value={r.estimated} placeholder="optional" disabled={readOnly || frozenInc(r)} onChange={(e) => patch(setIncomes, i, { estimated: cleanAmount(e.target.value) })} aria-label={`Sale ${i + 1} estimated amount`} />
@@ -516,7 +532,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
             })}
           </tbody>
           <tfoot>
-            <tr><td colSpan={8}>Total Benta</td><td className="num">{money(t.totalBenta)}</td><td className="no-print" /></tr>
+            <tr><td colSpan={9}>Total Benta</td><td className="num">{money(t.totalBenta)}</td><td className="no-print" /></tr>
           </tfoot>
         </table>
       </div>
@@ -557,7 +573,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       else if (kind === "i") setIncomes((p) => [...p, newIncome()]);
       else setCashIns((p) => [...p, newCashIn()]);
     }
-    pendingFocus.current = kind === "e" ? `Expense ${idx + 1} name` : kind === "i" ? `Sale ${idx + 1} name` : `Cash in ${idx + 1} from`;
+    pendingFocus.current = kind === "e" ? `Expense ${idx + 1} name` : kind === "i" ? `Sale ${idx + 1} name` : `Deposit ${idx + 1} from`;
     setDeck((d) => [...d, { kind, idx }]);
     setPos(deck.length);
   };
@@ -629,7 +645,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     const warn = toCents(r.amount) !== 0 && !r.name.trim();
     return (
       <article key={`i-${i}`} className={`req-slip ${p === cur ? "" : "is-off"} ${warn ? "warn" : ""} ${r.paymentType !== "CASH" ? "noncash" : ""}`}>
-        {slipHead("PUMASOK SLIP", i + 1)}
+        {slipHead("PUMASOK SLIP", <SlipInput kind="PUMASOK" value={r.slip} disabled={readOnly} available={pumasokSlips.available} taken={takenByIncome(i)} label={`Sale ${i + 1} slip number`} onChange={(v) => patch(setIncomes, i, { slip: v })} />, "Slip #")}
         <label className="req-line"><span>Date</span><input type="date" min="2000-01-01" max="2100-12-31" value={r.date || report.reportDate} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { date: dayValue(e.target.value) })} aria-label={`Sale ${i + 1} date`} /></label>
         <label className="req-line"><span>Name</span><input value={r.name} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { name: e.target.value })} aria-label={`Sale ${i + 1} name`} /></label>
         <label className="req-line"><span>Area</span><input value={r.area} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { area: e.target.value })} aria-label={`Sale ${i + 1} area`} /></label>
@@ -660,11 +676,11 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   );
   const cashInSlip = (c: CashInLine, i: number, p: number) => (
     <article key={`c-${i}`} className={`req-slip ${p === cur ? "" : "is-off"} ${toCents(c.amount) !== 0 && !c.name.trim() ? "warn" : ""}`}>
-      {slipHead("CASH IN SLIP", i + 1)}
-      <label className="req-line"><span>From</span><input value={c.name} disabled={readOnly} onChange={(e) => patch(setCashIns, i, { name: e.target.value })} aria-label={`Cash in ${i + 1} from`} /></label>
-      <label className="req-line"><span>Note</span><input value={c.note} maxLength={191} disabled={readOnly} onChange={(e) => patch(setCashIns, i, { note: e.target.value })} aria-label={`Cash in ${i + 1} note`} /></label>
-      <label className="req-line"><span>Amount ₱</span><input className="num" inputMode="decimal" value={c.amount} disabled={readOnly} onChange={(e) => patch(setCashIns, i, { amount: cleanAmount(e.target.value) })} aria-label={`Cash in ${i + 1} amount`} onKeyDown={(e) => { if (e.key === "Enter" && lineReady(c)) { e.preventDefault(); goNext(); } }} /></label>
-      {slipNav(readOnly || lineReady(c), p, readOnly ? undefined : () => removeSlot(p))}
+      {slipHead("DEPOSIT SLIP", i + 1)}
+      <label className="req-line"><span>From</span><input value={c.name} disabled onChange={(e) => patch(setCashIns, i, { name: e.target.value })} aria-label={`Deposit ${i + 1} from`} /></label>
+      <label className="req-line"><span>Note</span><input value={c.note} maxLength={191} disabled onChange={(e) => patch(setCashIns, i, { note: e.target.value })} aria-label={`Deposit ${i + 1} note`} /></label>
+      <label className="req-line"><span>Amount ₱</span><input className="num" inputMode="decimal" value={c.amount} disabled onChange={(e) => patch(setCashIns, i, { amount: cleanAmount(e.target.value) })} aria-label={`Deposit ${i + 1} amount`} onKeyDown={(e) => { if (e.key === "Enter" && lineReady(c)) { e.preventDefault(); goNext(); } }} /></label>
+      {slipNav(readOnly || lineReady(c), p, undefined)}
     </article>
   );
   const historyItems: HistItem[] = layout !== "cards" ? [] : deck.map((d, p) => {
@@ -708,7 +724,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       <div className="deck-totals no-print">
         <span>Total Gastos <strong>{money(t.totalGastos)}</strong> {showStatus && <em title={`Done ${money(doneCents)}`}>Pending {money(pendingCents)}</em>}</span>
         <span>Total Benta <strong>{money(t.totalBenta)}</strong></span>
-        {t.cashIn !== 0 && <span>Cash in <strong>{money(t.cashIn)}</strong></span>}
+        {t.cashIn !== 0 && <span>Deposit <strong>{money(t.cashIn)}</strong></span>}
         <span className="muted">{deck.length} slip(s){showStatus && pendingCount > 0 ? ` · ${pendingCount} pending` : ""}</span>
       </div>
     </section>
@@ -806,19 +822,19 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   // Cash that came in but is not a sale (a float or a top-up). It counts toward the remit, not Total Benta.
   const cashInCard = (
     <section className="card cashin-card">
-      <h2>Cash in <small>float or top-up, added by the admin</small></h2>
+      <h2>Deposit <small>float or top-up, added by the admin</small></h2>
       {cashIns.length === 0 && <p className="muted small">Nothing yet.</p>}
       <ul className="cashin-list">
         {cashIns.map((c, i) => (
           <li key={i}>
-            <input placeholder="From (e.g. Admin float)" maxLength={191} value={c.name} disabled aria-label={`Cash in ${i + 1} from`} onChange={(e) => patch(setCashIns, i, { name: e.target.value })} />
-            <input className="num" inputMode="decimal" placeholder="0.00" value={c.amount} disabled aria-label={`Cash in ${i + 1} amount`} onChange={(e) => patch(setCashIns, i, { amount: cleanAmount(e.target.value) })} />
-            {!readOnly && <button type="button" className="rm" aria-label={`Remove cash in ${i + 1}`} onClick={() => setCashIns((prev) => prev.filter((_, j) => j !== i))}><Icon name="x" /></button>}
-            <input className="cashin-note" placeholder="Note (optional)" maxLength={191} value={c.note} disabled aria-label={`Cash in ${i + 1} note`} onChange={(e) => patch(setCashIns, i, { note: e.target.value })} />
+            <input placeholder="From (e.g. Admin float)" maxLength={191} value={c.name} disabled aria-label={`Deposit ${i + 1} from`} onChange={(e) => patch(setCashIns, i, { name: e.target.value })} />
+            <input className="num" inputMode="decimal" placeholder="0.00" value={c.amount} disabled aria-label={`Deposit ${i + 1} amount`} onChange={(e) => patch(setCashIns, i, { amount: cleanAmount(e.target.value) })} />
+            <input className="cashin-note" placeholder="Note (optional)" maxLength={191} value={c.note} disabled aria-label={`Deposit ${i + 1} note`} onChange={(e) => patch(setCashIns, i, { note: e.target.value })} />
+            {(c.by || c.at) && <small className="cashin-when muted">{c.by ? `by ${c.by}` : ""}{c.by && c.at ? " · " : ""}{depositWhen(c.at, report.reportDate)}</small>}
           </li>
         ))}
       </ul>
-      <p className="cashin-total">Total cash in <strong>{money(t.cashIn)}</strong></p>
+      <p className="cashin-total">Total deposit <strong>{money(t.cashIn)}</strong></p>
     </section>
   );
   const cashCard = (
@@ -829,7 +845,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
         <div><dt>Total Benta (all sales)</dt><dd>{money(t.totalBenta)}</dd></div>
         <div className="sub"><dt>less: not cash (GCash / bank / utang)</dt><dd>- {money(t.nonCashBenta)}</dd></div>
         <div><dt>Cash Benta</dt><dd>{money(t.cashBenta)}</dd></div>
-        {t.cashIn !== 0 && <div><dt>plus: Cash in (not sales)</dt><dd>+ {money(t.cashIn)}</dd></div>}
+        {cashIns.filter((c) => toCents(c.amount) !== 0).map((c, i) => <div className="dep" key={i}><dt>plus: {depositLabel(c.by, c.at, report.reportDate)}</dt><dd>+ {money(toCents(c.amount))}</dd></div>)}
         <div className="rule"><dt>Cash available</dt><dd>{money(t.cashAvailable + t.cashIn)}</dd></div>
         <div><dt>less: Total Gastos</dt><dd>- {money(t.totalGastos)}</dd></div>
         <div className="sub"><dt>of which Gas</dt><dd>{money(t.byCategory.GAS)}</dd></div>
@@ -845,7 +861,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
             </>}
       </dl>
       {report.receivedCash !== null && <p className="muted small">{report.varianceNote}</p>}
-      <WithdrawPanel withdrawals={report.withdrawals} maxCents={t.moneyRemit} onWithdraw={onWithdraw} onVoid={onVoidWithdrawal} onCashIn={onCashIn} />
+      <WithdrawPanel withdrawals={report.withdrawals} maxCents={report.status === "APPROVED" && report.receivedCash !== null ? toCents(report.receivedCash) : t.moneyRemit} onWithdraw={onWithdraw} onVoid={onVoidWithdrawal} onCashIn={onCashIn} />
       <label className="remarks">
         Remarks
         <textarea rows={3} value={remarks} disabled={readOnly} onChange={(e) => setRemarks(e.target.value)} />
@@ -887,8 +903,10 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
           </div>
           <div className="fr-actions">
             {onHistory && <button className="ghost dark" onClick={onHistory}><span className="bg-ico" aria-hidden="true"><Icon name="history" size={44} /></span><Icon name="history" />History</button>}
+            {user?.role === "ENCODER" && <Link to="/forms" className="slips-btn" title="Blank no-receipt forms"><span className="bg-ico" aria-hidden="true"><Icon name="file" size={44} /></span>Forms</Link>}
             <Link to={user?.role === "ADMIN" ? "/admin/slips" : "/slips"} className="slips-btn" title="Cash advance slips"><span className="bg-ico" aria-hidden="true"><Icon name="slip" size={44} /></span>Slips</Link>
-            <button className="ghost dark" onClick={printSheet} title="Opens the print dialog. Choose Save as PDF there for a file."><span className="bg-ico" aria-hidden="true"><Icon name="print" size={44} /></span><Icon name="print" />Print / PDF</button>
+            <button className="ghost dark" onClick={printSheet} title="Opens the print dialog. Choose Save as PDF there for a file."><span className="bg-ico" aria-hidden="true"><Icon name="print" size={44} /></span><Icon name="print" />Print</button>
+            <button className="ghost dark" disabled={exporting} aria-busy={exporting} onClick={() => void exportPdf()} title="Downloads the sheet with its tables as a PDF and records it in the Exports history."><span className="bg-ico" aria-hidden="true"><Icon name="download" size={44} /></span><Icon name="download" />Export PDF</button>
             {!readOnly && (
               <>
                 <button className="ghost dark" disabled={busy || !dirty || auto.state === "saving"} onClick={() => void auto.flush()}><span className="bg-ico" aria-hidden="true"><Icon name="save" size={44} /></span>{auto.state === "saving" ? <Spinner /> : <Icon name="save" />}Save now</button>

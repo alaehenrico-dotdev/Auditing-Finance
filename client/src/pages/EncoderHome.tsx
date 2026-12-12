@@ -13,6 +13,7 @@ import { BgIcon, Icon } from "../Icon";
 import { ListSkeleton, Spinner } from "../Loader";
 import { CalendarPopover } from "../CalendarPopover";
 import { ReturnHistory } from "../ReturnHistory";
+import { useDialog } from "../Dialogs";
 
 const today = () => {
   const d = new Date();
@@ -28,6 +29,7 @@ export function EncoderHome() {
   const [showReturns, setShowReturns] = useState(false);
   const [picking, setPicking] = useState(false);
   const { user } = useAuth();
+  const dialog = useDialog();
   const uid = user?.id ?? 0;
 
   // One page at a time. No connection: the same page as last seen on this device, so sheets can still be opened.
@@ -49,6 +51,13 @@ export function EncoderHome() {
   const rows = list.data?.reports ?? null;
 
   const open = async () => {
+    const existing = rows?.find((r) => r.reportDate === date);
+    const ok = await dialog.confirm({
+      title: existing ? "Open this sheet?" : "Start a sheet for this date?",
+      message: `${longDate(date)}${existing ? ". It already exists and will be opened." : ". A new sheet will be created for this day."}`,
+      confirmLabel: existing ? "Open sheet" : "Create sheet", icon: "open",
+    });
+    if (!ok) return;
     setBusy(true);
     setError("");
     try {

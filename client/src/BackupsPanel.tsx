@@ -12,7 +12,7 @@ import type { BackupFile, RestoreResult } from "./types";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" });
 const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
-const TABLE_LABEL: Record<string, string> = { User: "accounts", Report: "sheets", ExpenseLine: "expense lines", IncomeLine: "sales lines", CashInLine: "cash-in lines", AuditLog: "history entries", Slip: "slips", SlipBatch: "print runs", ProofFile: "receipts" };
+const TABLE_LABEL: Record<string, string> = { User: "accounts", Report: "sheets", ExpenseLine: "expense lines", IncomeLine: "sales lines", CashInLine: "deposit lines", AuditLog: "history entries", Slip: "slips", SlipBatch: "print runs", ProofFile: "receipts" };
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-PH", { dateStyle: "medium" });
 const KIND_LABEL: Record<BackupFile["kind"], string> = { manual: "Backup made by hand", auto: "Automatic daily backup", "pre-deploy": "Taken before an update", "pre-restore": "Safety copy taken before a restore" };

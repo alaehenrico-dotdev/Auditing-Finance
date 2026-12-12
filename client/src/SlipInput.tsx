@@ -1,13 +1,15 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import type { AvailableSlips } from "./hooks/useAvailableSlips";
-import { formatSlip, parseSlip, SLIP_STATE_TEXT, slipState, suggestSlips } from "./lib/slips";
+import { formatSlip, parseSlip, SLIP_STATE_TEXT, slipState, suggestSlips, type SlipKind } from "./lib/slips";
 
 /**
  * A slip-number box that searches the unused slips as you type (type "12" to see SL-000012, SL-000120, ...), lets you
  * pick with the mouse or the arrow keys + Enter, and says right away whether the number is an unused slip.
  */
-export function SlipInput({ value, onChange, available, taken, disabled, label, autoFocus, onBlur }: {
+export function SlipInput({ value, onChange, available, taken, disabled, label, autoFocus, onBlur, kind = "CASH_ADVANCE" }: {
+  /** Which slips this box is for: SL- (cash advance) or PN- (Pumasok na Pera). */
+  kind?: SlipKind;
   value: string;
   onChange: (v: string) => void;
   /** Unused slips; null while loading or offline (nothing is then claimed about the number). */
@@ -46,7 +48,7 @@ export function SlipInput({ value, onChange, available, taken, disabled, label, 
   }, [showList, value]);
 
   const pick = (id: number) => {
-    onChange(formatSlip(id));
+    onChange(formatSlip(id, kind));
     setOpen(false);
     input.current?.focus();
   };
@@ -70,7 +72,7 @@ export function SlipInput({ value, onChange, available, taken, disabled, label, 
 
   const typedDigits = value.replace(/\D/g, "").replace(/^0+/, "");
   const mark = (id: number) => {
-    const s = formatSlip(id);
+    const s = formatSlip(id, kind);
     const at = typedDigits ? s.lastIndexOf(typedDigits) : -1;
     if (at < 0) return s;
     return <>{s.slice(0, at)}<mark>{s.slice(at, at + typedDigits.length)}</mark>{s.slice(at + typedDigits.length)}</>;
@@ -85,7 +87,7 @@ export function SlipInput({ value, onChange, available, taken, disabled, label, 
         autoFocus={autoFocus}
         autoComplete="off"
         spellCheck={false}
-        placeholder={disabled ? "Auto" : "SL-000123"}
+        placeholder={disabled ? "Auto" : formatSlip(123, kind)}
         role="combobox"
         aria-label={label}
         aria-expanded={showList}
@@ -100,7 +102,7 @@ export function SlipInput({ value, onChange, available, taken, disabled, label, 
           setOpen(false);
           // A complete number is tidied to the printed form (42 -> SL-000042).
           const id = parseSlip(value);
-          if (id !== null && value !== formatSlip(id)) onChange(formatSlip(id));
+          if (id !== null && value !== formatSlip(id, kind)) onChange(formatSlip(id, kind));
           onBlur?.();
         }}
         onKeyDown={onKey}

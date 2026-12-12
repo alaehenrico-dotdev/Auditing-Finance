@@ -11,7 +11,7 @@ import { PageLoader } from "../Loader";
 
 const PER_SHEET = 8;
 
-/** The printable cash advance slips: 8 per A4 sheet (2 across, 4 down), numbered from the saved batch. */
+/** The printable slips, cash advance or Pumasok na Pera: 8 per A4 sheet (2 across, 4 down), numbered from the saved batch. */
 export function SlipPrint() {
   const { user, loading } = useAuth();
   const { id } = useParams();
@@ -57,7 +57,8 @@ export function SlipPrint() {
   if (loading) return <PageLoader />;
   if (!user) return <Navigate to="/login" replace />;
 
-  const back = user.role === "ADMIN" ? "/admin/slips" : "/slips";
+  const pumasok = batch?.kind === "PUMASOK";
+  const back = (user.role === "ADMIN" ? "/admin/slips" : "/slips") + (pumasok ? "?kind=pumasok" : "");
   const sheets = batch ? Array.from({ length: Math.ceil(batch.slips.length / PER_SHEET) }, (_, i) => batch.slips.slice(i * PER_SHEET, (i + 1) * PER_SHEET)) : [];
   const printedOn = new Date().toLocaleDateString("en-PH", { dateStyle: "medium" });
 
@@ -75,6 +76,7 @@ export function SlipPrint() {
         {sheets.map((sheet, si) => (
           <section className="slip-sheet" key={si} aria-label={`Sheet ${si + 1}`}>
             {sheet.map((s) => (
+              pumasok ? <PumasokSlip key={s.id} number={s.number} copy={copy} printedOn={printedOn} /> : (
               <article className="slip" key={s.id}>
                 <header>
                   <img src="/alaeh-logo.png" alt="" />
@@ -95,10 +97,47 @@ export function SlipPrint() {
                 <footer>Valid for 24 hours from the time issued. Return this slip with the receipt and any sukli. · Printed {printedOn}</footer>
                 {copy > 1 && <div className="slip-reprint" aria-hidden="true">REPRINT #{copy - 1}</div>}
               </article>
+              )
             ))}
           </section>
         ))}
       </div>
     </div>
+  );
+}
+
+const PAYMENTS = ["Cash", "GCash", "Bank", "Credit"];
+
+/** A delivery slip for money coming in: handed out with the goods, filled by hand, matched to a sale line by its number. */
+function PumasokSlip({ number, copy, printedOn }: { number: string; copy: number; printedOn: string }) {
+  return (
+    <article className="slip slip-in">
+<header>
+        <img src="/alaeh-logo.png" alt="" />
+        <div>
+          <strong>PUMASOK SLIP</strong>
+          <small>Ala Eh Product Ventures</small>
+        </div>
+        <div className="slip-no"><small>No.</small>{number}</div>
+      </header>
+      <div className="slip-line"><span>Date</span><i /></div>
+      <div className="slip-line"><span>Name</span><i /></div>
+      <div className="slip-pair">
+        <div className="slip-line"><span>Area</span><i /></div>
+        <div className="slip-line"><span>Vehicle</span><i /></div>
+      </div>
+      <div className="slip-pay"><span>Payment</span>{PAYMENTS.map((p) => <label key={p}><b />{p}</label>)}</div>
+      <div className="slip-pair">
+        <div className="slip-line"><span>Ref #</span><i /></div>
+        <div className="slip-line"><span>Estimated ₱</span><i /></div>
+      </div>
+      <div className="slip-line"><span>Amount ₱</span><i /></div>
+      <div className="slip-sign">
+        <div><i /><span>Released by</span></div>
+        <div><i /><span>Received by</span></div>
+      </div>
+      <footer>Return this slip with the money received. Short or over needs a reason. · Printed {printedOn}</footer>
+      {copy > 1 && <div className="slip-reprint" aria-hidden="true">REPRINT #{copy - 1}</div>}
+    </article>
   );
 }

@@ -64,6 +64,8 @@ model User {
   audits             AuditLog[]
   slipBatches        SlipBatch[]    @relation("SlipBatchCreator")
   printedSlipBatches SlipBatch[]    @relation("SlipBatchPrinter")
+  formPrints         FormPrint[]    @relation("FormPrinter")
+  deposits           CashInLine[]   @relation("DepositAdder")
   proofs             ProofFile[]    @relation("ProofUploader")
   removedProofs      ProofFile[]    @relation("ProofRemover")
   captures           CaptureToken[]
@@ -193,6 +195,9 @@ model IncomeLine {
   /// Photos or PDFs of the payment (for example a GCash screenshot). Never deleted.
   proofs          ProofFile[]
   captures        CaptureToken[]
+  /// The Pumasok na Pera slip that went out with this sale; a slip is used once.
+  slipId          Int?           @unique
+  slip            Slip?          @relation(fields: [slipId], references: [id], onDelete: Restrict)
   report          Report         @relation(fields: [reportId], references: [id], onDelete: Restrict)
 
   @@unique([reportId, lineNo])
@@ -200,16 +205,21 @@ model IncomeLine {
 
 /// Cash handed in that is not a sale, for example the morning float or a top-up from the admin.
 model CashInLine {
-  id       Int     @id @default(autoincrement())
-  reportId Int
-  lineNo   Int
+  id        Int       @id @default(autoincrement())
+  reportId  Int
+  lineNo    Int
   /// Where the cash came from.
-  source   String
-  note     String? @db.VarChar(191)
-  amount   Decimal @db.Decimal(12, 2)
-  report   Report  @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  source    String
+  note      String?   @db.VarChar(191)
+  amount    Decimal   @db.Decimal(12, 2)
+  /// When, and by which admin, the deposit was made. Null on rows from before these columns existed.
+  addedAt   DateTime?
+  addedById Int?
+  addedBy   User?     @relation("DepositAdder", fields: [addedById], references: [id], onDelete: Restrict)
+  report    Report    @relation(fields: [reportId], references: [id], onDelete: Restrict)
 
   @@unique([reportId, lineNo])
+  @@index([addedAt])
 }
 
 /// Append-only: rows are never updated or deleted by the app.
@@ -228,8 +238,15 @@ model AuditLog {
 }
 
 /// One print run of cash advance slips (8 per A4 sheet). Never deleted.
+/// Which paper a numbered slip is printed on: the cash advance slip for an expense (Nagastos) or the slip sent out with a sale (Pumasok na Pera).
+enum SlipKind {
+  CASH_ADVANCE
+  PUMASOK
+}
+
 model SlipBatch {
   id          Int       @id @default(autoincrement())
+  kind        SlipKind  @default(CASH_ADVANCE)
   count       Int
   createdById Int
   createdAt   DateTime  @default(now())
@@ -249,6 +266,7 @@ model Slip {
   createdAt DateTime     @default(now())
   batch     SlipBatch    @relation(fields: [batchId], references: [id], onDelete: Restrict)
   expense   ExpenseLine?
+  income    IncomeLine?
 
   @@index([batchId])
 }
@@ -340,6 +358,17 @@ model ExportFile {
   createdById Int
   createdAt   DateTime @default(now())
   createdBy   User     @relation("ExportCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+}
+
+/// One print of the blank no-receipt form: how many sheets came out and who printed them. Never deleted.
+model FormPrint {
+  id          Int      @id @default(autoincrement())
+  copies      Int
+  printedById Int
+  createdAt   DateTime @default(now())
+  printedBy   User     @relation("FormPrinter", fields: [printedById], references: [id], onDelete: Restrict)
 
   @@index([createdAt])
 }

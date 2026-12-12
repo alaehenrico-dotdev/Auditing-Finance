@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { buildRows, EXPORT_KINDS, exportFileName, toCsv } from "../lib/exportCsv.js";
+import { sheetsPdf } from "../lib/exportPdf.js";
 import { reportInclude, toDto } from "../lib/reportDto.js";
 import { requireAuth, requireRole, wrap } from "../middleware/auth.js";
 import { requirePasswordChanged } from "../middleware/passwordGate.js";
@@ -49,12 +50,13 @@ exportsRouter.post("/", wrap(async (req, res) => {
   });
   if (!reports.length) return void res.status(422).json({ error: "No sheets between those dates." });
 
-  const rows = buildRows(kind, reports.map(toDto));
-  const content = toCsv(rows);
+  const dtos = reports.map(toDto);
+  const content = kind === "pdf" ? (await sheetsPdf(dtos)).toString("base64") : toCsv(buildRows(kind, dtos));
+  const rowCount = kind === "pdf" ? dtos.length : content.split("\r\n").length - 2;
   const fileName = exportFileName(kind, from, to);
   const saved = await prisma.$transaction(async (tx) => {
     const file = await tx.exportFile.create({
-      data: { kind, fromDate: toDate(from), toDate: toDate(to), fileName, rowCount: rows.length - 1, size: Buffer.byteLength(content), content, createdById: req.user!.id },
+      data: { kind, fromDate: toDate(from), toDate: toDate(to), fileName, rowCount, size: kind === "pdf" ? Buffer.from(content, "base64").length : Buffer.byteLength(content), content, createdById: req.user!.id },
       select: listSelect,
     });
     await tx.auditLog.create({ data: { userId: req.user!.id, action: "EXPORT", entity: "Export", entityId: file.id, detail: JSON.stringify({ kind, from, to, rows: file.rowCount }) } });
@@ -67,7 +69,8 @@ exportsRouter.get("/:id/download", wrap(async (req, res) => {
   const id = Number(req.params.id);
   const file = Number.isInteger(id) && id > 0 && id <= 2147483647 ? await prisma.exportFile.findUnique({ where: { id } }) : null;
   if (!file) return void res.status(404).json({ error: "Export not found." });
-  res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="${file.fileName}"`);
+  if (file.kind === "pdf") return void res.type("application/pdf").send(Buffer.from(file.content, "base64"));
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.send(file.content);
 }));

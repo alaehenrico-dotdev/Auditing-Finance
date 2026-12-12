@@ -1398,3 +1398,8 @@ button.cal-day.on { background: var(--gold); color: #1a1a1a; font-weight: 600; }
 /* Pumasok with an estimate: Pending chip + Mark done beside it */
 .pend-line { display: flex; align-items: center; gap: 10px; }
 .done-btn { position: relative; overflow: hidden; }
+
+/* A deposit the admin made, in the cash summary: stands out from the plain lines */
+dl.sum > div.dep { background: color-mix(in srgb, var(--gold, #d99a0b) 20%, transparent); border-radius: 6px; padding-inline: 8px; }
+dl.sum .dep dt, dl.sum .dep dd { font-weight: 700; }
+.cashin-when { grid-column: 1 / -1; }

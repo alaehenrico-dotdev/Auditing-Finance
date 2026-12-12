@@ -77,11 +77,13 @@ export function Shell({ role }: { role: Role }) {
             {slide && <span className={`tab-ind ${slide.ready ? "ready" : ""}`} aria-hidden="true" style={{ width: slide.w, transform: `translateX(${slide.x}px)` }} />}
             <NavLink to="/admin/dashboard" onPointerEnter={() => void loadDashboard(30).catch(() => undefined)}>Dashboard</NavLink>
             <NavLink to="/admin" end>Sheets{waiting > 0 && <span className="tab-badge" title={`${waiting} sheet(s) waiting for approval`} aria-label={`${waiting} waiting for approval`}>{waiting > 99 ? "99+" : waiting}</span>}</NavLink>
+            <NavLink to="/admin/monitoring">Monitoring</NavLink>
             <NavLink to="/admin/exports">Exports</NavLink>
             <NavLink to="/admin/audit">Audit log</NavLink>
           </nav>
         )}
         <div className="shell-user">
+          {!onSheet && user.role === "ENCODER" && <NavLink to="/forms" className="slips-tab"><BgIcon name="file" size={44} />Forms</NavLink>}
           {!onSheet && <NavLink to={user.role === "ADMIN" ? "/admin/slips" : "/slips"} className="slips-tab"><BgIcon name="slip" size={44} />Slips</NavLink>}
           <span>{user.name} <em>({user.role === "ADMIN" ? "Admin" : "Encoder"})</em></span>
           <ThemeToggle />

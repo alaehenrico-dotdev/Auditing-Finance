@@ -3,6 +3,7 @@ import { isPendingIncome } from "./lib/sheetFields";
 import { formatPeso, toCents, withdrawnByRole, type SheetTotals } from "./lib/money";
 import { CATEGORY_LABEL, PAYMENT_LABEL } from "./lib/labels";
 import { accountedFor } from "./lib/liquidation";
+import { depositLabel, depositWhen } from "./lib/deposits";
 import type { CashInLine, ExpenseLine, IncomeLine, ReportDto } from "./types";
 import "./print-sheet.css";
 
@@ -38,6 +39,9 @@ interface Props {
  * only thing on the page, whichever layout the person is using. Built from the same figures as the screen, never from the
  * form fields, so it always matches what is saved.
  */
+/** Peso bills and coins counted by hand when the money is handed over. */
+const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
+
 export function PrintSheet(p: Props) {
   const { report: r, totals: t } = p;
   const day = DAYS[new Date(r.reportDate + "T00:00:00").getDay()];
@@ -72,10 +76,10 @@ export function PrintSheet(p: Props) {
       <section className="ps-section">
         <h2>Pumasok na Pera <small>sales / money in</small></h2>
         <table className="ps-table">
-          <colgroup><col className="n" /><col className="dt" /><col /><col /><col /><col className="pay" /><col className="ref" /><col className="amt" /></colgroup>
-          <thead><tr><th className="n">#</th><th>Date</th><th>Name</th><th>Area</th><th>Vehicle</th><th>Payment</th><th>Ref #</th><th className="amt">Amount</th></tr></thead>
+          <colgroup><col className="n" /><col className="dt" /><col /><col /><col /><col className="pay" /><col className="ref" /><col className="ref" /><col className="amt" /></colgroup>
+          <thead><tr><th className="n">#</th><th>Date</th><th>Name</th><th>Area</th><th>Vehicle</th><th>Payment</th><th>Slip #</th><th>Ref #</th><th className="amt">Amount</th></tr></thead>
           <tbody>
-            {incs.length === 0 ? <tr><td colSpan={8} className="none">No entries.</td></tr> : incs.map((l, i) => (
+            {incs.length === 0 ? <tr><td colSpan={9} className="none">No entries.</td></tr> : incs.map((l, i) => (
               <tr key={i}>
                 <td className="n">{i + 1}</td>
                 <td className="dt">{short(l.date || r.reportDate)}</td>
@@ -83,27 +87,28 @@ export function PrintSheet(p: Props) {
                 <td>{l.area}</td>
                 <td>{l.vehicle}</td>
                 <td>{PAYMENT_LABEL[l.paymentType]}</td>
+                <td>{l.slip}</td>
                 <td>{l.ref}{(l.proofs?.length ?? 0) > 0 ? `${l.ref ? " " : ""}(${l.proofs!.length} receipt${l.proofs!.length > 1 ? "s" : ""})` : ""}</td>
                 <td className="amt">{cell(l.amount)}</td>
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><td colSpan={7}>Total Benta</td><td className="amt">{peso(t.totalBenta)}</td></tr></tfoot>
+          <tfoot><tr><td colSpan={8}>Total Benta</td><td className="amt">{peso(t.totalBenta)}</td></tr></tfoot>
         </table>
       </section>
 
       {ins.length > 0 && (
         <section className="ps-section">
-          <h2>Cash in <small>float or top-up, not a sale</small></h2>
+          <h2>Deposit <small>float or top-up, not a sale</small></h2>
           <table className="ps-table">
-            <colgroup><col className="n" /><col /><col /><col className="amt" /></colgroup>
-            <thead><tr><th className="n">#</th><th>From</th><th>Note</th><th className="amt">Amount</th></tr></thead>
+            <colgroup><col className="n" /><col /><col /><col /><col className="amt" /></colgroup>
+            <thead><tr><th className="n">#</th><th>From</th><th>Note</th><th>When</th><th className="amt">Amount</th></tr></thead>
             <tbody>
               {ins.map((c, i) => (
-                <tr key={i}><td className="n">{i + 1}</td><td>{c.name}</td><td>{c.note}</td><td className="amt">{cell(c.amount)}</td></tr>
+                <tr key={i}><td className="n">{i + 1}</td><td>{c.name}</td><td>{c.note}</td><td>{depositWhen(c.at, r.reportDate)}</td><td className="amt">{cell(c.amount)}</td></tr>
               ))}
             </tbody>
-            <tfoot><tr><td colSpan={3}>Total Cash in</td><td className="amt">{peso(t.cashIn)}</td></tr></tfoot>
+            <tfoot><tr><td colSpan={4}>Total Deposit</td><td className="amt">{peso(t.cashIn)}</td></tr></tfoot>
           </table>
         </section>
       )}
@@ -172,7 +177,7 @@ export function PrintSheet(p: Props) {
             <div><dt>Total Benta (all sales)</dt><dd>{peso(t.totalBenta)}</dd></div>
             <div className="sub"><dt>less: not cash (GCash / bank / utang)</dt><dd>- {peso(t.nonCashBenta)}</dd></div>
             <div><dt>Cash Benta</dt><dd>{peso(t.cashBenta)}</dd></div>
-            {t.cashIn !== 0 && <div><dt>plus: Cash in (not sales)</dt><dd>+ {peso(t.cashIn)}</dd></div>}
+            {ins.map((c, i) => <div className="dep" key={i}><dt>plus: {depositLabel(c.by, c.at, r.reportDate)}</dt><dd>+ {peso(toCents(c.amount))}</dd></div>)}
             <div className="rule"><dt>Cash available</dt><dd>{peso(t.cashAvailable + t.cashIn)}</dd></div>
             <div><dt>less: Total Gastos</dt><dd>- {peso(t.totalGastos)}</dd></div>
             <div className="sub"><dt>of which Gas</dt><dd>{peso(t.byCategory.GAS)}</dd></div>
@@ -189,6 +194,14 @@ export function PrintSheet(p: Props) {
           </dl>
           {r.receivedCash !== null && <p className="ps-note">{r.varianceNote}</p>}
         </div>
+      </section>
+
+      <section className="ps-section ps-denoms">
+        <table className="ps-table">
+          <thead><tr><th colSpan={2}>Money remitted</th><th>Total</th></tr></thead>
+          <tbody>{DENOMINATIONS.map((d) => <tr key={d}><td className="den">{d} x</td><td className="eq">=</td><td /></tr>)}</tbody>
+          <tfoot><tr><td colSpan={2} className="eq">TOTAL:</td><td /></tr></tfoot>
+        </table>
       </section>
 
       <footer className="ps-foot">

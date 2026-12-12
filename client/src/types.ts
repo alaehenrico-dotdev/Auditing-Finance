@@ -36,6 +36,9 @@ export interface ExpenseLine {
   proofs?: ProofRef[];
 }
 
+export interface FormPrintRow { id: number; copies: number; at: string; by: string }
+export interface FormPrintPage { prints: FormPrintRow[]; total: number }
+
 export interface SlipRef { id: number; number: string }
 export interface ProofRef { id: number; name: string; mime: string; size: number; /** When it was received, ISO. */ at: string }
 /** One sale / money in. `name` is who remitted it. */
@@ -54,9 +57,11 @@ export interface IncomeLine {
   settledAt?: string | null;
   /** Photos/PDFs of the payment (for example a GCash screenshot). */
   proofs?: ProofRef[];
+  /** The Pumasok na Pera slip that went out with this sale (PN-000123); empty when none. */
+  slip: string;
 }
 /** The part of a sale the browser sends when saving. Receipts go through their own upload call. */
-export type IncomeInput = Pick<IncomeLine, "id" | "name" | "area" | "vehicle" | "paymentType" | "ref" | "amount" | "estimated" | "gapNote"> & { date?: string };
+export type IncomeInput = Pick<IncomeLine, "id" | "name" | "area" | "vehicle" | "paymentType" | "ref" | "slip" | "amount" | "estimated" | "gapNote"> & { date?: string };
 
 /** The part of an expense the browser sends: status is changed only through the settle call. */
 export type ExpenseInput = Pick<ExpenseLine, "id" | "name" | "category" | "receiptNo" | "amount"> & { date?: string };
@@ -76,7 +81,12 @@ export interface SavePayload {
 }
 
 /** Cash that came in but is not a sale: a float or a top-up. Counts toward the remit, not Total Benta. */
-export interface CashInLine { name: string; note: string; amount: string }
+export interface CashInLine {
+  name: string; note: string; amount: string;
+  /** When and by which admin the deposit was made; null on rows from before this was recorded. */
+  at?: string | null; by?: string | null;
+}
+
 
 export interface Totals { totalBenta: string; cashBenta: string; nonCashBenta: string; totalGastos: string; cashIn: string; moneyRemit: string; totalRemitted: string; totalWithdrawn: string }
 /** Cash taken out of a sheet's expected Money Remit with the passcode. A cancelled one stays on record. */
@@ -97,6 +107,8 @@ export interface SettleInput {
 export interface ReportDto extends Omit<SavePayload, "expenses" | "incomes"> {
   /** True when the starting cash was carried from an earlier approved sheet (then it is read-only). */
   startingCarried: boolean;
+  /** True on the latest approved sheet: cash can still be withdrawn or deposited there (it changes the next day's starting cash). */
+  canAdjust: boolean;
   expenses: ExpenseLine[];
   incomes: IncomeLine[];
   id: number;
@@ -137,7 +149,20 @@ export interface ReportSummary {
 
 export interface AuditEntry { id: number; at: string; by: string; username: string; action: string; entity: string; entityId: number; detail: unknown }
 export interface AuditFacets { users: { id: number; name: string }[]; actions: string[] }
-export interface ExportEntry { id: number; kind: "summary" | "lines"; from: string; to: string; fileName: string; rows: number; size: number; at: string; by: string }
+export interface FlowRow { id: number; date: string; status: Status; starting: string; cashBenta: string; cashIn: string; gastos: string; sukli: string; withdrawn: string; expected: string; received: string | null; variance: string | null; carryGap: string | null;
+  totalBenta: string; nonCashBenta: string; preparedBy: string; approvedBy: string | null; publishedAt: string | null; approvedAt: string | null;
+  pending: { count: number; amount: string };
+  deposits: { source: string; amount: string; at: string | null; by: string | null }[];
+  withdrawals: { amount: string; reason: string; at: string; by: string; voidedAt: string | null; voidReason: string }[];
+}
+export interface FlowReport {
+  rows: FlowRow[];
+  totals: { cashBenta: string; cashIn: string; gastos: string; sukli: string; withdrawn: string; variance: string };
+  issues: { id: number; date: string; text: string }[];
+  opening: string;
+  closing: string | null;
+}
+export interface ExportEntry { id: number; kind: "summary" | "lines" | "pdf"; from: string; to: string; fileName: string; rows: number; size: number; at: string; by: string }
 export interface AuditEvent { id: number; action: string; by: string; at: string; detail: Record<string, unknown> | null }
 
 /** An expense still waiting for the person to remit, as listed across all sheets. */
@@ -187,7 +212,7 @@ export interface SlipRow extends SlipRef {
 export interface SlipPage { slips: SlipRow[]; total: number }
 export interface BatchRow { id: number; count: number; createdAt: string; createdBy: { id: number; name: string }; from: string; to: string; used: number; printCount: number; printedAt: string | null; printedBy: string | null }
 export interface BatchPage { batches: BatchRow[]; total: number }
-export interface BatchDetail { id: number; count: number; createdAt: string; createdBy?: string; slips: { id: number; number: string }[]; used?: number; printCount?: number; printedAt?: string | null; printedBy?: string | null }
+export interface BatchDetail { id: number; kind: "CASH_ADVANCE" | "PUMASOK"; count: number; createdAt: string; createdBy?: string; slips: { id: number; number: string }[]; used?: number; printCount?: number; printedAt?: string | null; printedBy?: string | null }
 
 /** Everything on the admin dashboard (GET /api/dashboard). Money is a "0.00" string. */
 export interface DashboardData {
