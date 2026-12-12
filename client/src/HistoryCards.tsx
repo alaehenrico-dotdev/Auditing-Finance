@@ -21,7 +21,7 @@ export function HistoryCards({ withStatus, items, current, onPick, onAudit }: { 
     if (filter === "nagastos" && i.kind !== "e") return false;
     if (filter === "cash" && i.kind !== "c" && i.kind !== "s") return false;
     if (!words.length) return true;
-    const hay = [i.kind === "e" ? "nagastos expense" : i.kind === "c" ? "cash in" : i.kind === "s" ? "starting cash opening" : "pumasok sale", i.status, i.late ? "overdue late" : "", i.name, i.slip, i.slip.replace(/\D/g, "").replace(/^0+/, ""), i.amount, i.sub, i.extra, i.date, shortDate(i.date), `card ${i.p + 1}`].join(" ").toLowerCase();
+    const hay = [i.kind === "e" ? "nagastos expense" : i.kind === "c" ? "cash in deposit" : i.kind === "s" ? "starting cash opening" : "pumasok sale", i.status, i.late ? "overdue late" : "", i.name, i.slip, i.slip.replace(/\D/g, "").replace(/^0+/, ""), i.amount, i.sub, i.extra, i.date, shortDate(i.date), `card ${i.p + 1}`].join(" ").toLowerCase();
     return words.every((w) => hay.includes(w));
   });
   return (
@@ -40,7 +40,7 @@ export function HistoryCards({ withStatus, items, current, onPick, onAudit }: { 
             <button className={`hist-card ${i.status} ${i.p === current ? "on" : ""}`} onClick={() => onPick(i.p)} title={`#${i.p + 1} · ${i.name.trim() || "(no name)"}${i.sub ? ` · ${i.sub}` : ""} · ${shortDate(i.date)}`}>
               <span className="hist-top"><strong>{i.name.trim() || "(no name)"}</strong><b>{i.amount}</b></span>
               <span className="hist-sub">
-                <span className={`hist-tag ${i.late ? "late" : i.status}`}>{i.status === "done" ? "Done" : i.late ? "Overdue" : i.status === "pending" ? (withStatus ? "Pending" : "Nagastos") : i.kind === "c" ? "Cash in" : i.kind === "s" ? "Starting cash" : "Pumasok"}</span>
+                <span className={`hist-tag ${i.late ? "late" : i.status}`}>{i.status === "done" ? "Done" : i.late ? "Overdue" : i.status === "pending" ? (withStatus ? "Pending" : "Nagastos") : i.kind === "c" ? "Deposit" : i.kind === "s" ? "Starting cash" : "Pumasok"}</span>
                 {i.slip && <span className="slip-tag">{i.slip}</span>}
                 <span className="muted hist-date">{shortDate(i.date)}</span>
                 {i.sub && <span className="muted hist-cat">{i.sub}</span>}

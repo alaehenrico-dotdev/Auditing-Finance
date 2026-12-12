@@ -76,7 +76,12 @@ export interface SavePayload {
 }
 
 /** Cash that came in but is not a sale: a float or a top-up. Counts toward the remit, not Total Benta. */
-export interface CashInLine { name: string; note: string; amount: string }
+export interface CashInLine {
+  name: string; note: string; amount: string;
+  /** When and by which admin the deposit was made; null on rows from before this was recorded. */
+  at?: string | null; by?: string | null;
+}
+
 
 export interface Totals { totalBenta: string; cashBenta: string; nonCashBenta: string; totalGastos: string; cashIn: string; moneyRemit: string; totalRemitted: string; totalWithdrawn: string }
 /** Cash taken out of a sheet's expected Money Remit with the passcode. A cancelled one stays on record. */
@@ -97,6 +102,8 @@ export interface SettleInput {
 export interface ReportDto extends Omit<SavePayload, "expenses" | "incomes"> {
   /** True when the starting cash was carried from an earlier approved sheet (then it is read-only). */
   startingCarried: boolean;
+  /** True on the latest approved sheet: cash can still be withdrawn or deposited there (it changes the next day's starting cash). */
+  canAdjust: boolean;
   expenses: ExpenseLine[];
   incomes: IncomeLine[];
   id: number;

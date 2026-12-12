@@ -63,3 +63,6 @@
   .ps-table .dt { width: 23mm; white-space: nowrap; }
   .ps-table td.dt { color: #333; font-variant-numeric: tabular-nums; }
 }
+
+/* The deposit lines of the cash summary print in bold so they stand out on paper */
+dl.sum > div.dep dt, dl.sum > div.dep dd { font-weight: 700; }

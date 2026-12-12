@@ -8,7 +8,7 @@ export const livePhotos = { where: { removedAt: null }, orderBy: { id: "asc" } }
 export const reportInclude = {
   expenses: { orderBy: { lineNo: "asc" }, include: { settledBy: { select: { id: true, name: true } }, slip: true, proofs: livePhotos } },
   incomes: { orderBy: { lineNo: "asc" }, include: { proofs: livePhotos } },
-  cashIns: { orderBy: { lineNo: "asc" } },
+  cashIns: { orderBy: { lineNo: "asc" }, include: { addedBy: { select: { name: true } } } },
   withdrawals: { orderBy: { id: "asc" }, include: { createdBy: { select: { id: true, name: true, role: true } }, voidedBy: { select: { id: true, name: true } } } },
   preparedBy: { select: { id: true, name: true } },
   approvedBy: { select: { id: true, name: true } },
@@ -97,7 +97,7 @@ export function toDto(r: FullReport) {
     },
     expenses: r.expenses.map((l) => expenseDto(l, r.reportDate)),
     incomes: r.incomes.map((l) => incomeDto(l, r.reportDate)),
-    cashIns: r.cashIns.map((c) => ({ id: c.id, name: c.source, note: c.note ?? "", amount: money(c.amount) })),
+    cashIns: r.cashIns.map((c) => ({ id: c.id, name: c.source, note: c.note ?? "", amount: money(c.amount), at: iso(c.addedAt), by: c.addedBy?.name ?? null })),
     withdrawals: r.withdrawals.map((w) => ({
       id: w.id, amount: money(w.amount), reason: w.reason, by: w.createdBy, at: w.createdAt.toISOString(),
       voidedAt: iso(w.voidedAt), voidedBy: w.voidedBy, voidReason: w.voidReason ?? "",

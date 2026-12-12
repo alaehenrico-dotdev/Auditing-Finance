@@ -1,6 +1,6 @@
 {
   "name": "@ala-eh/finance-server",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "description": "Express + TypeScript API for the Auditing & Finance System",
   "main": "dist/server.js",

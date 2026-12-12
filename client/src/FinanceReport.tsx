@@ -24,6 +24,7 @@ import { useLocalPage } from "./hooks/useLocalPage";
 import { useAvailableSlips } from "./hooks/useAvailableSlips";
 import { formatSlip, parseSlip, slipState } from "./lib/slips";
 import { SettleDialog } from "./SettleDialog";
+import { depositLabel, depositWhen } from "./lib/deposits";
 import { SETTLE_ENABLED } from "./lib/features";
 import { CATEGORY_LABEL, PAYMENT_LABEL } from "./lib/labels";
 import { PrintSheet } from "./PrintSheet";
@@ -67,7 +68,7 @@ interface Props {
   onAttach?: (lineId: number, files: File[]) => Promise<IncomeLine | null>;
   /** Present while this person can take cash out of the sheet (anyone, unless it is approved). Resolves to an error message or null. */
   onWithdraw?: (v: WithdrawInput) => Promise<string | null>;
-  /** Admin only: add cash in to a published sheet. */
+  /** Admin only: add a deposit to a published sheet, or the latest approved one. */
   onCashIn?: (v: CashInInput) => Promise<string | null>;
   onVoidWithdrawal?: (id: number, v: WithdrawInput) => Promise<string | null>;
   onHistory?: () => void;
@@ -557,7 +558,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       else if (kind === "i") setIncomes((p) => [...p, newIncome()]);
       else setCashIns((p) => [...p, newCashIn()]);
     }
-    pendingFocus.current = kind === "e" ? `Expense ${idx + 1} name` : kind === "i" ? `Sale ${idx + 1} name` : `Cash in ${idx + 1} from`;
+    pendingFocus.current = kind === "e" ? `Expense ${idx + 1} name` : kind === "i" ? `Sale ${idx + 1} name` : `Deposit ${idx + 1} from`;
     setDeck((d) => [...d, { kind, idx }]);
     setPos(deck.length);
   };
@@ -660,11 +661,11 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   );
   const cashInSlip = (c: CashInLine, i: number, p: number) => (
     <article key={`c-${i}`} className={`req-slip ${p === cur ? "" : "is-off"} ${toCents(c.amount) !== 0 && !c.name.trim() ? "warn" : ""}`}>
-      {slipHead("CASH IN SLIP", i + 1)}
-      <label className="req-line"><span>From</span><input value={c.name} disabled={readOnly} onChange={(e) => patch(setCashIns, i, { name: e.target.value })} aria-label={`Cash in ${i + 1} from`} /></label>
-      <label className="req-line"><span>Note</span><input value={c.note} maxLength={191} disabled={readOnly} onChange={(e) => patch(setCashIns, i, { note: e.target.value })} aria-label={`Cash in ${i + 1} note`} /></label>
-      <label className="req-line"><span>Amount ₱</span><input className="num" inputMode="decimal" value={c.amount} disabled={readOnly} onChange={(e) => patch(setCashIns, i, { amount: cleanAmount(e.target.value) })} aria-label={`Cash in ${i + 1} amount`} onKeyDown={(e) => { if (e.key === "Enter" && lineReady(c)) { e.preventDefault(); goNext(); } }} /></label>
-      {slipNav(readOnly || lineReady(c), p, readOnly ? undefined : () => removeSlot(p))}
+      {slipHead("DEPOSIT SLIP", i + 1)}
+      <label className="req-line"><span>From</span><input value={c.name} disabled onChange={(e) => patch(setCashIns, i, { name: e.target.value })} aria-label={`Deposit ${i + 1} from`} /></label>
+      <label className="req-line"><span>Note</span><input value={c.note} maxLength={191} disabled onChange={(e) => patch(setCashIns, i, { note: e.target.value })} aria-label={`Deposit ${i + 1} note`} /></label>
+      <label className="req-line"><span>Amount ₱</span><input className="num" inputMode="decimal" value={c.amount} disabled onChange={(e) => patch(setCashIns, i, { amount: cleanAmount(e.target.value) })} aria-label={`Deposit ${i + 1} amount`} onKeyDown={(e) => { if (e.key === "Enter" && lineReady(c)) { e.preventDefault(); goNext(); } }} /></label>
+      {slipNav(readOnly || lineReady(c), p, undefined)}
     </article>
   );
   const historyItems: HistItem[] = layout !== "cards" ? [] : deck.map((d, p) => {
@@ -708,7 +709,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       <div className="deck-totals no-print">
         <span>Total Gastos <strong>{money(t.totalGastos)}</strong> {showStatus && <em title={`Done ${money(doneCents)}`}>Pending {money(pendingCents)}</em>}</span>
         <span>Total Benta <strong>{money(t.totalBenta)}</strong></span>
-        {t.cashIn !== 0 && <span>Cash in <strong>{money(t.cashIn)}</strong></span>}
+        {t.cashIn !== 0 && <span>Deposit <strong>{money(t.cashIn)}</strong></span>}
         <span className="muted">{deck.length} slip(s){showStatus && pendingCount > 0 ? ` · ${pendingCount} pending` : ""}</span>
       </div>
     </section>
@@ -806,19 +807,19 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   // Cash that came in but is not a sale (a float or a top-up). It counts toward the remit, not Total Benta.
   const cashInCard = (
     <section className="card cashin-card">
-      <h2>Cash in <small>float or top-up, added by the admin</small></h2>
+      <h2>Deposit <small>float or top-up, added by the admin</small></h2>
       {cashIns.length === 0 && <p className="muted small">Nothing yet.</p>}
       <ul className="cashin-list">
         {cashIns.map((c, i) => (
           <li key={i}>
-            <input placeholder="From (e.g. Admin float)" maxLength={191} value={c.name} disabled aria-label={`Cash in ${i + 1} from`} onChange={(e) => patch(setCashIns, i, { name: e.target.value })} />
-            <input className="num" inputMode="decimal" placeholder="0.00" value={c.amount} disabled aria-label={`Cash in ${i + 1} amount`} onChange={(e) => patch(setCashIns, i, { amount: cleanAmount(e.target.value) })} />
-            {!readOnly && <button type="button" className="rm" aria-label={`Remove cash in ${i + 1}`} onClick={() => setCashIns((prev) => prev.filter((_, j) => j !== i))}><Icon name="x" /></button>}
-            <input className="cashin-note" placeholder="Note (optional)" maxLength={191} value={c.note} disabled aria-label={`Cash in ${i + 1} note`} onChange={(e) => patch(setCashIns, i, { note: e.target.value })} />
+            <input placeholder="From (e.g. Admin float)" maxLength={191} value={c.name} disabled aria-label={`Deposit ${i + 1} from`} onChange={(e) => patch(setCashIns, i, { name: e.target.value })} />
+            <input className="num" inputMode="decimal" placeholder="0.00" value={c.amount} disabled aria-label={`Deposit ${i + 1} amount`} onChange={(e) => patch(setCashIns, i, { amount: cleanAmount(e.target.value) })} />
+            <input className="cashin-note" placeholder="Note (optional)" maxLength={191} value={c.note} disabled aria-label={`Deposit ${i + 1} note`} onChange={(e) => patch(setCashIns, i, { note: e.target.value })} />
+            {(c.by || c.at) && <small className="cashin-when muted">{c.by ? `by ${c.by}` : ""}{c.by && c.at ? " · " : ""}{depositWhen(c.at, report.reportDate)}</small>}
           </li>
         ))}
       </ul>
-      <p className="cashin-total">Total cash in <strong>{money(t.cashIn)}</strong></p>
+      <p className="cashin-total">Total deposit <strong>{money(t.cashIn)}</strong></p>
     </section>
   );
   const cashCard = (
@@ -829,7 +830,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
         <div><dt>Total Benta (all sales)</dt><dd>{money(t.totalBenta)}</dd></div>
         <div className="sub"><dt>less: not cash (GCash / bank / utang)</dt><dd>- {money(t.nonCashBenta)}</dd></div>
         <div><dt>Cash Benta</dt><dd>{money(t.cashBenta)}</dd></div>
-        {t.cashIn !== 0 && <div><dt>plus: Cash in (not sales)</dt><dd>+ {money(t.cashIn)}</dd></div>}
+        {cashIns.filter((c) => toCents(c.amount) !== 0).map((c, i) => <div className="dep" key={i}><dt>plus: {depositLabel(c.by, c.at, report.reportDate)}</dt><dd>+ {money(toCents(c.amount))}</dd></div>)}
         <div className="rule"><dt>Cash available</dt><dd>{money(t.cashAvailable + t.cashIn)}</dd></div>
         <div><dt>less: Total Gastos</dt><dd>- {money(t.totalGastos)}</dd></div>
         <div className="sub"><dt>of which Gas</dt><dd>{money(t.byCategory.GAS)}</dd></div>
@@ -845,7 +846,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
             </>}
       </dl>
       {report.receivedCash !== null && <p className="muted small">{report.varianceNote}</p>}
-      <WithdrawPanel withdrawals={report.withdrawals} maxCents={t.moneyRemit} onWithdraw={onWithdraw} onVoid={onVoidWithdrawal} onCashIn={onCashIn} />
+      <WithdrawPanel withdrawals={report.withdrawals} maxCents={report.status === "APPROVED" && report.receivedCash !== null ? toCents(report.receivedCash) : t.moneyRemit} onWithdraw={onWithdraw} onVoid={onVoidWithdrawal} onCashIn={onCashIn} />
       <label className="remarks">
         Remarks
         <textarea rows={3} value={remarks} disabled={readOnly} onChange={(e) => setRemarks(e.target.value)} />

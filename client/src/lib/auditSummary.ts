@@ -18,7 +18,7 @@ export function auditSummary(action: string, detail: unknown): string[] {
   switch (action) {
     case "CREATE": add(str(d.date) && `Sheet for ${d.date}`); break;
     case "SAVE":
-      add(`${plural(num(d.expenses), "expense")}, ${plural(num(d.incomes), "sale")}, ${plural(num(d.cashIns), "cash-in")}`);
+      add(`${plural(num(d.expenses), "expense")}, ${plural(num(d.incomes), "sale")}, ${plural(num(d.cashIns), "deposit")}`);
       add(`Money Remit ${peso(d.moneyRemit)} · Sukli ${peso(d.sukli)}`);
       break;
     case "LIQUIDATE":

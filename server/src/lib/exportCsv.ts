@@ -35,7 +35,7 @@ export function lineRows(sheets: ReportDto[]): Cell[][] {
     const head = (section: string) => [r.reportDate, r.status, section];
     for (const e of r.expenses) rows.push([...head("Expense"), e.name, join(e.category, e.slip?.number, e.receiptNo && `receipt ${e.receiptNo}`), e.amount, e.status === "DONE" ? "Done" : "Pending", e.returnedAmount]);
     for (const i of r.incomes) rows.push([...head("Sale"), i.name, join(i.area, i.vehicle, i.paymentType, i.ref), i.amount, "", ""]);
-    for (const c of r.cashIns) rows.push([...head("Cash in"), c.name, c.note, c.amount, "", ""]);
+    for (const c of r.cashIns) rows.push([...head("Deposit"), c.name, c.note, c.amount, "", ""]);
     for (const w of r.withdrawals) rows.push([...head("Withdrawal"), w.reason, `by ${w.by.name}`, w.amount, w.voidedAt ? "Voided" : "Active", ""]);
   }
   return rows;

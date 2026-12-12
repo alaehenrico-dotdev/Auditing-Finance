@@ -26,10 +26,11 @@ describe("workflow", () => {
     expect(canReopen("PUBLISHED").ok).toBe(false);
   });
 
-  it("allows withdrawals on every sheet except an approved one", () => {
+  it("allows withdrawals on every sheet except an approved one that cannot be adjusted", () => {
     expect(canWithdraw("DRAFT").ok).toBe(true);
     expect(canWithdraw("RETURNED").ok).toBe(true);
     expect(canWithdraw("PUBLISHED").ok).toBe(true);
-    expect(canWithdraw("APPROVED").ok).toBe(false);
+    expect(canWithdraw("APPROVED").ok).toBe(true);
+    expect(canWithdraw("APPROVED", "A later day was approved.").ok).toBe(false);
   });
 });
