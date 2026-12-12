@@ -85,7 +85,7 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
           {slip.trim() !== "" && sState === "ok" && <small className="slip-hint ok">{SLIP_STATE_TEXT.ok}</small>}
         </div>
 
-        <div className="field">
+        <div className="field liq-card">
           <span>Liquidation: what was spent</span>
           <div className="liq-cols" aria-hidden="true"><span>Name</span><span>Amount (₱)</span></div>
           <ul className="liq-items">
