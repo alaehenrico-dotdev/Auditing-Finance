@@ -97,8 +97,9 @@ describe("estimated sales", () => {
 
 describe("admin cash in", () => {
   it("needs a source and a positive amount", () => {
-    expect(cashInBody.safeParse({ name: "Admin float", amount: "500" }).success).toBe(true);
-    expect(cashInBody.safeParse({ name: "", amount: "500" }).success).toBe(false);
-    expect(cashInBody.safeParse({ name: "Admin float", amount: "0" }).success).toBe(false);
+    expect(cashInBody.safeParse({ name: "Admin float", amount: "500", passcode: "1234" }).success).toBe(true);
+    expect(cashInBody.safeParse({ name: "", amount: "500", passcode: "1234" }).success).toBe(false);
+    expect(cashInBody.safeParse({ name: "Admin float", amount: "0", passcode: "1234" }).success).toBe(false);
+    expect(cashInBody.safeParse({ name: "Admin float", amount: "500" }).success).toBe(false); // no passcode
   });
 });

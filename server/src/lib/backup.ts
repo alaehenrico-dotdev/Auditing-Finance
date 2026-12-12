@@ -201,8 +201,8 @@ export async function restoreFromFile(path: string, actingUserId: number, source
     }
 
     // A backup without accounts leaves every account exactly as it is; the rows it restores must refer to accounts that still exist.
-    const keepAccounts = snap.scope === "no-accounts";
-    const order = keepAccounts ? ORDER.filter((m) => !ACCOUNT_TABLES.includes(m)) : ORDER;
+    // Accounts, passwords and settings (the withdraw passcode) are never touched by a restore, whatever the backup holds.
+    const order = ORDER.filter((m) => !ACCOUNT_TABLES.includes(m));
     try {
       await prisma.$transaction(async (tx) => {
         for (const m of [...order].reverse()) await delegate(tx, m).deleteMany();
@@ -212,7 +212,7 @@ export async function restoreFromFile(path: string, actingUserId: number, source
           if ((await delegate(tx, m.name).count()) !== rows.length) throw new Error(`Restore check failed for ${m.name}`);
         }
         // The log is append-only: this adds one row after the restored history. It needs the acting admin to exist in the restored data.
-        const actorExists = keepAccounts ? (await tx.user.count({ where: { id: actingUserId } })) > 0 : !!snap.tables.User?.some((u) => u.id === actingUserId);
+        const actorExists = (await tx.user.count({ where: { id: actingUserId } })) > 0;
         if (actorExists) {
           await tx.auditLog.create({
             data: { userId: actingUserId, action: "RESTORE", entity: "System", entityId: 0, detail: JSON.stringify({ source, backupCreatedAt: snap.createdAt, safetyBackup: safety.name, counts: snap.counts, restoredReceipts }) },

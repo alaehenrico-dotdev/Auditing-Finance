@@ -85,6 +85,8 @@ export const cashInBody = z.object({
   name: text(191).refine((v) => v.length >= 2, "Say where the money came from."),
   note: text(191).default(""),
   amount: amount.refine((v) => Number(v) > 0, "Enter the amount."),
+  /** The shared passcode, the same one that guards withdrawals. */
+  passcode: z.string().min(1, "Enter the passcode."),
 });
 
 export const incomeDoneBody = z.object({
