@@ -1468,3 +1468,10 @@ dl.sum .dep dt, dl.sum .dep dd { font-weight: 700; }
 @media (prefers-color-scheme: dark) { .liq-card { background: rgba(255,255,255,.06); } }
 :root[data-theme="dark"] .liq-card { background: rgba(255,255,255,.06); }
 :root[data-theme="light"] .liq-card { background: rgba(0,0,0,.04); }
+
+/* Print / Export dialog: choose this day, a week or a month. */
+.period-scopes { display: flex; gap: 6px; }
+.period-month { display: grid; grid-template-columns: 1fr 90px; gap: 10px; }
+.period-month { grid-template-columns: minmax(0, 1fr) 96px; }
+.period-month .field { min-width: 0; }
+.period-month .field input, .period-month .field select { width: 100%; min-width: 0; box-sizing: border-box; }

@@ -85,3 +85,8 @@ dl.sum > div.dep dt, dl.sum > div.dep dd { font-weight: 700; }
 @media print {
   .ps-cash { grid-template-columns: 1fr 1fr; }
 }
+
+/* A week or month prints as several sheets: each starts on a new page. */
+@media print {
+  .print-sheet + .print-sheet { break-before: page; }
+}

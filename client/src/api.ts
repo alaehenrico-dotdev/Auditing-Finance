@@ -131,6 +131,16 @@ export const api = {
     if (!res.ok) throw new ApiError("Could not download that export.", res.status);
     browserSave(await res.blob(), e.fileName);
   },
+  /** The caller's published and approved sheets between two dates (a week or a month), for printing as one document. */
+  sheetsInPeriod: (from: string, to: string) => request<{ reports: ReportDto[] }>("GET", `/reports/period?from=${from}&to=${to}`),
+  /** A week or month of sheets as one PDF, kept in the Exports history. */
+  exportPeriodPdf: async (from: string, to: string, preparedBy: string) => {
+    const token = getToken();
+    let res: Response;
+    try { res = await fetch("/api/reports/period/pdf", { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ from, to, preparedBy }) }); } catch { throw new NetworkError(); }
+    if (!res.ok) throw new ApiError(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "Could not export the PDF.", res.status);
+    return res.blob();
+  },
   /** Builds the sheet as a PDF on the server, which also records the export in the history. */
   exportSheetPdf: async (id: number, preparedBy: string) => {
     const token = getToken();
