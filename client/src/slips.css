@@ -232,3 +232,38 @@ table.ledger tbody tr.settled td input:disabled, table.ledger tbody tr.settled t
 .slip-toolbar .print-state { padding: 3px 10px; border-radius: 999px; font-size: 12px; background: color-mix(in srgb, var(--gold) 22%, transparent); }
 .slip { position: relative; }
 .slip-reprint { position: absolute; right: 8px; bottom: 26px; padding: 1px 8px; border: 1.5px solid #b00020; border-radius: 3px; color: #b00020; font-size: 10px; font-weight: 800; letter-spacing: 1.2px; transform: rotate(-8deg); opacity: .8; pointer-events: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+/* Blank no-receipt form: one A4 sheet (194 x 281 mm usable), a table with one row per item */
+.nrf-page { width: 194mm; height: 281mm; margin: 0 auto 12px; display: grid; grid-template-rows: 1fr 1fr; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .18); break-after: page; page-break-after: always; overflow: hidden; }
+.nrf-page:last-child { break-after: auto; page-break-after: auto; }
+.nrf-page .nrf-sheet + .nrf-sheet { border-top: .3mm dashed #777; }
+.nrf-sheet { min-height: 0; padding: 4mm 7mm; box-sizing: border-box; background: #fff; color: #000; display: flex; flex-direction: column; gap: 2.2mm; overflow: hidden; }
+.nrf-sheet header { display: flex; align-items: center; gap: 3mm; border-bottom: .35mm solid #000; padding-bottom: 1.4mm; }
+.nrf-sheet header img { width: 10mm; height: 10mm; object-fit: contain; }
+.nrf-sheet header div { display: grid; }
+.nrf-sheet header strong { font-size: 12pt; letter-spacing: .4px; }
+.nrf-sheet header small { font-size: 8pt; color: #333; }
+.nrf-top { display: grid; gap: 3mm; }
+.nrf-sheet .slip-line span { font-size: 8.5pt; }
+.nrf-sheet .slip-line i, .nrf-sheet .slip-sign i { height: 5mm; }
+.nrf-sheet table { width: 100%; border-collapse: collapse; flex: 1; min-height: 0; }
+.nrf-sheet th, .nrf-sheet td { border: .3mm solid #000; padding: 0 1.5mm; font-size: 8.5pt; }
+.nrf-sheet th { background: #eee; height: 6mm; text-align: left; }
+.nrf-sheet td { height: 8mm; }
+.nrf-sheet .n { width: 8mm; text-align: center; }
+.nrf-sheet .dt { width: 20mm; }
+.nrf-sheet .st { width: 30mm; }
+.nrf-sheet .amt { width: 21mm; }
+.nrf-sheet .slip-sign { margin-top: 1mm; }
+.nrf-sheet .slip-sign span { font-size: 7pt; }
+.nrf-sheet footer { font-size: 6.5pt; color: #333; }
+@media print { .nrf-page { box-shadow: none; margin: 0; } }
+
+/* ---------- Pumasok slip: same layout as the cash advance slip and the sale card ---------- */
+.slip-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+.slip-pay { display: flex; align-items: center; gap: 3mm; font-size: 7.5pt; }
+.slip-pay label { display: inline-flex; align-items: center; gap: 1mm; }
+.slip-pay b { display: inline-block; width: 3mm; height: 3mm; border: .3mm solid #000; }
+
+/* Slip type switch on the Slips page: the shared .tabs look */
+.tabs button small { font-weight: 400; margin-left: 4px; }

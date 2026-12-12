@@ -1,6 +1,6 @@
 import { overdueBefore } from "./lib/overdue";
 import { browserSave } from "./lib/pcCopy";
-import type { AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, RestoreResult, AuditEntry, AuditFacets, ExportEntry } from "./types";
+import type { AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, RestoreResult, AuditEntry, AuditFacets, ExportEntry, FormPrintPage } from "./types";
 
 const KEY = "finance.token";
 
@@ -162,6 +162,8 @@ export const api = {
     request<{ proofs: ProofRef[] }>("DELETE", `/reports/${reportId}/${kind}/${lineId}/proofs/${proofId}`),
   slips: (status: "open" | "used" | "all", offset = 0, limit = 50) => request<SlipPage>("GET", `/slips?status=${status}&offset=${offset}&limit=${limit}`),
   availableSlips: () => request<{ ids: number[] }>("GET", "/slips/available"),
+  formPrints: (offset = 0, limit = 10) => request<FormPrintPage>("GET", `/form-prints?offset=${offset}&limit=${limit}`),
+  recordFormPrint: (copies: number) => request<{ id: number }>("POST", "/form-prints", { copies }),
   batches: (offset = 0, limit = 10) => request<BatchPage>("GET", `/slips/batches?offset=${offset}&limit=${limit}`),
   batch: (id: number) => request<{ batch: BatchDetail }>("GET", `/slips/batches/${id}`),
   printBatch: (id: number, reason?: string) => request<{ printCount: number; used: number }>("POST", `/slips/batches/${id}/print`, reason ? { reason } : {}),

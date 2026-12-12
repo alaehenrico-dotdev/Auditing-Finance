@@ -888,6 +888,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
           </div>
           <div className="fr-actions">
             {onHistory && <button className="ghost dark" onClick={onHistory}><span className="bg-ico" aria-hidden="true"><Icon name="history" size={44} /></span><Icon name="history" />History</button>}
+            {user?.role === "ENCODER" && <Link to="/forms" className="slips-btn" title="Blank no-receipt forms"><span className="bg-ico" aria-hidden="true"><Icon name="file" size={44} /></span>Forms</Link>}
             <Link to={user?.role === "ADMIN" ? "/admin/slips" : "/slips"} className="slips-btn" title="Cash advance slips"><span className="bg-ico" aria-hidden="true"><Icon name="slip" size={44} /></span>Slips</Link>
             <button className="ghost dark" onClick={printSheet} title="Opens the print dialog. Choose Save as PDF there for a file."><span className="bg-ico" aria-hidden="true"><Icon name="print" size={44} /></span><Icon name="print" />Print / PDF</button>
             {!readOnly && (

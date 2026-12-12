@@ -15,6 +15,7 @@ import { passcodeRouter } from "./routes/passcode.js";
 import { proofsRouter } from "./routes/proofs.js";
 import { reportsRouter } from "./routes/reports.js";
 import { slipsRouter } from "./routes/slips.js";
+import { formPrintsRouter } from "./routes/formPrints.js";
 import multer from "multer";
 
 export function createApp() {
@@ -33,6 +34,7 @@ export function createApp() {
   app.use("/api/reports", reportsRouter);
   app.use("/api/dashboard", dashboardRouter);
   app.use("/api/slips", slipsRouter);
+  app.use("/api/form-prints", formPrintsRouter);
   app.use("/api/audit", auditRouter);
   app.use("/api/backups", backupsRouter);
   app.use("/api/exports", exportsRouter);

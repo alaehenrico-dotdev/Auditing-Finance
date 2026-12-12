@@ -82,6 +82,7 @@ export function Shell({ role }: { role: Role }) {
           </nav>
         )}
         <div className="shell-user">
+          {!onSheet && user.role === "ENCODER" && <NavLink to="/forms" className="slips-tab"><BgIcon name="file" size={44} />Forms</NavLink>}
           {!onSheet && <NavLink to={user.role === "ADMIN" ? "/admin/slips" : "/slips"} className="slips-tab"><BgIcon name="slip" size={44} />Slips</NavLink>}
           <span>{user.name} <em>({user.role === "ADMIN" ? "Admin" : "Encoder"})</em></span>
           <ThemeToggle />

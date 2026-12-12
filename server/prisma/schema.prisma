@@ -64,6 +64,8 @@ model User {
   audits             AuditLog[]
   slipBatches        SlipBatch[]    @relation("SlipBatchCreator")
   printedSlipBatches SlipBatch[]    @relation("SlipBatchPrinter")
+  formPrints         FormPrint[]    @relation("FormPrinter")
+  deposits           CashInLine[]   @relation("DepositAdder")
   proofs             ProofFile[]    @relation("ProofUploader")
   removedProofs      ProofFile[]    @relation("ProofRemover")
   captures           CaptureToken[]
@@ -345,6 +347,17 @@ model ExportFile {
   createdById Int
   createdAt   DateTime @default(now())
   createdBy   User     @relation("ExportCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+}
+
+/// One print of the blank no-receipt form: how many sheets came out and who printed them. Never deleted.
+model FormPrint {
+  id          Int      @id @default(autoincrement())
+  copies      Int
+  printedById Int
+  createdAt   DateTime @default(now())
+  printedBy   User     @relation("FormPrinter", fields: [printedById], references: [id], onDelete: Restrict)
 
   @@index([createdAt])
 }

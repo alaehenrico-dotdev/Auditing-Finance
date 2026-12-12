@@ -36,6 +36,9 @@ export interface ExpenseLine {
   proofs?: ProofRef[];
 }
 
+export interface FormPrintRow { id: number; copies: number; at: string; by: string }
+export interface FormPrintPage { prints: FormPrintRow[]; total: number }
+
 export interface SlipRef { id: number; number: string }
 export interface ProofRef { id: number; name: string; mime: string; size: number; /** When it was received, ISO. */ at: string }
 /** One sale / money in. `name` is who remitted it. */
