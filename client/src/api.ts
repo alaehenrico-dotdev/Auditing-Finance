@@ -120,6 +120,7 @@ export const api = {
   setPasscode: (b: { newPasscode: string; currentPasscode?: string; password?: string }) => request<{ set: true }>("PUT", "/passcode", b),
   auditLog: (f: Record<string, string>, offset: number, limit: number) =>
     request<{ total: number; events: AuditEntry[] }>("GET", `/audit?${new URLSearchParams({ ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)), offset: String(offset), limit: String(limit) })}`),
+  resetPasscode: (b: { newPasscode: string; password: string }) => request<{ set: true }>("POST", "/passcode/reset", b),
   auditFacets: () => request<AuditFacets>("GET", "/audit/facets"),
   flow: (from: string, to: string) => request<FlowReport>("GET", `/flow?from=${from}&to=${to}`),
   exportsList: (offset: number, limit: number) => request<{ total: number; exports: ExportEntry[] }>("GET", `/exports?offset=${offset}&limit=${limit}`),
