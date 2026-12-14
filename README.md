@@ -37,6 +37,9 @@ Money Remit = Starting cash + Cash Benta + Cash in - Total Gastos + Sukli - With
 Starting cash = the previous approved day's cash received (typed once on the very first sheet)
 ```
 
+## Email when a sheet is submitted
+An admin sets the address in **Settings > Notifications** (Send test email checks it; empty turns it off). The server needs `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` in its `.env` (see `.env.example`); without `SMTP_HOST` nothing is sent. A mail failure never blocks a submit.
+
 ## Withdraw and passcode
 
 Encoder or admin can take cash out of a sheet's expected Money Remit (any sheet that is not approved) from the **Withdraw** button under the
