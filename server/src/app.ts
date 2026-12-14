@@ -15,6 +15,7 @@ import { sheetPdfRouter } from "./routes/sheetPdf.js";
 import { periodRouter } from "./routes/period.js";
 import { health } from "./routes/health.js";
 import { dashboardRouter } from "./routes/dashboard.js";
+import { notifyRouter } from "./routes/notify.js";
 import { passcodeRouter } from "./routes/passcode.js";
 import { proofsRouter } from "./routes/proofs.js";
 import { reportsRouter } from "./routes/reports.js";
@@ -47,6 +48,7 @@ export function createApp() {
   app.use("/api/exports", exportsRouter);
   app.use("/api/flow", flowRouter);
   app.use("/api/passcode", passcodeRouter);
+  app.use("/api/notify", notifyRouter);
   app.use("/api/proofs", proofsRouter);
 
   app.use("/api", (_req, res) => void res.status(404).json({ error: "Not found." }));

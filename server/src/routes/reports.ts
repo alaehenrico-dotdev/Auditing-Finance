@@ -14,6 +14,7 @@ import { BadImage, optimizeProof } from "../lib/proofImage.js";
 import { removeFiles, writeProof } from "../lib/proofStore.js";
 import { formatSlip, parseSlipNumber } from "../lib/slipNumber.js";
 import { openingCash, previousClosing } from "../lib/cashCarry.js";
+import { notifySheetSubmitted } from "../lib/mailer.js";
 import { varianceNote } from "../lib/variance.js";
 import { approveBody, cashInBody, createBody, incomeDoneBody, dropBlankLines, isRealDate, liquidateBody, publishProblems, reasonBody, saveBody, settleBody, type SaveBody } from "../lib/schemas.js";
 import { canApprove, canEdit, canPublish, canReopen, canReturn, type Check } from "../lib/workflow.js";
@@ -495,7 +496,6 @@ reportsRouter.get("/:id", wrap(async (req, res) => {
   if (r) res.json({ report: await numbered(toDto(r)) });
 }));
 
-// ---- encoder: save / publish ------------------------------------------------------------------
 /**
  * The one hard delete of a sheet: the encoder's own DRAFT with nothing on it (no expenses, sales, deposits or
  * withdrawals), e.g. opened on the wrong date. The audit row stays.
@@ -524,6 +524,7 @@ reportsRouter.delete("/:id", requireRole("ENCODER"), wrap(async (req, res) => {
 
 class NotEmpty extends Error {}
 
+// ---- encoder: save / publish ------------------------------------------------------------------
 
 reportsRouter.put("/:id", requireRole("ENCODER"), wrap(async (req, res) => {
   const r = await loadVisible(req, res);
@@ -578,7 +579,9 @@ reportsRouter.post("/:id/publish", requireRole("ENCODER"), wrap(async (req, res)
     if (e instanceof LineError) return fail(res, e.status, e.message);
     throw e;
   }
-  res.json({ report: await numbered(toDto((await load(r.id))!)) });
+  const published = await numbered(toDto((await load(r.id))!));
+  notifySheetSubmitted({ date: published.reportDate, no: published.no, preparedBy: published.preparedBy.name, moneyRemit: published.totals.moneyRemit });
+  res.json({ report: published });
 }));
 
 // ---- admin: approve / return / reopen -----------------------------------------------------------

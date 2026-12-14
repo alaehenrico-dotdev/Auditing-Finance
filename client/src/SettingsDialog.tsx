@@ -4,6 +4,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { useAuth } from "./auth";
 import { BackupsPanel } from "./BackupsPanel";
 import { PasscodeSettings } from "./PasscodeSettings";
+import { NotifySettings } from "./NotifySettings";
 import { usePcCopyDue } from "./hooks/usePcCopy";
 import { setLayout, useLayout, type SheetLayout } from "./lib/layout";
 
@@ -16,6 +17,7 @@ const TABS: { id: string; label: string; icon: IconName }[] = [
   { id: "display", label: "Display", icon: "eye" },
   { id: "withdraw", label: "Withdraw passcode", icon: "wallet" },
   { id: "backups", label: "Backups", icon: "save" },
+  { id: "notify", label: "Notifications", icon: "file" },
 ];
 
 function DisplayTab() {
@@ -84,6 +86,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             {tab === "display" && <DisplayTab />}
             {tab === "withdraw" && user && <PasscodeSettings />}
             {tab === "backups" && user && <BackupsPanel />}
+            {tab === "notify" && user?.role === "ADMIN" && <NotifySettings />}
           </div>
         </div>
         <div className="dialog-actions"><button autoFocus onClick={onClose}>Done</button></div>
