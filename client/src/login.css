@@ -26,11 +26,14 @@
 .login-pass { position: relative; display: block; }
 :root .login .login-pass input, :root[data-theme] .login .login-pass input { padding-right: 48px; }
 .login .login-eye {
-  position: absolute; top: 50%; right: 6px; width: 34px; height: 34px; padding: 0; transform: translateY(-50%);
-  display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%;
-  background: transparent; color: #b9b1a1; transition: background .15s, color .15s;
+  position: absolute; top: calc(50% - 17px); right: 6px; width: 34px; height: 34px; padding: 0; /* centred without a transform: the global :active scale would replace it and drop the button */
+  display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 0;
+  background: transparent; box-shadow: none; color: #b9b1a1; transition: background .15s, color .15s;
 }
-.login .login-eye:hover, .login .login-eye:focus-visible { outline: none; background: rgba(255, 255, 255, .14); color: #fff; }
+.login .login-eye:hover, .login .login-eye:focus-visible { outline: none; background: transparent; color: #fff; }
+.login .login-eye:focus-visible { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45); }
+/* The browser draws its own reveal icon on password fields (Edge); ours is the only one. */
+.login .login-pass input::-ms-reveal, .login .login-pass input::-ms-clear { display: none; }
 
 .login > button:not(.login-eye) {
   height: 44px; margin-top: 6px; border-radius: 999px; font-size: 15px;
