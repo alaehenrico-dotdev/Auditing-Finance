@@ -69,6 +69,7 @@ model User {
   proofs             ProofFile[]    @relation("ProofUploader")
   removedProofs      ProofFile[]    @relation("ProofRemover")
   captures           CaptureToken[]
+  sessions           Session[]
   withdrawals        Withdrawal[]   @relation("WithdrawalCreator")
   voided             Withdrawal[]   @relation("WithdrawalVoider")
   exports            ExportFile[]   @relation("ExportCreator")
@@ -337,6 +338,22 @@ model Withdrawal {
 }
 
 /// Small system settings. The withdraw passcode lives here as a bcrypt hash, never in plain text.
+/// One row per sign-in (a device). The token carries its id; revoking it signs that device out at its next request.
+model Session {
+  id         String    @id @db.VarChar(36)
+  userId     Int
+  /// "Chrome on Windows", read from the browser's User-Agent.
+  device     String    @db.VarChar(120)
+  ip         String?   @db.VarChar(64)
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  revokedAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+}
+
 model Setting {
   key         String   @id @db.VarChar(40)
   value       String   @db.VarChar(255)

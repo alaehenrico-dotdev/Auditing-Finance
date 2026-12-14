@@ -30,6 +30,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(() => getToken() !== null && cachedUser() === null);
 
   const logout = useCallback(() => {
+    // End the sign-in on the server too (best effort: offline or already expired is fine).
+    if (getToken()) void api.serverLogout().catch(() => {});
     setToken(null);
     localStorage.removeItem(USER_KEY);
     setUser(null);

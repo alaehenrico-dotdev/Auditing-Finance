@@ -234,3 +234,5 @@ export interface DashboardData {
 
 export interface BackupFile { name: string; kind: "manual" | "auto" | "pre-deploy" | "pre-restore"; scope: "full" | "no-accounts"; withReceipts: boolean; size: number; createdAt: string }
 export interface RestoreResult { counts: Record<string, number>; safetyBackup: string; fromOlderVersion: string | null; restoredReceipts: number; missingReceipts: number }
+
+export interface DeviceSession { id: string; device: string; ip: string | null; createdAt: string; lastSeenAt: string; current: boolean }

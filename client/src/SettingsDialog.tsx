@@ -4,6 +4,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { useAuth } from "./auth";
 import { BackupsPanel } from "./BackupsPanel";
 import { PasscodeSettings } from "./PasscodeSettings";
+import { DevicesSettings } from "./DevicesSettings";
 import { NotifySettings } from "./NotifySettings";
 import { usePcCopyDue } from "./hooks/usePcCopy";
 import { setLayout, useLayout, type SheetLayout } from "./lib/layout";
@@ -16,6 +17,7 @@ const CHOICES: { id: SheetLayout; name: string; note: string }[] = [
 const TABS: { id: string; label: string; icon: IconName }[] = [
   { id: "display", label: "Display", icon: "eye" },
   { id: "withdraw", label: "Withdraw passcode", icon: "wallet" },
+  { id: "devices", label: "Devices", icon: "login" },
   { id: "backups", label: "Backups", icon: "save" },
   { id: "notify", label: "Notifications", icon: "file" },
 ];
@@ -85,6 +87,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <div className="settings-panel" id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`} tabIndex={0}>
             {tab === "display" && <DisplayTab />}
             {tab === "withdraw" && user && <PasscodeSettings />}
+            {tab === "devices" && user && <DevicesSettings />}
             {tab === "backups" && user && <BackupsPanel />}
             {tab === "notify" && user?.role === "ADMIN" && <NotifySettings />}
           </div>

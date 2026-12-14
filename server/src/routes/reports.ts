@@ -580,7 +580,11 @@ reportsRouter.post("/:id/publish", requireRole("ENCODER"), wrap(async (req, res)
     throw e;
   }
   const published = await numbered(toDto((await load(r.id))!));
-  notifySheetSubmitted({ date: published.reportDate, no: published.no, preparedBy: published.preparedBy.name, moneyRemit: published.totals.moneyRemit });
+  notifySheetSubmitted({
+    id: published.id, no: published.no, date: published.reportDate, preparedBy: published.preparedBy.name,
+    submittedAt: published.publishedAt ? new Date(published.publishedAt) : null,
+    totalBenta: published.totals.totalBenta, totalGastos: published.totals.totalGastos, moneyRemit: published.totals.moneyRemit,
+  });
   res.json({ report: published });
 }));
 

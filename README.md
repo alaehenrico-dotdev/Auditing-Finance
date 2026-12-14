@@ -37,6 +37,9 @@ Money Remit = Starting cash + Cash Benta + Cash in - Total Gastos + Sukli - With
 Starting cash = the previous approved day's cash received (typed once on the very first sheet)
 ```
 
+## Signed-in devices
+**Settings > Devices** lists where your account is signed in (browser and system, address, last activity). Sign any one out, or all others; signing out also ends it on the server. A sign-in lasts 12 hours. Changing the password ends every device. Needs the `Session` table (migration `sessions`); sessions are never part of backups or restores.
+
 ## Email when a sheet is submitted
 An admin sets the address in **Settings > Notifications** (Send test email checks it; empty turns it off). The server needs `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` in its `.env` (see `.env.example`); without `SMTP_HOST` nothing is sent. A mail failure never blocks a submit.
 

@@ -15,7 +15,7 @@ export { MAX_JSON };
 
 /** "full" holds everything; "no-accounts" leaves out the User table (so no password hashes) and never touches accounts when restored. */
 /** Tables a "no-accounts" backup leaves empty and never touches on restore: accounts and the secrets kept beside them. */
-export const ACCOUNT_TABLES = ["User", "Setting"];
+export const ACCOUNT_TABLES = ["User", "Setting", "Session"];
 
 export type BackupScope = "full" | "no-accounts";
 

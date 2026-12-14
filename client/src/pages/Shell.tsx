@@ -31,6 +31,15 @@ export function Shell({ role }: { role: Role }) {
   const tabs = useRef<HTMLElement>(null);
   const [slide, setSlide] = useState<{ x: number; w: number; ready: boolean } | null>(null);
   const path = useLocation().pathname;
+  // Phones: the tabs and actions live in a menu behind the burger. It closes on any page change and on Escape.
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => setMenuOpen(false), [path]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
   useLayoutEffect(() => {
     const nav = tabs.current;
     if (!nav) return;
@@ -67,11 +76,15 @@ export function Shell({ role }: { role: Role }) {
 
   return (
     <>
-      <header ref={bar} className="shell-bar no-print">
+      {menuOpen && <div className="menu-backdrop no-print" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
+      <header ref={bar} className={`shell-bar no-print ${menuOpen ? "menu-open" : ""}`}>
         <Link to="/" className="fr-brand">
           <img src="/alaeh-logo.png" alt="" />
-          <span>Ala Eh Auditing and Finance System</span>
+          <span className="long">Ala Eh Auditing and Finance System</span>
+          <span className="short">Ala Eh Finance</span>
         </Link>
+        <button type="button" className="ghost burger" aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen} aria-controls="shell-menu" onClick={() => setMenuOpen((v) => !v)}><Icon name={menuOpen ? "x" : "menu"} size={20} /></button>
+        <div className="shell-menu" id="shell-menu">
         {user.role === "ADMIN" && (
           <nav ref={tabs} className="shell-tabs" aria-label="Admin sections">
             {slide && <span className={`tab-ind ${slide.ready ? "ready" : ""}`} aria-hidden="true" style={{ width: slide.w, transform: `translateX(${slide.x}px)` }} />}
@@ -83,12 +96,13 @@ export function Shell({ role }: { role: Role }) {
           </nav>
         )}
         <div className="shell-user">
-          {!onSheet && user.role === "ENCODER" && <NavLink to="/forms" className="slips-tab"><BgIcon name="file" size={44} />Forms</NavLink>}
-          {!onSheet && <NavLink to={user.role === "ADMIN" ? "/admin/slips" : "/slips"} className="slips-tab"><BgIcon name="slip" size={44} />Slips</NavLink>}
+          {!onSheet && user.role === "ENCODER" && <NavLink to="/forms" className="slips-tab" aria-label="Forms"><BgIcon name="file" size={44} /><span className="lbl">Forms</span></NavLink>}
+          {!onSheet && <NavLink to={user.role === "ADMIN" ? "/admin/slips" : "/slips"} className="slips-tab" aria-label="Slips"><BgIcon name="slip" size={44} /><span className="lbl">Slips</span></NavLink>}
           <span>{user.name} <em>({user.role === "ADMIN" ? "Admin" : "Encoder"})</em></span>
           <ThemeToggle />
           <button className="ghost settings-btn" aria-label="Settings" title="Settings" onClick={() => { setGearSpin(true); setSettingsOpen(true); }}><span className={`gear ${gearSpin ? "spin" : ""}`} onAnimationEnd={() => setGearSpin(false)}><Icon name="settings" size={16} /></span>{pcCopyDue && <i className="due-dot" aria-label="A copy on this PC is due" />}</button>
-          <button className="ghost signout" onClick={async () => { if (await dialog.confirm({ title: "Sign out?", message: "Anything not yet saved stays on this device and comes back when you sign in again.", confirmLabel: "Sign out", icon: "logout" })) logout(); }}><Icon name="logout" />Sign out</button>
+          <button className="ghost signout" aria-label="Sign out" onClick={async () => { if (await dialog.confirm({ title: "Sign out?", message: "Anything not yet saved stays on this device and comes back when you sign in again.", confirmLabel: "Sign out", icon: "logout" })) logout(); }}><Icon name="logout" /><span className="lbl">Sign out</span></button>
+        </div>
         </div>
       </header>
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
