@@ -25,7 +25,7 @@ const LABEL: Record<ToastVariant, string> = { success: "Success", error: "Error"
 
 /** 16px glyphs drawn as paths: typed characters sit off-centre at this size. */
 function Glyph({ variant }: { variant: ToastVariant }) {
-  const s = { strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, fill: "none", stroke: "currentColor" };
+  const s = { strokeWidth: 1.5, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, fill: "none", stroke: "currentColor" };
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden focusable="false">
       {variant === "success" && <path d="M3.5 8.5 6.5 11.5 12.5 5" {...s} />}

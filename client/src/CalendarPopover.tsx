@@ -14,6 +14,8 @@ export function CalendarPopover({ value, onPick }: { value: string; onPick: (day
   const step = (n: number) => setShown(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
 
   return (
+    <>
+    <div className="cal-blur" aria-hidden="true" />
     <div className="cal-pop" role="dialog" aria-label="Choose a date">
       <div className="cal-head">
         <button type="button" className="ghost dark" aria-label="Previous month" onClick={() => step(-1)}>‹</button>
@@ -29,5 +31,6 @@ export function CalendarPopover({ value, onPick }: { value: string; onPick: (day
         })}
       </div>
     </div>
+    </>
   );
 }

@@ -21,7 +21,7 @@ const stamp = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-PH
 function DayDetail({ r }: { r: FlowRow }) {
   return (
     <div className="flow-detail">
-      <p><b>Prepared by</b> {r.preparedBy}{r.publishedAt ? ` · published ${stamp(r.publishedAt)}` : ""} · <b>Approved by</b> {r.approvedBy ? `${r.approvedBy} · ${stamp(r.approvedAt)}` : "not yet"}</p>
+      <p><b>Prepared by</b> {r.preparedBy}{r.publishedAt ? ` · submitted ${stamp(r.publishedAt)}` : ""} · <b>Approved by</b> {r.approvedBy ? `${r.approvedBy} · ${stamp(r.approvedAt)}` : "not yet"}</p>
       <p><b>Total benta</b> {peso(r.totalBenta)} (non-cash {peso(r.nonCashBenta)}) · <b>Pending expenses</b> {r.pending.count} ({peso(r.pending.amount)})</p>
       <p><b>Deposits</b> {r.deposits.length === 0 ? "none" : ""}</p>
       {r.deposits.length > 0 && <ul>{r.deposits.map((d, i) => <li key={i}>{peso(d.amount)} · {d.source || "Deposit"} · {d.by ?? "unknown"}{d.at ? ` · ${stamp(d.at)}` : ""}</li>)}</ul>}
@@ -52,7 +52,7 @@ export function Monitoring() {
     <main className="page">
       <section className="card audit">
         <h2>Monitoring</h2>
-        <p className="muted small">Every published and approved sheet in the period, in date order: starting cash, what came in and went out, the expected Money Remit and the cash received. The checks confirm each day starts with the cash the previous approved day closed with and that every Money Remit adds up.</p>
+        <p className="muted small">Every submitted and approved sheet in the period, in date order: starting cash, what came in and went out, the expected Money Remit and the cash received. The checks confirm each day starts with the cash the previous approved day closed with and that every Money Remit adds up.</p>
         <div className="export-form">
           {PRESETS.map((p) => <button key={p.label} className="ghost dark" onClick={() => setRange(p.range())}>{p.label}</button>)}
           <label>From<input type="date" value={from} max={to} onChange={(e) => e.target.value && setRange([e.target.value, to!])} /></label>
@@ -63,7 +63,7 @@ export function Monitoring() {
         {data && (
           <>
             <p className={`flow-verdict ${clean ? "ok" : "warn"}`} role="status">
-              {data.rows.length === 0 ? "No published or approved sheets in this period." : clean ? "All checks pass: the cash carries over day to day, every Money Remit adds up and there is no variance." : `${data.issues.length} finding${data.issues.length > 1 ? "s" : ""} to look at.`}
+              {data.rows.length === 0 ? "No submitted or approved sheets in this period." : clean ? "All checks pass: the cash carries over day to day, every Money Remit adds up and there is no variance." : `${data.issues.length} finding${data.issues.length > 1 ? "s" : ""} to look at.`}
             </p>
             {data.issues.length > 0 && (
               <ul className="flow-issues">{data.issues.map((i, n) => <li key={n}><Link to={`/admin/reports/${i.id}`}>{longDate(i.date)}</Link> {i.text}</li>)}</ul>
@@ -84,7 +84,7 @@ export function Monitoring() {
                       <tr>
                         <td className="ctr"><button className="mini ghost dark" aria-expanded={open.has(r.id)} aria-label={`Details for ${longDate(r.date)}`} onClick={() => toggle(r.id)}>{open.has(r.id) ? "−" : "+"}</button></td>
                         <td><Link to={`/admin/reports/${r.id}`}>{longDate(r.date)}</Link></td>
-                        <td><span className={`chip ${r.status === "APPROVED" ? "approved" : "published"}`}>{r.status === "APPROVED" ? "Approved" : "Published"}</span></td>
+                        <td><span className={`chip ${r.status === "APPROVED" ? "approved" : "published"}`}>{r.status === "APPROVED" ? "Approved" : "Submitted"}</span></td>
                         <td className={`num ${r.carryGap && toCents(r.carryGap) !== 0 ? "flow-bad" : ""}`} title={r.carryGap && toCents(r.carryGap) !== 0 ? `Differs by ${peso(r.carryGap)} from the previous closing cash` : undefined}>{peso(r.starting)}</td>
                         <td className="num">{peso(r.cashBenta)}</td><td className="num">{peso(r.cashIn)}</td><td className="num">{peso(r.gastos)}</td><td className="num">{peso(r.sukli)}</td><td className="num">{peso(r.withdrawn)}</td>
                         <td className="num"><strong>{peso(r.expected)}</strong></td>

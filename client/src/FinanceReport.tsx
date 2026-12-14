@@ -49,6 +49,7 @@ import type { CashInInput } from "./CashInDialog";
 import type { CashInLine, ExpenseCategory, ExpenseLine, IncomeInput, IncomeLine, PaymentType, PendingExpense, ReportDto, SavePayload, SettleInput } from "./types";
 import "./finance-report.css";
 import { Spinner } from "./Loader";
+import { statusLabel } from "./lib/statusLabel";
 
 const money = (c: number) => `₱ ${formatPeso(c)}`;
 const DAYS =["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -292,17 +293,17 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
 
   const publish = async () => {
     const go = await dialog.confirm({
-      title: "Publish to the admin?",
+      title: "Submit to the admin?",
       message: "You will not be able to edit the sheet unless the admin returns it.",
       details: issues.length ? [`${issues.length} problem(s) are listed under Checks:`, ...issues] : undefined,
-      confirmLabel: issues.length ? "Publish anyway" : "Publish",
+      confirmLabel: issues.length ? "Submit anyway" : "Submit",
       icon: "send",
     });
     if (!go) return;
     if (!(await auto.flush())) {
       await dialog.alert({
-        title: auto.online ? "Not published" : "You are offline",
-        message: auto.online ? "The sheet could not be saved yet, so it was not published. Check the message at the top." : "Your entries are kept on this device. Publish once the connection is back.",
+        title: auto.online ? "Not submitted" : "You are offline",
+        message: auto.online ? "The sheet could not be saved yet, so it was not submitted. Check the message at the top." : "Your entries are kept on this device. Submit once the connection is back.",
         icon: "x", danger: true,
       });
       return;
@@ -399,7 +400,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       if (!readOnly && (dirty || auto.state === "saving")) await auto.flush();
     } else {
       try { sheets = (await api.sheetsInPeriod(c.period.from, c.period.to)).reports; } catch (e) { toast.error(e instanceof Error ? e.message : "Could not load those sheets."); return; }
-      if (!sheets.length) { toast.error("No published or approved sheets in that period."); return; }
+      if (!sheets.length) { toast.error("No submitted or approved sheets in that period."); return; }
     }
     flushSync(() => { setPreparedBy(c.preparedBy); setPeriodSheets(sheets); });
     const prev = document.title;
@@ -417,16 +418,18 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
 
   const expensesCard = (
     <section className="card">
-      <h2>Nagastos <small>expenses: money released, pending until the person remits</small></h2>
-      {showStatus && (
-        <div className="hist-filters exp-filters no-print" role="group" aria-label="Filter expenses by status">
-          {([["all", "All"], ["pending", "Pending"], ["overdue", "Overdue"], ["done", "Done"]] as const).map(([id, label]) => (
-            <button key={id} className={`hist-chip ${expFilter === id ? "on" : ""}`} aria-pressed={expFilter === id} onClick={() => { setExpFilter(id); expPage.goToPage(1); }}>
-              {label} <span>{expenses.filter((r) => expMatch(r, id) && !(id !== "done" && toCents(r.amount) === 0 && r.status === "PENDING" && !r.name.trim())).length}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="card-head">
+        <h2>Nagastos <small>expenses: money released, pending until the person remits</small></h2>
+        {showStatus && (
+          <div className="hist-filters exp-filters no-print" role="group" aria-label="Filter expenses by status">
+            {([["all", "All"], ["pending", "Pending"], ["overdue", "Overdue"], ["done", "Done"]] as const).map(([id, label]) => (
+              <button key={id} className={`hist-chip ${expFilter === id ? "on" : ""}`} aria-pressed={expFilter === id} onClick={() => { setExpFilter(id); expPage.goToPage(1); }}>
+                {label} <span>{expenses.filter((r) => expMatch(r, id) && !(id !== "done" && toCents(r.amount) === 0 && r.status === "PENDING" && !r.name.trim())).length}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="scroll">
         <table className="ledger wide">
           <colgroup>
@@ -483,13 +486,15 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   );
   const incomesCard = (
     <section className="card">
-      <h2>Pumasok na Pera <small>sales / money in</small></h2>
-      <div className="hist-filters exp-filters no-print" role="group" aria-label="Filter sales by payment or receipt">
-        {([["all", "All"], ["CASH", "Cash"], ["GCASH", "GCash"], ["BANK", "Bank"], ["CREDIT", "Utang"], ["norc", "No receipt"]] as const).map(([id, label]) => (
-          <button key={id} className={`hist-chip ${incFilter === id ? "on" : ""}`} aria-pressed={incFilter === id} onClick={() => { setIncFilter(id); incPage.goToPage(1); }}>
-            {label} <span>{incomes.filter((r) => incUsed(r) && incMatch(r, id)).length}</span>
-          </button>
-        ))}
+      <div className="card-head">
+        <h2>Pumasok na Pera <small>sales / money in</small></h2>
+        <div className="hist-filters exp-filters no-print" role="group" aria-label="Filter sales by payment or receipt">
+          {([["all", "All"], ["CASH", "Cash"], ["GCASH", "GCash"], ["BANK", "Bank"], ["CREDIT", "Utang"], ["norc", "No receipt"]] as const).map(([id, label]) => (
+            <button key={id} className={`hist-chip ${incFilter === id ? "on" : ""}`} aria-pressed={incFilter === id} onClick={() => { setIncFilter(id); incPage.goToPage(1); }}>
+              {label} <span>{incomes.filter((r) => incUsed(r) && incMatch(r, id)).length}</span>
+            </button>
+          ))}
+        </div>
       </div>
       <div className="scroll">
         <table className="ledger wider">
@@ -882,13 +887,13 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
           {!readOnly && (
             <section className={`checks compact ${allProblems.length === 0 ? "ok" : ""}`} aria-live="polite">
               <strong>Checks</strong>
-              {allProblems.length === 0 ? <span>Nothing missing. Ready to publish.</span> : <ul>{allProblems.map((m) => <li key={m}>{m}</li>)}</ul>}
+              {allProblems.length === 0 ? <span>Nothing missing. Ready to submit.</span> : <ul>{allProblems.map((m) => <li key={m}>{m}</li>)}</ul>}
             </section>
           )}
         </div>
         <div className="fr-actionbar">
           <div className="fr-status">
-            <span className={`chip ${report.status.toLowerCase()}`}>{report.status}</span>
+            <span className={`chip ${report.status.toLowerCase()}`}>{statusLabel(report.status)}</span>
             <strong>{longDate(report.reportDate)}</strong>
             <span className="muted">Sheet #{report.no}</span>
             {!readOnly && (
