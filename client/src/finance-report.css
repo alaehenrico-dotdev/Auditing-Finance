@@ -1477,6 +1477,9 @@ dl.sum .dep dt, dl.sum .dep dd { font-weight: 700; }
 .period-month { display: grid; grid-template-columns: 1fr 90px; gap: 10px; }
 .period-month { grid-template-columns: minmax(0, 1fr) 96px; }
 .period-month .field { min-width: 0; }
+.period-range { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.period-range .field { min-width: 0; }
+.period-range .field input { width: 100%; min-width: 0; box-sizing: border-box; }
 .period-month .field input, .period-month .field select { width: 100%; min-width: 0; box-sizing: border-box; }
 
 /* Filter chips sit in the card's heading row, beside its name; they wrap under it on a narrow card. */
