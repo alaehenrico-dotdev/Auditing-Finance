@@ -14,6 +14,7 @@ import { BadImage, optimizeProof } from "../lib/proofImage.js";
 import { removeFiles, writeProof } from "../lib/proofStore.js";
 import { formatSlip, parseSlipNumber } from "../lib/slipNumber.js";
 import { openingCash, previousClosing } from "../lib/cashCarry.js";
+import { notifySheetSubmitted } from "../lib/mailer.js";
 import { varianceNote } from "../lib/variance.js";
 import { approveBody, cashInBody, createBody, incomeDoneBody, dropBlankLines, isRealDate, liquidateBody, publishProblems, reasonBody, saveBody, settleBody, type SaveBody } from "../lib/schemas.js";
 import { canApprove, canEdit, canPublish, canReopen, canReturn, type Check } from "../lib/workflow.js";
@@ -495,6 +496,34 @@ reportsRouter.get("/:id", wrap(async (req, res) => {
   if (r) res.json({ report: await numbered(toDto(r)) });
 }));
 
+/**
+ * The one hard delete of a sheet: the encoder's own DRAFT with nothing on it (no expenses, sales, deposits or
+ * withdrawals), e.g. opened on the wrong date. The audit row stays.
+ */
+reportsRouter.delete("/:id", requireRole("ENCODER"), wrap(async (req, res) => {
+  const r = await loadVisible(req, res);
+  if (!r) return;
+  if (r.status !== "DRAFT") return fail(res, 409, "Only a draft sheet can be removed.");
+  try {
+    await prisma.$transaction(async (tx) => {
+      const [expenses, incomes, deposits, withdrawals] = await Promise.all([
+        tx.expenseLine.count({ where: { reportId: r.id } }), tx.incomeLine.count({ where: { reportId: r.id } }),
+        tx.cashInLine.count({ where: { reportId: r.id } }), tx.withdrawal.count({ where: { reportId: r.id } }),
+      ]);
+      if (expenses + incomes + deposits + withdrawals > 0) throw new NotEmpty();
+      await audit(tx, req.user!.id, "DELETE_EMPTY", r.id, { date: r.reportDate.toISOString().slice(0, 10) });
+      await tx.report.delete({ where: { id: r.id } });
+    });
+  } catch (e) {
+    // P2003: a line was added at the same moment, so the foreign key refused the delete.
+    if (e instanceof NotEmpty || (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2003")) return fail(res, 409, "This sheet has entries on it, so it cannot be removed.");
+    throw e;
+  }
+  res.json({ ok: true });
+}));
+
+class NotEmpty extends Error {}
+
 // ---- encoder: save / publish ------------------------------------------------------------------
 
 reportsRouter.put("/:id", requireRole("ENCODER"), wrap(async (req, res) => {
@@ -550,7 +579,9 @@ reportsRouter.post("/:id/publish", requireRole("ENCODER"), wrap(async (req, res)
     if (e instanceof LineError) return fail(res, e.status, e.message);
     throw e;
   }
-  res.json({ report: await numbered(toDto((await load(r.id))!)) });
+  const published = await numbered(toDto((await load(r.id))!));
+  notifySheetSubmitted({ date: published.reportDate, no: published.no, preparedBy: published.preparedBy.name, moneyRemit: published.totals.moneyRemit });
+  res.json({ report: published });
 }));
 
 // ---- admin: approve / return / reopen -----------------------------------------------------------
