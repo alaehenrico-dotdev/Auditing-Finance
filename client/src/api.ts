@@ -1,6 +1,6 @@
 import { overdueBefore } from "./lib/overdue";
 import { browserSave } from "./lib/pcCopy";
-import type { FlowReport, AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, RestoreResult, AuditEntry, AuditFacets, ExportEntry, FormPrintPage } from "./types";
+import type { FlowReport, AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, RestoreResult, AuditEntry, AuditFacets, ExportEntry, FormPrintPage, DeviceSession } from "./types";
 
 import type { SlipKind } from "./lib/slips";
 
@@ -77,6 +77,10 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   login: (username: string, password: string) => request<{ token: string; user: User }>("POST", "/auth/login", { username, password }),
+  sessions: () => request<{ sessions: DeviceSession[] }>("GET", "/auth/sessions"),
+  revokeSession: (id: string) => request<{ ok: true }>("DELETE", `/auth/sessions/${encodeURIComponent(id)}`),
+  revokeOtherSessions: () => request<{ signedOut: number }>("POST", "/auth/sessions/revoke-others"),
+  serverLogout: () => request<{ ok: true }>("POST", "/auth/logout"),
   me: () => request<{ user: User }>("GET", "/auth/me"),
   changePassword: (currentPassword: string, newPassword: string) =>
     request<{ token: string; user: User }>("POST", "/auth/change-password", { currentPassword, newPassword }),

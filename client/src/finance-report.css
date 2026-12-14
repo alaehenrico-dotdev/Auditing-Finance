@@ -1491,3 +1491,11 @@ dl.sum .dep dt, dl.sum .dep dd { font-weight: 700; }
 .daily-pick:has(.cal-pop) { position: relative; z-index: 40; }
 .cal-blur { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: rgba(20, 16, 6, .28); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); animation: fade-in .15s ease both; }
 @media print { .cal-blur { display: none; } }
+
+/* Signed-in devices (Settings > Devices) */
+.device-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.device { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.device.me { border-color: var(--gold); }
+.device-main { display: grid; gap: 2px; min-width: 0; }
+.device-main strong { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.device .mini { flex: none; }
