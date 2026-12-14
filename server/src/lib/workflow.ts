@@ -17,19 +17,19 @@ const no = (reason: string): Check => ({ ok: false, reason });
 export function canEdit(status: Status): Check {
   return status === "DRAFT" || status === "RETURNED"
     ? ok
-    : no(status === "PUBLISHED" ? "Published sheets are locked while the admin reviews them." : "Approved sheets are final.");
+    : no(status === "PUBLISHED" ? "Submitted sheets are locked while the admin reviews them." : "Approved sheets are final.");
 }
 
 export const canPublish = canEdit;
 
 export function canApprove(status: Status, approverId: number, preparedById: number): Check {
-  if (status !== "PUBLISHED") return no("Only a published sheet can be approved.");
+  if (status !== "PUBLISHED") return no("Only a submitted sheet can be approved.");
   if (approverId === preparedById) return no("You cannot approve a sheet you prepared yourself.");
   return ok;
 }
 
 export function canReturn(status: Status): Check {
-  return status === "PUBLISHED" ? ok : no("Only a published sheet can be returned.");
+  return status === "PUBLISHED" ? ok : no("Only a submitted sheet can be returned.");
 }
 
 /**

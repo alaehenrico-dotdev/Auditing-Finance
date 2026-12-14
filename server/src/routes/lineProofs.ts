@@ -51,7 +51,7 @@ lineProofsRouter.post("/:id/incomes/:lineId/proofs", requireRole("ENCODER"), pro
     const updated = await prisma.$transaction(async (tx) => {
       // Re-checked inside the transaction: the sheet may have been published while the files were uploading.
       const open = await tx.report.count({ where: { id: r.id, status: { in: ["DRAFT", "RETURNED"] } } });
-      if (open !== 1) throw new LineError("This sheet was just published or approved, so receipts can no longer be added. Reload.");
+      if (open !== 1) throw new LineError("This sheet was just submitted or approved, so receipts can no longer be added. Reload.");
       for (const p of stored) {
         await tx.proofFile.create({
           data: {

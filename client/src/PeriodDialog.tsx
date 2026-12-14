@@ -46,7 +46,7 @@ export function PeriodDialog({ title, icon, sheetDate, initialName, onChoose, on
             <label className="field"><span>Year</span><input className="num" inputMode="numeric" value={year} onChange={(e) => setYear(Number(e.target.value.replace(/\D/g, "").slice(0, 4)))} /></label>
           </div>
         )}
-        <p className="muted small">{scope === "day" ? `This sheet: ${periodLabel(period)}.` : `${periodLabel(period)}. Every published or approved sheet you can see in that period, one after the other, with all the details of the daily report.`}</p>
+        <p className="muted small">{scope === "day" ? `This sheet: ${periodLabel(period)}.` : `${periodLabel(period)}. Every submitted or approved sheet you can see in that period, one after the other, with all the details of the daily report.`}</p>
         <label className="field"><span>Prepared by</span><input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} autoComplete="off" /></label>
         <div className="dialog-actions">
           <button type="button" className="ghost dark" onClick={onClose}>Cancel</button>

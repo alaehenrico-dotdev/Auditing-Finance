@@ -6,6 +6,7 @@ import { accountedFor } from "./lib/liquidation";
 import { depositLabel, depositWhen } from "./lib/deposits";
 import type { CashInLine, ExpenseLine, IncomeLine, ReportDto } from "./types";
 import "./print-sheet.css";
+import { statusLabel } from "./lib/statusLabel";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const peso = (c: number) => `₱ ${formatPeso(c)}`;
@@ -207,7 +208,7 @@ export function PrintSheet(p: Props) {
 
 
       <footer className="ps-foot">
-        <span>Status: <strong>{r.status}</strong> · Printed <span ref={stamp} /></span>
+        <span>Status: <strong>{statusLabel(r.status)}</strong> · Printed <span ref={stamp} /></span>
         <span>Prepared by: <strong>{p.preparedBy || r.preparedBy.name}</strong></span>
         <span>Approved by: <strong>{r.approvedBy?.name ?? "________________"}</strong>{r.approvedAt ? ` · ${new Date(r.approvedAt).toLocaleString("en-PH")}` : ""}</span>
       </footer>

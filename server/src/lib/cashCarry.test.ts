@@ -13,7 +13,7 @@ describe("adjustReason: withdraw / deposit on an approved sheet", () => {
   it("refuses an approved sheet when a later one is approved", () => {
     expect(adjustReason("APPROVED", [{ status: "APPROVED", reportDate: day("2026-12-11") }])).toMatch(/latest approved/);
   });
-  it("refuses while a later published sheet already took the old closing cash", () => {
-    expect(adjustReason("APPROVED", [{ status: "PUBLISHED", reportDate: day("2026-12-11") }])).toMatch(/2026-12-11.*published/);
+  it("refuses while a later submitted sheet already took the old closing cash", () => {
+    expect(adjustReason("APPROVED", [{ status: "PUBLISHED", reportDate: day("2026-12-11") }])).toMatch(/2026-12-11.*submitted/);
   });
 });

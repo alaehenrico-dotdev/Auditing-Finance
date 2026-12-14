@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { NetworkError, api } from "../api";
 import { useAuth } from "../auth";
 import { recallList, rememberList } from "../lib/draftStore";
-import type { ReportPage } from "../types";
+import type { ReportPage, ReportSummary } from "../types";
 import { usePagedList } from "../hooks/usePagedList";
 import { Pager } from "../Pager";
 import { PendingList } from "./PendingList";
@@ -20,7 +20,7 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-const STATUS_FILTERS = [["", "All"], ["DRAFT", "Draft"], ["RETURNED", "Returned"], ["PUBLISHED", "Published"], ["APPROVED", "Approved"]] as const;
+const STATUS_FILTERS = [["", "All"], ["DRAFT", "Draft"], ["RETURNED", "Returned"], ["PUBLISHED", "Submitted"], ["APPROVED", "Approved"]] as const;
 
 export function EncoderHome() {
   const [status, setStatus] = useState("");
@@ -76,6 +76,22 @@ export function EncoderHome() {
     }
   };
 
+  const remove = async (r: ReportSummary) => {
+    const ok = await dialog.confirm({
+      title: "Remove this draft?",
+      message: `${longDate(r.reportDate)}. Only a draft with nothing on it can be removed. The removal is kept in the audit trail.`,
+      confirmLabel: "Remove", icon: "x",
+    });
+    if (!ok) return;
+    setError("");
+    try {
+      await api.removeEmpty(r.id);
+      list.reload();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not remove the sheet.");
+    }
+  };
+
   const needsAttention = list.data?.returned ?? [];
 
   return (
@@ -114,7 +130,7 @@ export function EncoderHome() {
           </div>
         </div>
         {list.error && <p className="form-error" role="alert">{list.error}</p>}
-        {rows === null ? list.error ? null : <ListSkeleton /> : rows.length === 0 && status ? <p className="empty">No {status.toLowerCase()} sheets.</p> : <ReportTable rows={rows} base="/reports" />}
+        {rows === null ? list.error ? null : <ListSkeleton /> : rows.length === 0 && status ? <p className="empty">No {status.toLowerCase()} sheets.</p> : <ReportTable rows={rows} base="/reports" onRemove={(r) => void remove(r)} />}
         <Pager page={list.page} pageSize={list.pageSize} total={list.total} loading={list.loading} onPage={list.goToPage} onPageSize={list.setPageSize} label="My sheets pages" />
       </section>
       </div>

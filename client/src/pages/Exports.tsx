@@ -45,7 +45,7 @@ export function Exports() {
     <main className="page">
       <section className="card audit">
         <h2>Exports</h2>
-        <p className="muted small">Export published and approved sheets to a CSV that opens in Excel, or to a PDF with the tables. Drafts are never included. Every export, including each PDF an encoder exports from a sheet, is kept below with who made it and when, so it can be downloaded again.</p>
+        <p className="muted small">Export submitted and approved sheets to a CSV that opens in Excel, or to a PDF with the tables. Drafts are never included. Every export, including each PDF an encoder exports from a sheet, is kept below with who made it and when, so it can be downloaded again.</p>
         <div className="export-form">
           <label>What
             <select value={kind} onChange={(e) => setKind(e.target.value as ExportEntry["kind"])}>
