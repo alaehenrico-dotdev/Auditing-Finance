@@ -314,7 +314,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const [settling, setSettling] = useState<number | null>(null);
   const [doneInc, setDoneInc] = useState<number | null>(null);
   const gapOf = (r: IncomeLine) => ((r.estimated ?? "").trim() === "" || isPendingIncome(r) ? 0 : toCents(r.amount) - toCents(r.estimated));
-  const frozenInc = (r: IncomeLine) => r.id !== undefined && r.status === "DONE" && (r.estimated ?? "").trim() !== "" && r.settledAt !== undefined && r.settledAt !== null;
+  const frozenInc = (r: IncomeLine) => r.id !== undefined && r.status === "DONE" && r.settledAt !== undefined && r.settledAt !== null;
   const incomeReady = (r: IncomeLine) => r.name.trim() !== "" && (isPendingIncome(r) ? toCents(r.estimated) > 0 : toCents(r.amount) !== 0);
   /** Mark done: the money came back. The server adds it to the totals; the line turns Done and is frozen. */
   const finishIncome = async (amount: string, note: string) => {
@@ -325,8 +325,10 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     setDoneInc(null);
     setIncomes((prev) => prev.map((r) => (r.id === updated.id ? { ...r, status: updated.status, amount: shown(updated.amount), estimated: updated.estimated, gapNote: updated.gapNote, settledAt: updated.settledAt } : r)));
   };
-  const incomeDoneBtn = (r: IncomeLine, i: number) => (isPendingIncome(r) && onIncomeDone ? (
-    <button className="mini done-btn" disabled={!r.id || dirty || busy} title={!r.id || dirty ? "Saving first…" : "The slip is back: count the money"} onClick={() => setDoneInc(i)}><BgIcon name="check" size={44} /><Icon name="check" />Mark done</button>
+  /** A sale with no estimate counts at once; Mark done is still offered to confirm it, attach the receipt and freeze the line. */
+  const canConfirmInc = (r: IncomeLine) => (r.estimated ?? "").trim() === "" && r.id !== undefined && r.status === "DONE" && !r.settledAt && toCents(r.amount) > 0;
+  const incomeDoneBtn = (r: IncomeLine, i: number) => ((isPendingIncome(r) || canConfirmInc(r)) && onIncomeDone ? (
+    <button className="mini done-btn" disabled={!r.id || dirty || busy} title={!r.id || dirty ? "Saving first…" : canConfirmInc(r) ? "Confirm this sale and freeze it" : "The slip is back: count the money"} onClick={() => setDoneInc(i)}><BgIcon name="check" size={44} /><Icon name="check" />Mark done</button>
   ) : null);
   const [summary, setSummary] = useState<number | null>(null);
   const apply = async (line: ExpenseLine, input: SettleInput) => {
@@ -662,7 +664,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
         <label className="req-line"><span>Estimated ₱</span><input className="num" inputMode="decimal" value={r.estimated} placeholder="optional" disabled={readOnly || frozenInc(r)} onChange={(e) => patch(setIncomes, i, { estimated: cleanAmount(e.target.value) })} aria-label={`Sale ${i + 1} estimated amount`} /></label>
         {gapOf(r) !== 0 && !isPendingIncome(r) && <label className="req-line"><span>{gapOf(r) < 0 ? "Short" : "Over"} ₱ {formatPeso(Math.abs(gapOf(r)))}</span><input value={r.gapNote} maxLength={191} placeholder="Why? (required)" disabled={readOnly || frozenInc(r)} onChange={(e) => patch(setIncomes, i, { gapNote: e.target.value })} aria-label={`Sale ${i + 1} short or over reason`} /></label>}
         <label className="req-line"><span>Amount ₱</span><input className="num" inputMode="decimal" value={r.amount} placeholder={isPendingIncome(r) ? "on Mark done" : ""} disabled={readOnly || isPendingIncome(r) || frozenInc(r)} onChange={(e) => patch(setIncomes, i, { amount: cleanAmount(e.target.value) })} aria-label={`Sale ${i + 1} amount`} onKeyDown={(e) => { if (e.key === "Enter" && incomeReady(r)) { e.preventDefault(); goNext(); } }} /></label>
-        {isPendingIncome(r) && !readOnly && onIncomeDone ? <div className="req-line pend-line">{incomeDoneBtn(r, i)}</div> : (r.proofs?.length ?? 0) > 0 ? <div className="req-line pend-line"><ReceiptAttach proofs={r.proofs ?? []} ready={false} notReadyReason="" label={`Sale ${i + 1}`} /></div> : null}
+        {(isPendingIncome(r) || canConfirmInc(r)) && !readOnly && onIncomeDone ? <div className="req-line pend-line">{incomeDoneBtn(r, i)}</div> : (r.proofs?.length ?? 0) > 0 ? <div className="req-line pend-line"><ReceiptAttach proofs={r.proofs ?? []} ready={false} notReadyReason="" label={`Sale ${i + 1}`} /></div> : null}
         {slipNav(readOnly || incomeReady(r), p, readOnly ? undefined : () => removeSlot(p))}
       </article>
     );
@@ -934,7 +936,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
         </div>
       )}
 
-      {doneInc !== null && incomes[doneInc]?.id && <IncomeDoneDialog name={incomes[doneInc].name} estimated={incomes[doneInc].estimated} reportId={report.id} lineId={incomes[doneInc].id!} proofs={incomes[doneInc].proofs ?? []} onProofs={(p) => setIncomes((prev) => prev.map((r) => (r.id === incomes[doneInc].id ? { ...r, proofs: p } : r)))} onClose={() => setDoneInc(null)} onConfirm={finishIncome} />}
+      {doneInc !== null && incomes[doneInc]?.id && <IncomeDoneDialog name={incomes[doneInc].name} estimated={incomes[doneInc].estimated} confirmOnly={canConfirmInc(incomes[doneInc]) ? incomes[doneInc].amount : undefined} reportId={report.id} lineId={incomes[doneInc].id!} proofs={incomes[doneInc].proofs ?? []} onProofs={(p) => setIncomes((prev) => prev.map((r) => (r.id === incomes[doneInc].id ? { ...r, proofs: p } : r)))} onClose={() => setDoneInc(null)} onConfirm={finishIncome} />}
 
       {asking && <PeriodDialog title={asking.kind === "print" ? "Print" : "Export PDF"} icon={asking.kind === "print" ? "print" : "download"} sheetDate={report.reportDate} initialName={preparedBy || report.preparedBy.name} onChoose={closeAsk} onClose={() => closeAsk(null)} />}
 
