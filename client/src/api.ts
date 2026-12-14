@@ -89,6 +89,7 @@ export const api = {
   },
   open: (date: string) => request<{ report: ReportDto; created: boolean }>("POST", "/reports", { date }),
   get: (id: number) => request<{ report: ReportDto }>("GET", `/reports/${id}`),
+  removeEmpty: (id: number) => request<{ ok: true }>("DELETE", `/reports/${id}`),
   save: (id: number, p: SavePayload) => request<{ report: ReportDto }>("PUT", `/reports/${id}`, p),
   publish: (id: number) => request<{ report: ReportDto }>("POST", `/reports/${id}/publish`),
   approve: (id: number, received?: string) => request<{ report: ReportDto }>("POST", `/reports/${id}/approve`, received === undefined ? {} : { received }),

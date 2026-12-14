@@ -12,7 +12,7 @@ export function StatusChip({ status }: { status: string }) {
 }
 
 /** Shared list of sheets. `base` is the route prefix each row links to. */
-export function ReportTable({ rows, base, showPreparer }: { rows: ReportSummary[]; base: string; showPreparer?: boolean }) {
+export function ReportTable({ rows, base, showPreparer, onRemove }: { rows: ReportSummary[]; base: string; showPreparer?: boolean; /** When given, DRAFT rows get an X (the server only removes a draft with nothing on it). */ onRemove?: (r: ReportSummary) => void }) {
   if (rows.length === 0) return <p className="empty">Nothing here yet.</p>;
   return (
     <div className="scroll">
@@ -42,7 +42,10 @@ export function ReportTable({ rows, base, showPreparer }: { rows: ReportSummary[
               <td className="num">₱ {formatPeso(toCents(r.totals.totalGastos))}</td>
               <td className="num">₱ {formatPeso(toCents(r.totals.totalBenta))}</td>
               <td className="num strong">₱ {formatPeso(toCents(r.totals.moneyRemit))}</td>
-              <td className="num"><Link to={`${base}/${r.id}`}>Open <Icon name="open" /></Link></td>
+              <td className="num">
+                <Link to={`${base}/${r.id}`}>Open <Icon name="open" /></Link>
+                {onRemove && r.status === "DRAFT" && <button type="button" className="rm" title="Remove this empty draft" aria-label={`Remove the draft for ${r.reportDate}`} onClick={() => onRemove(r)}><Icon name="x" /></button>}
+              </td>
             </tr>
           ))}
         </tbody>
