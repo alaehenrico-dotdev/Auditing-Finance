@@ -30,12 +30,12 @@ export function HistoryCards({ withStatus, items, current, onPick, onAudit, onRe
     <section className="card history-card no-print">
       <div className="hist-head">
         <h2>History</h2>
+        <div className="hist-filters" role="group" aria-label="Filter cards">
+          {(withStatus ? FILTERS : FILTERS_PLAIN).map((f) => <button key={f.id} className={`hist-chip ${filter === f.id ? "on" : ""}`} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label} <span>{count(f.id)}</span></button>)}
+        </div>
         {onAudit && <button className="ghost dark mini" onClick={onAudit} title="Who did what, and when"><Icon name="history" />Audit trail</button>}
       </div>
       <input className="hist-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, slip #, amount, category…" aria-label="Search cards" />
-      <div className="hist-filters" role="group" aria-label="Filter cards">
-        {(withStatus ? FILTERS : FILTERS_PLAIN).map((f) => <button key={f.id} className={`hist-chip ${filter === f.id ? "on" : ""}`} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label} <span>{count(f.id)}</span></button>)}
-      </div>
       <ol className="hist-list">
         {shownItems.length === 0 ? <li className="muted small hist-empty">{items.length === 0 ? "No cards yet." : "No card matches."}</li> : shownItems.map((i) => (
           <li key={i.p} className="hist-row">

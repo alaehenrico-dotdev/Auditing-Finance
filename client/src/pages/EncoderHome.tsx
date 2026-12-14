@@ -107,9 +107,11 @@ export function EncoderHome() {
         </div>
       )}
       <section className={`card ${needsAttention.length > 0 ? "has-tab" : ""}`}>
-        <h2>My sheets</h2>
-        <div className="sheet-filters" role="group" aria-label="Filter sheets by status">
-          {STATUS_FILTERS.map(([id, label]) => <button key={id} type="button" className={`hist-chip ${status === id ? "on" : ""}`} aria-pressed={status === id} onClick={() => setStatus(id)}>{label}</button>)}
+        <div className="card-head">
+          <h2>My sheets</h2>
+          <div className="sheet-filters" role="group" aria-label="Filter sheets by status">
+            {STATUS_FILTERS.map(([id, label]) => <button key={id} type="button" className={`hist-chip ${status === id ? "on" : ""}`} aria-pressed={status === id} onClick={() => setStatus(id)}>{label}</button>)}
+          </div>
         </div>
         {list.error && <p className="form-error" role="alert">{list.error}</p>}
         {rows === null ? list.error ? null : <ListSkeleton /> : rows.length === 0 && status ? <p className="empty">No {status.toLowerCase()} sheets.</p> : <ReportTable rows={rows} base="/reports" />}

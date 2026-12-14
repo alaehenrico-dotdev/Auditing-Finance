@@ -417,16 +417,18 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
 
   const expensesCard = (
     <section className="card">
-      <h2>Nagastos <small>expenses: money released, pending until the person remits</small></h2>
-      {showStatus && (
-        <div className="hist-filters exp-filters no-print" role="group" aria-label="Filter expenses by status">
-          {([["all", "All"], ["pending", "Pending"], ["overdue", "Overdue"], ["done", "Done"]] as const).map(([id, label]) => (
-            <button key={id} className={`hist-chip ${expFilter === id ? "on" : ""}`} aria-pressed={expFilter === id} onClick={() => { setExpFilter(id); expPage.goToPage(1); }}>
-              {label} <span>{expenses.filter((r) => expMatch(r, id) && !(id !== "done" && toCents(r.amount) === 0 && r.status === "PENDING" && !r.name.trim())).length}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="card-head">
+        <h2>Nagastos <small>expenses: money released, pending until the person remits</small></h2>
+        {showStatus && (
+          <div className="hist-filters exp-filters no-print" role="group" aria-label="Filter expenses by status">
+            {([["all", "All"], ["pending", "Pending"], ["overdue", "Overdue"], ["done", "Done"]] as const).map(([id, label]) => (
+              <button key={id} className={`hist-chip ${expFilter === id ? "on" : ""}`} aria-pressed={expFilter === id} onClick={() => { setExpFilter(id); expPage.goToPage(1); }}>
+                {label} <span>{expenses.filter((r) => expMatch(r, id) && !(id !== "done" && toCents(r.amount) === 0 && r.status === "PENDING" && !r.name.trim())).length}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="scroll">
         <table className="ledger wide">
           <colgroup>
@@ -483,13 +485,15 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   );
   const incomesCard = (
     <section className="card">
-      <h2>Pumasok na Pera <small>sales / money in</small></h2>
-      <div className="hist-filters exp-filters no-print" role="group" aria-label="Filter sales by payment or receipt">
-        {([["all", "All"], ["CASH", "Cash"], ["GCASH", "GCash"], ["BANK", "Bank"], ["CREDIT", "Utang"], ["norc", "No receipt"]] as const).map(([id, label]) => (
-          <button key={id} className={`hist-chip ${incFilter === id ? "on" : ""}`} aria-pressed={incFilter === id} onClick={() => { setIncFilter(id); incPage.goToPage(1); }}>
-            {label} <span>{incomes.filter((r) => incUsed(r) && incMatch(r, id)).length}</span>
-          </button>
-        ))}
+      <div className="card-head">
+        <h2>Pumasok na Pera <small>sales / money in</small></h2>
+        <div className="hist-filters exp-filters no-print" role="group" aria-label="Filter sales by payment or receipt">
+          {([["all", "All"], ["CASH", "Cash"], ["GCASH", "GCash"], ["BANK", "Bank"], ["CREDIT", "Utang"], ["norc", "No receipt"]] as const).map(([id, label]) => (
+            <button key={id} className={`hist-chip ${incFilter === id ? "on" : ""}`} aria-pressed={incFilter === id} onClick={() => { setIncFilter(id); incPage.goToPage(1); }}>
+              {label} <span>{incomes.filter((r) => incUsed(r) && incMatch(r, id)).length}</span>
+            </button>
+          ))}
+        </div>
       </div>
       <div className="scroll">
         <table className="ledger wider">
