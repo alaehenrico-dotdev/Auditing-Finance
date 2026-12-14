@@ -31,7 +31,7 @@ export function adjustReason(status: string, later: Later[]): string {
   if (status !== "APPROVED") return "";
   if (later.some((s) => s.status === "APPROVED")) return "Only the latest approved sheet can have cash withdrawn or deposited.";
   const published = later.find((s) => s.status === "PUBLISHED");
-  if (published) return `The sheet for ${published.reportDate.toISOString().slice(0, 10)} is already published with the old starting cash. Return it first.`;
+  if (published) return `The sheet for ${published.reportDate.toISOString().slice(0, 10)} is already submitted with the old starting cash. Return it first.`;
   return "";
 }
 

@@ -167,7 +167,7 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
       totalRemitted: t.totalRemitted,
     },
   });
-  if (saved.count !== 1) throw new LineError("This sheet was just published or approved, so it can no longer be edited. Reload.");
+  if (saved.count !== 1) throw new LineError("This sheet was just submitted or approved, so it can no longer be edited. Reload.");
   return { ...t, diff };
 }
 
@@ -533,7 +533,7 @@ reportsRouter.post("/:id/publish", requireRole("ENCODER"), wrap(async (req, res)
       // Taking the row first (status in the filter) makes a concurrent save wait, and then fail its own status
       // check, so what is validated and snapshotted below is exactly what gets published.
       const n = await tx.report.updateMany({ where: { id: r.id, status: { in: ["DRAFT", "RETURNED"] } }, data: { status: "PUBLISHED", publishedAt: new Date(), returnReason: null } });
-      if (n.count !== 1) throw new LineError("This sheet was already published. Reload.");
+      if (n.count !== 1) throw new LineError("This sheet was already submitted. Reload.");
       // Yesterday may have been approved after this sheet was last saved, so take the starting cash again.
       const live = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { reportDate: true, allowance: true, cashBenta: true, cashIn: true, totalGastos: true, totalRemitted: true, totalWithdrawn: true } });
       const opening = (await previousClosing(tx, live.reportDate, r.id)) ?? live.allowance;
@@ -546,7 +546,7 @@ reportsRouter.post("/:id/publish", requireRole("ENCODER"), wrap(async (req, res)
       await audit(tx, req.user!.id, "PUBLISH", r.id, { totals: stored.totals, expenses: stored.expenses, incomes: stored.incomes });
     });
   } catch (e) {
-    if (e instanceof NotReady) return fail(res, 422, "This sheet is not ready to publish.", { problems: e.problems });
+    if (e instanceof NotReady) return fail(res, 422, "This sheet is not ready to submit.", { problems: e.problems });
     if (e instanceof LineError) return fail(res, e.status, e.message);
     throw e;
   }

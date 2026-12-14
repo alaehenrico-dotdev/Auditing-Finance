@@ -37,7 +37,7 @@ periodRouter.post("/period/pdf", wrap(async (req, res) => {
   const b = periodPdfBody.safeParse(req.body);
   if (!b.success) return void res.status(400).json({ error: b.error.issues[0]?.message ?? "Check the form." });
   const sheets = await sheetsIn(req, b.data.from, b.data.to);
-  if (!sheets.length) return void res.status(422).json({ error: "No published or approved sheets in that period." });
+  if (!sheets.length) return void res.status(422).json({ error: "No submitted or approved sheets in that period." });
   const pdf = await sheetsPdf(sheets.map(toDto), b.data.preparedBy);
   const fileName = exportFileName("pdf", b.data.from, b.data.to);
   await prisma.$transaction(async (tx) => {

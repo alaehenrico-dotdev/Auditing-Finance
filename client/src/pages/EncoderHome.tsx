@@ -20,7 +20,7 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-const STATUS_FILTERS = [["", "All"], ["DRAFT", "Draft"], ["RETURNED", "Returned"], ["PUBLISHED", "Published"], ["APPROVED", "Approved"]] as const;
+const STATUS_FILTERS = [["", "All"], ["DRAFT", "Draft"], ["RETURNED", "Returned"], ["PUBLISHED", "Submitted"], ["APPROVED", "Approved"]] as const;
 
 export function EncoderHome() {
   const [status, setStatus] = useState("");

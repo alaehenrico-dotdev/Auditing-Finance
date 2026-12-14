@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Icon } from "../Icon";
+import { statusLabel } from "../lib/statusLabel";
 import { formatPeso, toCents } from "../lib/money";
 import type { ReportSummary } from "../types";
 
@@ -7,7 +8,7 @@ export const longDate = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString("en-PH", { weekday: "short", year: "numeric", month: "short", day: "numeric" });
 
 export function StatusChip({ status }: { status: string }) {
-  return <span className={`chip ${status.toLowerCase()}`}>{status}</span>;
+  return <span className={`chip ${status.toLowerCase()}`}>{statusLabel(status)}</span>;
 }
 
 /** Shared list of sheets. `base` is the route prefix each row links to. */

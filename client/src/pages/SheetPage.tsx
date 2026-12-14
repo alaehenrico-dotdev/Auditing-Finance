@@ -154,7 +154,7 @@ export function SheetPage() {
     if (!r) return null;
     setProblems([]);
     setReport(r.report);
-    toast.ok("Published. The admin can now review it.");
+    toast.ok("Submitted. The admin can now review it.");
     return r.report;
   };
 
