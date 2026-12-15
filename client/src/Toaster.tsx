@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 /**
  * Toasts in the top right corner, styled like the Stocks Monitoring System's: a coloured icon badge, the
  * message, a close X in the corner, and a border that drains around the toast over its 4 seconds.
- * Hovering pauses the countdown. A failure stays until it is closed, since it may need acting on.
+ * Hovering pauses the countdown. Every toast counts down, errors included; only one with an action button stays until pressed or closed.
  */
 const LIFETIME_MS = 4000;
 const TICK_MS = 100;
@@ -41,7 +41,7 @@ function Glyph({ variant }: { variant: ToastVariant }) {
 }
 
 function Toast({ item, onDone }: { item: ToastItem; onDone: (id: number) => void }) {
-  const timed = item.variant !== "error" && !item.action;
+  const timed = !item.action;
   const [left, setLeft] = useState(LIFETIME_MS);
   const paused = useRef(false);
 
