@@ -105,8 +105,10 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
    */
   const incomeStatus = (l: { id?: number; estimated: string; amount: string }): "PENDING" | "DONE" => {
     const stored = l.id !== undefined ? storedIncome.get(l.id) : undefined;
-    const marked = stored?.status === "DONE" && stored.settledAt !== null && stored.estimatedAmount !== null;
-    if (marked && (l.estimated === "" || !stored!.estimatedAmount!.equals(l.estimated) || !stored!.amount.equals(l.amount))) {
+    const marked = stored?.status === "DONE" && stored.settledAt !== null;
+    if (marked && (stored!.estimatedAmount === null
+      ? l.estimated !== "" || !stored!.amount.equals(l.amount)
+      : l.estimated === "" || !stored!.estimatedAmount.equals(l.estimated) || !stored!.amount.equals(l.amount))) {
       throw new LineError("A sale that was already marked Done can no longer be changed.");
     }
     return l.estimated === "" || marked ? "DONE" : "PENDING";
@@ -311,7 +313,19 @@ reportsRouter.post("/:id/incomes/:lineId/done", requireRole("ENCODER"), wrap(asy
       await lockSheet(tx, r.id);
       const cur = await tx.incomeLine.findFirst({ where: { id: lineId, reportId: r.id } });
       if (!cur) throw new LineError("Sales line not found on this sheet.", 409);
-      if (cur.status !== "PENDING" || cur.estimatedAmount === null) throw new LineError("This sale is not waiting for its money.");
+      if (cur.estimatedAmount === null) {
+        // No estimate: the amount already counts, so Mark done only confirms it and freezes the line. The totals do not move.
+        if (cur.status !== "DONE" || cur.settledAt !== null) throw new LineError("This sale is not waiting to be marked done.");
+        if (!cur.amount.equals(got)) throw new LineError("The amount on the sheet is different. Save the sheet with the right amount first.", 400);
+        const confirmed = await tx.incomeLine.update({
+          where: { id: cur.id },
+          data: { settledAt: new Date(), settledById: req.user!.id },
+          include: { proofs: livePhotos, slip: true },
+        });
+        await audit(tx, req.user!.id, "INCOME_DONE", r.id, { lineNo: cur.lineNo, name: cur.name, estimated: null, amount: got.toFixed(2), gap: "0.00", note: null });
+        return confirmed;
+      }
+      if (cur.status !== "PENDING") throw new LineError("This sale is not waiting for its money.");
       const gap = got.minus(cur.estimatedAmount);
       if (!gap.isZero() && body.data.note.trim().length < 3) throw new LineError(`The money is ${gap.isNegative() ? "short" : "over"} by ₱ ${gap.abs().toFixed(2)}. Say why.`, 400);
       const sheet = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { allowance: true, cashBenta: true, totalBenta: true, nonCashBenta: true, cashIn: true, totalGastos: true, totalRemitted: true, totalWithdrawn: true } });
@@ -580,7 +594,11 @@ reportsRouter.post("/:id/publish", requireRole("ENCODER"), wrap(async (req, res)
     throw e;
   }
   const published = await numbered(toDto((await load(r.id))!));
-  notifySheetSubmitted({ date: published.reportDate, no: published.no, preparedBy: published.preparedBy.name, moneyRemit: published.totals.moneyRemit });
+  notifySheetSubmitted({
+    id: published.id, no: published.no, date: published.reportDate, preparedBy: published.preparedBy.name,
+    submittedAt: published.publishedAt ? new Date(published.publishedAt) : null,
+    totalBenta: published.totals.totalBenta, totalGastos: published.totals.totalGastos, moneyRemit: published.totals.moneyRemit,
+  });
   res.json({ report: published });
 }));
 

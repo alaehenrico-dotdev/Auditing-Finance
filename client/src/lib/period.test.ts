@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { monthOf, weekOf } from "./period";
+import { monthOf, rangeProblem, weekOf } from "./period";
 
 describe("weekOf", () => {
   it("runs Monday to Sunday", () => {
@@ -19,5 +19,20 @@ describe("monthOf", () => {
   });
   it("knows leap years", () => {
     expect(monthOf(2028, 2).to).toBe("2028-02-29");
+  });
+});
+
+describe("rangeProblem", () => {
+  it("accepts a single day and an ordinary range", () => {
+    expect(rangeProblem({ from: "2026-12-01", to: "2026-12-01" })).toBe("");
+    expect(rangeProblem({ from: "2026-12-01", to: "2026-12-14" })).toBe("");
+  });
+  it("needs both dates, in order", () => {
+    expect(rangeProblem({ from: "", to: "2026-12-14" })).toMatch(/both/);
+    expect(rangeProblem({ from: "2026-12-14", to: "2026-12-01" })).toMatch(/after/);
+  });
+  it("allows 366 days at most, like the server", () => {
+    expect(rangeProblem({ from: "2026-01-01", to: "2026-12-31" })).toBe("");
+    expect(rangeProblem({ from: "2025-12-01", to: "2026-12-31" })).toMatch(/at most/);
   });
 });
