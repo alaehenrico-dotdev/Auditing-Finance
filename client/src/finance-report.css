@@ -1528,3 +1528,7 @@ button.mini.capture-up .bg-ico .ico { width: 44px; height: 44px; }
 :root[data-theme="dark"] .card.review { border-color: rgba(255, 255, 255, .06); }
 :root[data-theme="dark"] .card.review input, :root[data-theme="dark"] .card.review textarea { border-color: rgba(255, 255, 255, .10); }
 :root[data-theme="dark"] .card.review input:focus, :root[data-theme="dark"] .card.review textarea:focus { border-color: rgba(224, 184, 74, .6); box-shadow: none; }
+
+/* Dark mode: the slips stacked behind the front one read as paper sheets, so the stack is visible against the dark page */
+:root[data-theme="dark"] .deck-front::before { background: #bdb392; border-color: rgba(255, 244, 205, .55); box-shadow: 0 10px 26px rgba(0, 0, 0, .55), 0 0 18px rgba(224, 184, 74, .12); }
+:root[data-theme="dark"] .deck-front::after { background: #8f8566; border-color: rgba(255, 235, 175, .4); box-shadow: 0 10px 26px rgba(0, 0, 0, .55), 0 0 18px rgba(224, 184, 74, .10); }
