@@ -224,3 +224,4 @@
 .shell-bar .shell-tabs a:not(.active), .shell-bar .slips-tab { background: var(--tab-fade-rest); }
 .shell-bar .shell-tabs a:not(.active):hover, .shell-bar .slips-tab:hover { background: var(--tab-fade-hover); }
 .tab-ind, .shell-bar .slips-tab.active { background: var(--tab-fade-active); }
+.app-foot-ver { font-weight: 400; color: #b5ae9d; margin-left: 2px; }
