@@ -1,4 +1,4 @@
-export type PeriodScope = "day" | "week" | "month";
+export type PeriodScope = "day" | "week" | "month" | "range";
 export interface Period { from: string; to: string }
 
 const MS_DAY = 86_400_000;
@@ -22,3 +22,14 @@ export const periodLabel = (p: Period) => {
   const f = (s: string) => parse(s).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   return p.from === p.to ? f(p.from) : `${f(p.from)} to ${f(p.to)}`;
 };
+
+/** The server takes at most this many days in one document. */
+export const MAX_RANGE_DAYS = 366;
+
+/** Why a chosen from/to cannot be used, or "" when it can. */
+export function rangeProblem(p: Period): string {
+  if (!p.from || !p.to) return "Choose both dates.";
+  if (p.from > p.to) return "The start date is after the end date.";
+  if ((parse(p.to).getTime() - parse(p.from).getTime()) / MS_DAY >= MAX_RANGE_DAYS) return `Choose at most ${MAX_RANGE_DAYS} days.`;
+  return "";
+}

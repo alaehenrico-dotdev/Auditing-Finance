@@ -73,12 +73,49 @@
 }
 @keyframes badge-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(217, 154, 11, .55); } 55% { box-shadow: 0 0 0 6px rgba(217, 154, 11, 0); } }
 
-/* ---------- Narrow screens ---------- */
+/* ---------- Narrow screens: a burger menu ----------
+   The bar keeps only the logo, a short name and the burger. The tabs and the actions (Slips, theme, settings, Sign out)
+   float as a card under the bar when the burger is pressed; the page behind is dimmed and a tap on it closes the card.
+   On wide screens .shell-menu adds no box of its own (display: contents), so the header lays out as before. */
+.shell-menu { display: contents; }
+.fr-brand .short, .burger, .menu-backdrop { display: none; }
+.fr-brand { min-width: 0; }
+@keyframes menu-pop { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
 @media (max-width: 700px) {
-  .shell-bar, :root[data-theme] .shell-bar { margin: 6px 6px 0; top: 6px; padding: 8px 14px; border-radius: 28px; flex-wrap: wrap; }
-  .shell-tabs { order: 3; width: 100%; justify-content: center; margin: 4px 0 0; align-self: auto; }
-  .shell-bar .shell-tabs a { padding-top: 6px; padding-bottom: 6px; }
+  .shell-bar, :root[data-theme] .shell-bar { margin: 6px 6px 0; top: 6px; padding: 6px 6px 6px 12px; border-radius: 18px; flex-wrap: nowrap; align-items: center; gap: 8px; }
+  .fr-brand { flex: 1 1 0; min-width: 0; gap: 8px; }
+  .fr-brand img { width: 26px; height: 26px; flex: none; }
+  .fr-brand .long { display: none; }
+  .fr-brand .short { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shell-bar button.ghost.burger { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; padding: 0; border-radius: 50%; }
+  .menu-backdrop { display: block; position: fixed; inset: 0; z-index: 4; background: rgba(10, 8, 4, .5); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+
+  /* The floating card. Closed: not rendered. */
+  .shell-menu { display: none; }
+  .shell-bar.menu-open .shell-menu {
+    display: flex; flex-direction: column; gap: 6px; position: absolute; top: calc(100% + 8px); right: 0; left: auto; width: max(210px, 54%); max-width: 100%; box-sizing: border-box; z-index: 6; padding: 8px;
+    max-height: calc(100dvh - 96px); overflow-y: auto; overscroll-behavior: contain;
+    border: 1px solid rgba(255, 255, 255, .1); border-radius: 16px; background: rgba(30, 26, 20, .98); box-shadow: 0 18px 44px rgba(0, 0, 0, .55);
+    animation: menu-pop .16s ease-out both; transform-origin: top right;
+  }
+
+  .shell-tabs { display: flex; flex-direction: column; gap: 2px; width: auto; margin: 0; padding: 0; align-self: auto; }
+  .tab-ind { display: none; }
+  .shell-bar .shell-tabs a, .shell-bar .shell-tabs a + a { margin: 0; padding: 12px 14px; border-radius: 10px; font-size: 15px; background: transparent; box-shadow: none; }
+  .shell-bar .shell-tabs a:not(.active), .shell-bar .shell-tabs a:not(.active):hover { background: transparent; box-shadow: none; }
+  .shell-bar .shell-tabs a:hover { background: rgba(255, 255, 255, .08); }
+  .shell-bar .shell-tabs a.active { background: rgba(255, 255, 255, .14); }
+
+  .shell-user { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 8px 0 0; border-top: 1px solid rgba(255, 255, 255, .1); }
+  .shell-bar .shell-tabs + .shell-user { margin-top: 2px; }
+  .shell-bar .shell-user > span:not(:last-child) { display: block; flex: 1 0 100%; padding: 0 14px 2px; font-size: 13px; opacity: .8; }
+  .shell-bar .slips-tab { flex: 1 0 100%; align-self: auto; margin: 0; padding: 12px 14px; border-radius: 10px; background: transparent; box-shadow: none; font-size: 15px; }
+  .shell-bar .slips-tab:hover { background: rgba(255, 255, 255, .08); }
+  .shell-bar .slips-tab.active { background: rgba(255, 255, 255, .14); box-shadow: none; }
+  .shell-bar .slips-tab .bg-ico { display: none; }
+  .shell-bar .shell-user button.ghost.signout { flex: 1 1 auto; justify-content: center; height: 36px; }
 }
+@media (max-width: 700px) and (prefers-reduced-motion: reduce) { .shell-bar.menu-open .shell-menu { animation: none; } }
 
 /* ---------- Footer: thin, pinned to the bottom of the window on short pages ---------- */
 #root:has(.app-foot) { display: flex; flex-direction: column; min-height: 100dvh; }
@@ -187,3 +224,4 @@
 .shell-bar .shell-tabs a:not(.active), .shell-bar .slips-tab { background: var(--tab-fade-rest); }
 .shell-bar .shell-tabs a:not(.active):hover, .shell-bar .slips-tab:hover { background: var(--tab-fade-hover); }
 .tab-ind, .shell-bar .slips-tab.active { background: var(--tab-fade-active); }
+.app-foot-ver { font-weight: 400; color: #b5ae9d; margin-left: 2px; }
