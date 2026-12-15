@@ -7,9 +7,11 @@ import { usePagedList } from "../hooks/usePagedList";
 import { Pager } from "../Pager";
 import { ListSkeleton } from "../Loader";
 import { AuditFilters, EMPTY_FILTERS } from "../AuditFilters";
+import { stampDay, stampFull, stampTime } from "../lib/stamp";
 import type { AuditEntry, AuditFacets } from "../types";
 
-const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" });
+/** The trail re-reads itself this often, so what an encoder does shows up here within a few seconds. */
+const LIVE_MS = 5000;
 
 /** Short, readable subject of an entry: the sheet it touched, or the part of the system. */
 function Subject({ e }: { e: AuditEntry }) {
@@ -40,13 +42,13 @@ export function AuditLog() {
   useEffect(() => { api.auditFacets().then(setFacets).catch(() => undefined); }, []);
 
   const fetchPage = useCallback((offset: number, limit: number) => api.auditLog(filters, offset, limit), [filters]);
-  const list = usePagedList(fetchPage, 20);
+  const list = usePagedList(fetchPage, 20, LIVE_MS);
 
   return (
     <main className="page">
       <section className="card audit">
         <h2>Audit log</h2>
-        <p className="muted small">Every change and sign-off, newest first. Entries cannot be edited or deleted.</p>
+        <p className="muted small">Every change and sign-off, newest first, with the date and time it happened. Entries cannot be edited or deleted. {list.updatedAt && <span className="audit-live" title="This list refreshes by itself every few seconds"><i aria-hidden="true" />Live · updated {stampTime(new Date(list.updatedAt).toISOString())}</span>}</p>
         <AuditFilters filters={filters} onChange={setFilters} facets={facets} total={list.data?.total ?? null} />
         {list.error && <p className="form-error" role="alert">{list.error}</p>}
         {!list.data ? list.error ? null : <ListSkeleton /> : list.data.events.length === 0 ? <p className="muted">Nothing matches these filters.</p> : (
@@ -56,7 +58,7 @@ export function AuditLog() {
               <tbody>
                 {list.data.events.map((e) => (
                   <tr key={e.id}>
-                    <td>{when(e.at)}</td>
+                    <td title={stampFull(e.at)}><strong>{stampDay(e.at)}</strong><small className="muted audit-time">{stampTime(e.at)}</small></td>
                     <td>{e.by}<small className="muted"> @{e.username}</small></td>
                     <td><AuditWhat e={e} /></td>
                     <td><Subject e={e} /></td>

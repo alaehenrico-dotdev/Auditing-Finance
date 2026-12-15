@@ -225,3 +225,11 @@
 .shell-bar .shell-tabs a:not(.active):hover, .shell-bar .slips-tab:hover { background: var(--tab-fade-hover); }
 .tab-ind, .shell-bar .slips-tab.active { background: var(--tab-fade-active); }
 .app-foot-ver { font-weight: 400; color: #b5ae9d; margin-left: 2px; }
+
+/* Audit log: date over time, and the live indicator */
+.audit-table td:first-child strong { display: block; font-weight: 600; }
+.audit-time { display: block; font-variant-numeric: tabular-nums; }
+.audit-live { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.audit-live i { width: 7px; height: 7px; border-radius: 50%; background: #27a567; box-shadow: 0 0 0 0 rgba(39, 165, 103, .6); animation: audit-pulse 2s ease-out infinite; }
+@keyframes audit-pulse { to { box-shadow: 0 0 0 7px rgba(39, 165, 103, 0); } }
+@media (prefers-reduced-motion: reduce) { .audit-live i { animation: none; } }
