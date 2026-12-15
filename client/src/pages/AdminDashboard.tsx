@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Icon, type IconName } from "../Icon";
 import { cachedDashboard, loadDashboard } from "../lib/dashboardCache";
+import { stampFull } from "../lib/stamp";
 import { ACTION_LABEL } from "../lib/auditLabels";
 import { shortDate } from "../lib/dates";
 import { CATEGORY_LABEL, PAYMENT_LABEL } from "../lib/labels";
@@ -13,7 +14,7 @@ import { DashSkeleton } from "../Loader";
 const RANGES = [{ days: 7, label: "7 days" }, { days: 30, label: "30 days" }, { days: 90, label: "90 days" }, { days: 365, label: "1 year" }];
 const peso = (v: string) => `₱ ${formatPeso(toCents(v))}`;
 const signed = (v: string) => (toCents(v) > 0 ? `+ ${peso(v)}` : toCents(v) < 0 ? `- ${peso(v.replace("-", ""))}` : peso(v));
-const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const when = stampFull;
 
 function Tile({ label, value, sub, tone, icon }: { label: string; value: string; sub?: string; tone?: "bad" | "good"; icon: IconName }) {
   return (
@@ -149,7 +150,11 @@ export function AdminDashboard() {
     const known = cachedDashboard(days);
     if (known) setD(known);
     loadDashboard(days).then((r) => live && setD(r)).catch((e) => live && setError(e instanceof Error ? e.message : "Could not load the dashboard.")).finally(() => live && setBusy(false));
-    return () => { live = false; };
+    // The manager keeps this page open: the numbers and the activity feed refresh quietly while it is showing.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") loadDashboard(days).then((r) => live && setD(r)).catch(() => undefined);
+    }, 15000);
+    return () => { live = false; window.clearInterval(timer); };
   }, [days]);
 
   return (

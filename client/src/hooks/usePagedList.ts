@@ -14,13 +14,14 @@ interface Paged {
  * one starts again from page 1. A page turn keeps the previous rows on screen until the new ones arrive
  * (`loading` is true in between) so the list does not flash empty.
  */
-export function usePagedList<R extends Paged>(fetchPage: (offset: number, limit: number) => Promise<R>, initialPageSize: number) {
+export function usePagedList<R extends Paged>(fetchPage: (offset: number, limit: number) => Promise<R>, initialPageSize: number, refreshMs = REFRESH_MS) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSizeState] = useState(initialPageSize);
   const [data, setData] = useState<R | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [version, setVersion] = useState(0);
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const hasData = useRef(false);
   hasData.current = data !== null;
 
@@ -47,6 +48,7 @@ export function usePagedList<R extends Paged>(fetchPage: (offset: number, limit:
           return;
         }
         setData(result);
+        setUpdatedAt(Date.now());
         setError(null);
         setLoading(false);
       })
@@ -66,15 +68,15 @@ export function usePagedList<R extends Paged>(fetchPage: (offset: number, limit:
   // The other role works in the same data: re-read quietly on a timer and when the tab regains focus
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === "visible") setVersion((v) => v + 1); };
-    const timer = window.setInterval(refresh, REFRESH_MS);
+    const timer = window.setInterval(refresh, refreshMs);
     window.addEventListener("focus", refresh);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
-  }, []);
+  }, [refreshMs]);
 
   const goToPage = useCallback((n: number) => { setLoading(true); setPage(n); }, []);
   const setPageSize = useCallback((n: number) => { setLoading(true); setPage(1); setPageSizeState(n); }, []);
   /** Re-reads the page on screen (after an action). */
   const reload = useCallback(() => setVersion((v) => v + 1), []);
 
-  return { data, error, loading, page, pageSize, total: data?.total ?? 0, goToPage, setPageSize, reload };
+  return { data, error, loading, updatedAt, page, pageSize, total: data?.total ?? 0, goToPage, setPageSize, reload };
 }
