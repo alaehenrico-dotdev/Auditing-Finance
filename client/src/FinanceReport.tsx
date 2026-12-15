@@ -596,6 +596,30 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     else setAllowance("");
     setDeck((d) => d.filter((_, n) => n !== p).map((x) => (x.kind === kind && x.idx > idx ? { ...x, idx: x.idx - 1 } : x)));
     setPos(Math.min(p, deck.length - 1));
+    // A slip with something on it can be brought back. It returns as a new line (the autosave may already have saved the removal).
+    if (r.name.trim() || toCents(r.amount) !== 0) toast.action(`${r.name.trim() || "The slip"} was removed.`, "Undo", () => undoRemove(kind, idx, p, r));
+  };
+  /** Puts a removed slip back where it was, whatever has changed on the sheet since. */
+  const undoRemove = (kind: Slot["kind"], idx: number, p: number, line: unknown) => {
+    const put = <T extends { name: string; amount: string }>(prev: T[], fresh: T): T[] => {
+      if (prev.length === 1 && isBlankLine(prev[0])) return [fresh];
+      const at = Math.min(idx, prev.length);
+      return [...prev.slice(0, at), fresh, ...prev.slice(at)];
+    };
+    const wasSole = (list: { name: string; amount: string; estimated?: string }[]) => list.length === 1 && isBlankLine(list[0]);
+    if (kind === "s") { setAllowance((line as { amount: string }).amount); setDeck((d) => (d.some((x) => x.kind === "s") ? d : [{ kind: "s", idx: 0 }, ...d])); setPos(0); return; }
+    const fresh = { ...(line as Record<string, unknown>), id: undefined } as unknown;
+    const solo = kind === "e" ? wasSole(expenses) : kind === "i" ? wasSole(incomes) : false;
+    const at = solo ? 0 : kind === "e" ? Math.min(idx, expenses.length) : kind === "i" ? Math.min(idx, incomes.length) : Math.min(idx, cashIns.length);
+    if (kind === "e") setExpenses((prev) => put(prev, fresh as ExpenseLine));
+    else if (kind === "i") setIncomes((prev) => put(prev, fresh as IncomeLine));
+    else setCashIns((prev) => put(prev, fresh as CashInLine));
+    setDeck((d) => {
+      const shifted = d.map((x) => (x.kind === kind && x.idx >= at && !solo ? { ...x, idx: x.idx + 1 } : x));
+      const without = solo ? shifted.filter((x) => !(x.kind === kind && x.idx === 0)) : shifted;
+      return [...without.slice(0, p), { kind, idx: at }, ...without.slice(p)];
+    });
+    setPos(p);
   };
   const slipHead = (title: string, no: React.ReactNode, noLabel = "No.") => (
     <header>
