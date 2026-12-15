@@ -1514,3 +1514,17 @@ button.mini.capture-up .bg-ico .ico { width: 44px; height: 44px; }
 .deck-front > .req-slip { position: relative; }
 .deck-front > .req-slip .req-nav .rm { position: absolute; top: 6px; right: 8px; z-index: 2; }
 .deck-front > .req-slip:has(.req-nav .rm) { padding-top: 34px; }
+
+/* Review card (admin): white in light mode, the dashboard-tab pill colour (#2e2a25) in dark mode; square corners. Dark inputs are a clearly darker inset than the panel. */
+.card.review { background: #fff; border-left-color: var(--gold); border-radius: 0; }
+.card.review input, .card.review textarea, .card.review button { border-radius: 0; }
+:root[data-theme="dark"] .card.review { background: #2e2a25; border-color: #3f3a32; border-left-color: var(--gold); box-shadow: 0 0 0 1px rgba(224, 184, 74, .10), 0 0 20px rgba(224, 184, 74, .12), 0 10px 28px rgba(0, 0, 0, .35); }
+:root[data-theme="dark"] .review input, :root[data-theme="dark"] .review textarea { background: #1b1712; color: var(--ink); border-color: #5f574b; }
+:root[data-theme="dark"] .review input:focus, :root[data-theme="dark"] .review textarea:focus { background: #130f0b; }
+
+/* Review card: minimalist borders. One hairline, no thick focus ring: the border just turns gold. */
+.card.review input, .card.review textarea { border: 1px solid rgba(0, 0, 0, .14); box-shadow: none; }
+.card.review input:focus, .card.review textarea:focus { border-color: var(--gold); box-shadow: none; }
+:root[data-theme="dark"] .card.review { border-color: rgba(255, 255, 255, .06); }
+:root[data-theme="dark"] .card.review input, :root[data-theme="dark"] .card.review textarea { border-color: rgba(255, 255, 255, .10); }
+:root[data-theme="dark"] .card.review input:focus, :root[data-theme="dark"] .card.review textarea:focus { border-color: rgba(224, 184, 74, .6); box-shadow: none; }
