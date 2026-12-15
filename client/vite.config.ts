@@ -4,6 +4,8 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import react from "@vitejs/plugin-react";
 
+const appVersion = (JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string }).version;
+
 /// After the build, list every built file inside sw.js so the whole app (lazy chunks too) works offline.
 function pwaPrecachePlugin(): Plugin {
   let outDir = "dist";
@@ -33,6 +35,7 @@ function pwaPrecachePlugin(): Plugin {
 
 // Ports differ from the Monitoring System (5173/4000) so both can run together.
 export default defineConfig(({ mode }) => ({
+  define: { __APP_VERSION__: JSON.stringify(appVersion) },
   plugins: [react(), pwaPrecachePlugin()],
   server: {
     port: 5174,
