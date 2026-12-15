@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { formatPeso } from "./lib/money";
 import { liquidationOf } from "./lib/liquidation";
 import { CATEGORY_LABEL } from "./lib/labels";
+import { Icon } from "./Icon";
 import { ProofPreview, ProofThumb } from "./ProofPreview";
 import type { ExpenseLine, ProofRef } from "./types";
 
@@ -26,7 +27,7 @@ export function LiquidationDialog({ line, date, onClose }: { line: ExpenseLine; 
       <section className="card dialog dialog-box liq-box" role="dialog" aria-modal="true" aria-label="Liquidation summary">
         <div className="dialog-head">
           <h2>Liquidation summary</h2>
-          <button type="button" className="mini" onClick={onClose}>Close</button>
+          <button type="button" className="liq-close" onClick={onClose} aria-label="Close" title="Close"><Icon name="x" size={18} /></button>
         </div>
         <p className="liq-who"><strong>{line.name.trim() || "(no name)"}</strong>{(line.slip?.number || line.receiptNo) && <span className="slip-tag">{line.slip?.number ?? line.receiptNo}</span>}</p>
         <p className="muted small">{CATEGORY_LABEL[line.category]} · {when}{line.settledAt ? ` · Done ${new Date(line.settledAt).toLocaleString("en-PH")}${line.settledBy ? ` by ${line.settledBy.name}` : ""}` : ""}</p>
