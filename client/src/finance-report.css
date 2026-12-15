@@ -1509,3 +1509,8 @@ button.mini.capture-up { width: 100%; min-height: 42px; padding: 10px 22px; font
 button.mini.capture-up .ico { width: 18px; height: 18px; }
 button.mini.capture-up .bg-ico { right: 6px; bottom: -10px; }
 button.mini.capture-up .bg-ico .ico { width: 44px; height: 44px; }
+
+/* The remove X sits in the slip's upper right corner, not beside New slip */
+.deck-front > .req-slip { position: relative; }
+.deck-front > .req-slip .req-nav .rm { position: absolute; top: 6px; right: 8px; z-index: 2; }
+.deck-front > .req-slip:has(.req-nav .rm) { padding-top: 34px; }
