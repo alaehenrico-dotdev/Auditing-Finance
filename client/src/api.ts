@@ -186,6 +186,12 @@ export const api = {
     for (const f of files) form.append("proofs", f);
     return request<{ line: IncomeLine }>("POST", `/reports/${reportId}/incomes/${lineId}/proofs`, form);
   },
+  /** Attaches receipt photos/PDFs picked on this computer to one saved expense or sales line. Returns the line's receipts. */
+  uploadProofs: (reportId: number, kind: "expenses" | "incomes", lineId: number, files: File[]) => {
+    const form = new FormData();
+    for (const f of files) form.append("proofs", f);
+    return request<{ proofs: ProofRef[] }>("POST", `/reports/${reportId}/${kind}/${lineId}/proofs`, form);
+  },
   /** Makes the 15-minute link behind a QR code for one saved line. */
   captureLink: (reportId: number, kind: "expenses" | "incomes", lineId: number) =>
     request<{ token: string; expiresAt: string }>("POST", `/reports/${reportId}/${kind}/${lineId}/capture`),

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import QRCode from "qrcode";
 import { api } from "./api";
 import { useDialog } from "./Dialogs";
-import { Icon } from "./Icon";
+import { BgIcon, Icon } from "./Icon";
 import { Spinner } from "./Loader";
 import { ProofPreview, ProofThumb } from "./ProofPreview";
 import type { ProofRef } from "./types";
@@ -35,6 +35,9 @@ export function CaptureQr({ reportId, kind, lineId, initial = [], onProofs }: {
   const [proofs, setProofs] = useState<ProofRef[]>(initial);
   const started = useRef(false);
   const [view, setView] = useState<ProofRef | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [upError, setUpError] = useState("");
+  const pick = useRef<HTMLInputElement>(null);
   const dialog = useDialog();
 
   const make = useCallback(async () => {
@@ -94,6 +97,25 @@ export function CaptureQr({ reportId, kind, lineId, initial = [], onProofs }: {
     }
   };
 
+  /** Receipts the encoder already has on this computer: sent straight to the line, no phone needed. */
+  const upload = async (list: FileList | null) => {
+    const files = Array.from(list ?? []);
+    if (pick.current) pick.current.value = "";
+    if (files.length === 0) return;
+    setUploading(true);
+    setUpError("");
+    try {
+      const { proofs: next } = await api.uploadProofs(reportId, kind, lineId, files);
+      known.current = next.length;
+      setProofs(next);
+      notify.current?.(next);
+    } catch (e) {
+      setUpError(e instanceof Error ? e.message : "Could not upload the file.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const left = Math.max(0, Math.round((expires - now) / 1000));
   const local = /^(localhost|127\.|\[::1\])/.test(new URL(base()).hostname);
 
@@ -112,6 +134,12 @@ export function CaptureQr({ reportId, kind, lineId, initial = [], onProofs }: {
         {(!live && (qr !== "" || error !== "")) && <button type="button" className="mini" onClick={() => void make()}><Icon name="refresh" />New QR</button>}
         {live && local && <small className="form-error">This address is only on this computer, so a phone cannot open it.</small>}
       </div>
+    </div>
+    <div className="capture-upload">
+      <input ref={pick} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple hidden onChange={(e) => void upload(e.target.files)} aria-label="Choose receipt files from this computer" />
+      <button type="button" className="mini capture-up" disabled={uploading || proofs.length >= 10} onClick={() => pick.current?.click()}><BgIcon name="upload" size={44} />{uploading ? <Spinner /> : <Icon name="upload" />}Upload from this computer</button>
+      {upError && <small className="form-error" role="alert">{upError}</small>}
+      <small className="muted">Already have the receipt as a file? JPG, PNG, WebP or PDF, up to 5 MB each.</small>
     </div>
     <div className="capture-got">
       <strong>{proofs.length === 0 ? "No receipt yet." : `${proofs.length} receipt${proofs.length === 1 ? "" : "s"} received.`}</strong>

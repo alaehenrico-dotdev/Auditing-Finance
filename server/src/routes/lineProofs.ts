@@ -17,21 +17,24 @@ import { denied, fail, loadVisible } from "./sheetAccess.js";
 export const lineProofsRouter = Router();
 
 /**
- * Attaches receipts (a photo or PDF of the payment, for example a GCash screenshot) to one sales line.
- * Only while the sheet is the encoder's to edit. Receipts are never deleted.
+ * Attaches receipts from the PC (a photo or PDF, for example a GCash screenshot) to one expense or sales line.
+ * A sales line only while the sheet is the encoder's to edit; an expense only while it is still Pending.
+ * Receipts are never deleted.
  */
-const INCOME_PROOF_MAX = 10;
-lineProofsRouter.post("/:id/incomes/:lineId/proofs", requireRole("ENCODER"), proofUpload, wrap(async (req, res) => {
+lineProofsRouter.post("/:id/:kind/:lineId/proofs", requireRole("ENCODER"), proofUpload, wrap(async (req, res) => {
   const files: Express.Multer.File[] = Array.isArray(req.files) ? req.files : [];
   const r = await loadVisible(req, res);
   if (!r) return;
-  if (denied(res, canEdit(r.status))) return;
+  const kind = String(req.params.kind);
+  if (kind !== "expenses" && kind !== "incomes") return fail(res, 404, "Line not found on this sheet.");
   const lineId = Number(req.params.lineId);
-  if (!Number.isInteger(lineId) || lineId < 1) return fail(res, 400, "Bad sales line id.");
-  const line = r.incomes.find((l) => l.id === lineId);
-  if (!line) return fail(res, 404, "Sales line not found on this sheet.");
+  if (!Number.isInteger(lineId) || lineId < 1) return fail(res, 400, "Bad line id.");
+  const line = lineOf(r, kind, lineId);
+  if (!line) return fail(res, 404, "Line not found on this sheet. Save the sheet first.");
+  if (kind === "expenses" && (line as { status: string }).status !== "PENDING") return fail(res, 409, "This expense is already marked Done, so its receipts are locked.");
+  if (kind === "incomes" && denied(res, canEdit(r.status))) return;
   if (files.length < 1) return fail(res, 400, "Choose a photo or PDF to attach.");
-  if (line.proofs.length + files.length > INCOME_PROOF_MAX) return fail(res, 400, `A sales line can have at most ${INCOME_PROOF_MAX} receipts.`);
+  if (line.proofs.length + files.length > LINE_MAX_RECEIPTS) return fail(res, 400, `A line can have at most ${LINE_MAX_RECEIPTS} receipts.`);
   const kinds: ProofKind[] = [];
   for (const f of files) {
     const k = sniffProof(f.buffer);
@@ -49,21 +52,25 @@ lineProofsRouter.post("/:id/incomes/:lineId/proofs", requireRole("ENCODER"), pro
       stored.push({ ...w, file, kind: prep.kind, size: prep.buf.length });
     }
     const updated = await prisma.$transaction(async (tx) => {
-      // Re-checked inside the transaction: the sheet may have been published while the files were uploading.
-      const open = await tx.report.count({ where: { id: r.id, status: { in: ["DRAFT", "RETURNED"] } } });
-      if (open !== 1) throw new LineError("This sheet was just submitted or approved, so receipts can no longer be added. Reload.");
+      // Re-checked inside the transaction: the line may have been marked Done, or the sheet submitted, while the files were uploading.
+      if (kind === "expenses") {
+        if ((await tx.expenseLine.count({ where: { id: line.id, status: "PENDING" } })) !== 1) throw new LineError("This expense was just marked Done, so receipts can no longer be added. Reload.");
+      } else if ((await tx.report.count({ where: { id: r.id, status: { in: ["DRAFT", "RETURNED"] } } })) !== 1) {
+        throw new LineError("This sheet was just submitted or approved, so receipts can no longer be added. Reload.");
+      }
       for (const p of stored) {
         await tx.proofFile.create({
           data: {
-            incomeLineId: line.id, originalName: displayName(p.file.originalname), storedName: p.storedName,
+            ...(kind === "expenses" ? { expenseLineId: line.id } : { incomeLineId: line.id }), originalName: displayName(p.file.originalname), storedName: p.storedName,
             mime: p.kind.mime, size: p.size, sha256: p.sha256, uploadedById: req.user!.id,
           },
         });
       }
-      await audit(tx, req.user!.id, "RECEIPT", r.id, { lineNo: line.lineNo, name: line.name, kind: "sale", added: stored.length, receipts: line.proofs.length + stored.length });
-      return tx.incomeLine.findUniqueOrThrow({ where: { id: line.id }, include: { proofs: livePhotos, slip: true } });
+      await audit(tx, req.user!.id, "RECEIPT", r.id, { lineNo: line.lineNo, name: line.name, kind: kind === "expenses" ? "expense" : "sale", added: stored.length, receipts: line.proofs.length + stored.length, source: "pc" });
+      const proofs = await tx.proofFile.findMany({ where: { ...(kind === "expenses" ? { expenseLineId: line.id } : { incomeLineId: line.id }), removedAt: null }, orderBy: { id: "asc" } });
+      return { proofs, income: kind === "incomes" ? await tx.incomeLine.findUniqueOrThrow({ where: { id: line.id }, include: { proofs: livePhotos, slip: true } }) : null };
     });
-    res.json({ line: incomeDto(updated, r.reportDate) });
+    res.json({ proofs: updated.proofs.map((p) => ({ id: p.id, name: p.originalName, mime: p.mime, size: p.size, at: p.createdAt.toISOString() })), ...(updated.income ? { line: incomeDto(updated.income, r.reportDate) } : {}) });
   } catch (e) {
     await removeFiles(written);
     if (e instanceof BadImage) return fail(res, 400, e.message);
