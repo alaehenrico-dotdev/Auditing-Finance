@@ -98,13 +98,13 @@ export function EncoderHome() {
     <main className="page">
       <section className="daily" aria-label="Daily sheet">
         <div className="daily-bar">
-          <div className="daily-pick" onMouseEnter={() => setPicking(true)} onMouseLeave={() => setPicking(false)} onKeyDown={(e) => { if (e.key === "Escape") setPicking(false); }}>
+          <div className="daily-pick" onMouseEnter={() => setPicking(true)}>
             <label onClick={() => setPicking(true)}>
               <Icon name="calendar" size={22} />
               <span>{date ? longDate(date) : "Select a date"}</span>
               <input type="date" value={date} aria-label="Date" onChange={(e) => setDate(e.target.value)} />
             </label>
-            {picking && <CalendarPopover value={date} onPick={(d) => { setDate(d); setPicking(false); }} />}
+            {picking && <CalendarPopover value={date} onPick={(d) => { setDate(d); setPicking(false); }} onClose={() => setPicking(false)} />}
           </div>
           <button onClick={open} disabled={busy || !date} aria-busy={busy}><BgIcon name="open" size={46} />{busy && <Spinner />}Open Sheet</button>
         </div>
