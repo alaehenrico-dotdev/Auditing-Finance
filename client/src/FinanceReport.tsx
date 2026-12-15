@@ -699,7 +699,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     }
     if (d.kind === "s") return { date: report.reportDate, p, kind: "s", status: "cash", late: false, name: "Starting cash", slip: "", amount: money(t.allowance), sub: report.startingCarried ? "From the previous day" : "Opening cash", extra: "" };
     const r = incomes[d.idx];
-    return { date: r.date || report.reportDate, p, kind: "i", status: "sale", late: false, name: r.name, slip: "", amount: money(toCents(r.amount)), sub: [r.area, r.vehicle, PAYMENT_LABEL[r.paymentType]].filter(Boolean).join(" · "), extra: r.ref, pend: isPendingIncome(r), canRemove: !readOnly && !frozenInc(r) };
+    return { date: r.date || report.reportDate, p, kind: "i", status: "sale", late: false, name: r.name, slip: "", amount: money(toCents(r.amount)), sub: [r.area, r.vehicle, PAYMENT_LABEL[r.paymentType]].filter(Boolean).join(" · "), extra: r.ref, pend: isPendingIncome(r) || canConfirmInc(r), canRemove: !readOnly && !frozenInc(r) };
   });
   const deckCard = layout !== "cards" ? null : (
     <section className="input-card deck" aria-label="Input">
