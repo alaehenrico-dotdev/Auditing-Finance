@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { Router, type Request, type Response } from "express";
 import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
-import { computeReport, expectedRemit } from "../lib/reportMath.js";
+import { computeReport, countsAsCash, expectedRemit } from "../lib/reportMath.js";
 import { adjustProblem } from "../lib/cashCarry.js";
 import { lockSheet } from "../lib/sheetLock.js";
 import { diffSave } from "../lib/saveDiff.js";
@@ -63,7 +63,7 @@ const estimateFields = (l: { estimated: string; gapNote: string }, status: "PEND
  * Saves the sheet. Expense lines are matched by id so each keeps its Pending/Done state
  * (see lineDiff.ts); income lines are simply replaced. Every stored total is recomputed.
  */
-async function applySave(tx: Prisma.TransactionClient, reportId: number, b: SaveBody) {
+async function applySave(tx: Prisma.TransactionClient, reportId: number, userId: number, b: SaveBody) {
   // Before any read: a withdrawal that commits during this save must be counted, not overwritten.
   await lockSheet(tx, reportId);
   const sheet = await tx.report.findUniqueOrThrow({ where: { id: reportId }, select: { reportDate: true, allowance: true } });
@@ -97,7 +97,7 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
   }
 
   // Sales lines are matched by id too, so each keeps its receipts. A line with receipts cannot be dropped.
-  const existingIncomes = await tx.incomeLine.findMany({ where: { reportId }, select: { id: true, status: true, amount: true, estimatedAmount: true, settledAt: true, name: true, area: true, vehicle: true, paymentType: true, ref: true } });
+  const existingIncomes = await tx.incomeLine.findMany({ where: { reportId }, select: { id: true, status: true, amount: true, estimatedAmount: true, settledAt: true, name: true, area: true, vehicle: true, paymentType: true, chequeInRemit: true, ref: true } });
   const storedIncome = new Map(existingIncomes.map((l) => [l.id, l]));
   /**
    * A sale with an estimate is PENDING (counting nothing) until Mark done, even if it was typed as a plain sale first.
@@ -119,8 +119,20 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
     { allowance: sheet.allowance, expenses: existing, incomes: existingIncomes.map((l) => ({ ...l, estimated: l.estimatedAmount })) },
     { ...b, allowance: opening, incomes: b.incomes.map((l) => ({ ...l, amount: incomeStatus(l) === "PENDING" ? "0" : l.amount })) },
   );
-  if (incPlan.deleteIds.length && (await tx.proofFile.count({ where: { incomeLineId: { in: incPlan.deleteIds } } })) > 0) {
-    throw new LineError("A sales line with attached receipts cannot be removed.");
+  // A sale removed together with its receipts (the wrong sale, or the wrong attachment): the encoder's choice is that the
+  // receipts go with it. The rows are deleted inside this transaction and the files are unlinked once it has committed
+  // (staleFiles). The audit log keeps what was removed: sale name, amount, and each file's name and checksum.
+  const staleFiles: string[] = [];
+  if (incPlan.deleteIds.length) {
+    const receipts = await tx.proofFile.findMany({ where: { incomeLineId: { in: incPlan.deleteIds } }, select: { id: true, incomeLineId: true, originalName: true, storedName: true, sha256: true } });
+    if (receipts.length) {
+      await tx.proofFile.deleteMany({ where: { id: { in: receipts.map((p) => p.id) } } });
+      staleFiles.push(...receipts.map((p) => p.storedName));
+      for (const line of existingIncomes.filter((l) => incPlan.deleteIds.includes(l.id))) {
+        const own = receipts.filter((p) => p.incomeLineId === line.id);
+        if (own.length) await audit(tx, userId, "RECEIPT", reportId, { kind: "sale", name: line.name, amount: line.amount.toFixed(2), removedSale: true, removed: own.length, files: own.slice(0, 10).map((p) => `${p.originalName} (sha256 ${p.sha256.slice(0, 12)})`) });
+      }
+    }
   }
   await tx.captureToken.deleteMany({ where: { incomeLineId: { in: incPlan.deleteIds } } });
   await tx.incomeLine.deleteMany({ where: { id: { in: incPlan.deleteIds } } });
@@ -130,14 +142,14 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
   for (const u of incPlan.updates) {
     await tx.incomeLine.update({
       where: { id: u.id },
-      data: { slipId: slipIds[u.lineNo - 1], lineNo: u.lineNo, name: u.line.name, area: u.line.area || null, vehicle: u.line.vehicle || null, paymentType: u.line.paymentType, ref: u.line.ref || null, lineDate: dayOf(u.line.date), amount: incomeStatus(u.line) === "PENDING" ? "0" : u.line.amount, ...estimateFields(u.line, incomeStatus(u.line)) },
+      data: { slipId: slipIds[u.lineNo - 1], lineNo: u.lineNo, name: u.line.name, area: u.line.area || null, vehicle: u.line.vehicle || null, paymentType: u.line.paymentType, chequeInRemit: u.line.paymentType === "CHEQUE" && u.line.chequeInRemit, ref: u.line.ref || null, lineDate: dayOf(u.line.date), amount: incomeStatus(u.line) === "PENDING" ? "0" : u.line.amount, ...estimateFields(u.line, incomeStatus(u.line)) },
     });
   }
   if (incPlan.creates.length) {
     await tx.incomeLine.createMany({
       data: incPlan.creates.map((c) => ({
         reportId, lineNo: c.lineNo, slipId: slipIds[c.lineNo - 1], name: c.line.name, area: c.line.area || null, vehicle: c.line.vehicle || null,
-        paymentType: c.line.paymentType, ref: c.line.ref || null, lineDate: dayOf(c.line.date), amount: incomeStatus(c.line) === "PENDING" ? "0" : c.line.amount, ...estimateFields(c.line, incomeStatus(c.line)),
+        paymentType: c.line.paymentType, chequeInRemit: c.line.paymentType === "CHEQUE" && c.line.chequeInRemit, ref: c.line.ref || null, lineDate: dayOf(c.line.date), amount: incomeStatus(c.line) === "PENDING" ? "0" : c.line.amount, ...estimateFields(c.line, incomeStatus(c.line)),
       })),
     });
   }
@@ -151,7 +163,7 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
   const t = computeReport({
     withdrawals,
     allowance: b.allowance,
-    incomes: b.incomes.filter((l) => incomeStatus(l) === "DONE").map((l) => ({ paymentType: l.paymentType, amount: l.amount })),
+    incomes: b.incomes.filter((l) => incomeStatus(l) === "DONE").map((l) => ({ paymentType: l.paymentType, chequeInRemit: l.chequeInRemit, amount: l.amount })),
     expenses: b.expenses.map((l) => ({ amount: l.amount })),
     cashIns: deposits,
     returned: returned.map((l) => ({ amount: l.returnedAmount })),
@@ -171,7 +183,7 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, b: Save
     },
   });
   if (saved.count !== 1) throw new LineError("This sheet was just submitted or approved, so it can no longer be edited. Reload.");
-  return { ...t, diff };
+  return { ...t, diff, staleFiles };
 }
 
 // ---- lists ---------------------------------------------------------------------------------
@@ -329,7 +341,7 @@ reportsRouter.post("/:id/incomes/:lineId/done", requireRole("ENCODER"), wrap(asy
       const gap = got.minus(cur.estimatedAmount);
       if (!gap.isZero() && body.data.note.trim().length < 3) throw new LineError(`The money is ${gap.isNegative() ? "short" : "over"} by ₱ ${gap.abs().toFixed(2)}. Say why.`, 400);
       const sheet = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { allowance: true, cashBenta: true, totalBenta: true, nonCashBenta: true, cashIn: true, totalGastos: true, totalRemitted: true, totalWithdrawn: true } });
-      const cash = cur.paymentType === "CASH";
+      const cash = countsAsCash(cur);
       const cashBenta = cash ? sheet.cashBenta.plus(got) : sheet.cashBenta;
       await tx.report.update({
         where: { id: r.id },
@@ -547,13 +559,16 @@ reportsRouter.put("/:id", requireRole("ENCODER"), wrap(async (req, res) => {
   if (!body.success) return fail(res, 400, body.error.issues[0].message);
   const b = dropBlankLines(body.data);
   try {
+    let staleFiles: string[] = [];
     await prisma.$transaction(async (tx) => {
-      const { diff, ...t } = await applySave(tx, r.id, b);
+      const { diff, staleFiles: gone, ...t } = await applySave(tx, r.id, req.user!.id, b);
+      staleFiles = gone;
       await audit(tx, req.user!.id, "SAVE", r.id, {
         expenses: b.expenses.length, incomes: b.incomes.length,
         moneyRemit: t.moneyRemit.toFixed(2), sukli: t.totalRemitted.toFixed(2), ...diff,
       });
     });
+    await removeFiles(staleFiles); // only after the commit: a failed save must not lose any file
   } catch (e) {
     if (e instanceof LineError) return fail(res, e.status, e.message);
     // The slip is unique per sale: if another sheet claims it at the same moment, the second save lands here.

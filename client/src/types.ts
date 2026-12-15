@@ -1,6 +1,6 @@
 export type Role = "ENCODER" | "ADMIN";
 export type Status = "DRAFT" | "PUBLISHED" | "APPROVED" | "RETURNED";
-export type PaymentType = "CASH" | "GCASH" | "BANK" | "CREDIT";
+export type PaymentType = "CASH" | "GCASH" | "BANK" | "CHEQUE" | "CREDIT";
 export type ExpenseCategory = "GAS" | "SUPPLIES" | "FARE" | "FOOD" | "ALLOWANCE" | "OTHER";
 
 export interface User { id: number; name: string; username: string; role: Role; mustChangePassword?: boolean }
@@ -48,6 +48,8 @@ export interface IncomeLine {
   /** The day this sale happened, YYYY-MM-DD. Empty on a new line means the sheet's date. */
   date: string;
   name: string; area: string; vehicle: string; paymentType: PaymentType; ref: string; amount: string;
+  /** Cheque only: true when its amount is added to the expected Money Remit like cash. */
+  chequeInRemit?: boolean;
   /** What was expected back (a delivery sent out with a slip); "" when the sale was not estimated. */
   estimated: string;
   /** Why the money came back short or over the estimate. */
@@ -61,7 +63,7 @@ export interface IncomeLine {
   slip: string;
 }
 /** The part of a sale the browser sends when saving. Receipts go through their own upload call. */
-export type IncomeInput = Pick<IncomeLine, "id" | "name" | "area" | "vehicle" | "paymentType" | "ref" | "slip" | "amount" | "estimated" | "gapNote"> & { date?: string };
+export type IncomeInput = Pick<IncomeLine, "id" | "name" | "area" | "vehicle" | "paymentType" | "chequeInRemit" | "ref" | "slip" | "amount" | "estimated" | "gapNote"> & { date?: string };
 
 /** The part of an expense the browser sends: status is changed only through the settle call. */
 export type ExpenseInput = Pick<ExpenseLine, "id" | "name" | "category" | "receiptNo" | "amount"> & { date?: string };

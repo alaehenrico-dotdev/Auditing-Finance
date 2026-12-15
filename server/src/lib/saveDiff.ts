@@ -6,7 +6,7 @@ type Incoming = { id?: number } & Record<string, unknown>;
 const MAX_CHANGES = 40;
 const SHOWN: Record<"Expense" | "Sale", [string, string][]> = {
   Expense: [["name", "name"], ["category", "category"], ["receiptNo", "receipt no."], ["amount", "amount"]],
-  Sale: [["name", "name"], ["area", "area"], ["vehicle", "vehicle"], ["paymentType", "payment"], ["ref", "ref"], ["amount", "amount"], ["estimated", "estimated"]],
+  Sale: [["name", "name"], ["area", "area"], ["vehicle", "vehicle"], ["paymentType", "payment"], ["chequeInRemit", "cheque in remit"], ["ref", "ref"], ["amount", "amount"], ["estimated", "estimated"]],
 };
 
 const text = (v: Value) => (v === null || v === undefined ? "" : String(v).trim());

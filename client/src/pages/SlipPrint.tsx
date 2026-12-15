@@ -106,7 +106,7 @@ export function SlipPrint() {
   );
 }
 
-const PAYMENTS = ["Cash", "GCash", "Bank", "Credit"];
+const PAYMENTS = ["Cash", "GCash", "Bank", "Cheque", "Credit"];
 
 /** A delivery slip for money coming in: handed out with the goods, filled by hand, matched to a sale line by its number. */
 function PumasokSlip({ number, copy, printedOn }: { number: string; copy: number; printedOn: string }) {

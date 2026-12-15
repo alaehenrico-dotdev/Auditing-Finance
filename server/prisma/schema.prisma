@@ -33,6 +33,7 @@ enum PaymentType {
   GCASH
   BANK
   CREDIT // utang - recorded, not physically remitted
+  CHEQUE // recorded, not physically remitted: a photo of the cheque is attached as the receipt
 }
 
 enum ExpenseCategory {
@@ -180,6 +181,8 @@ model IncomeLine {
   /// The vehicle (route) that remitted it.
   vehicle         String?
   paymentType     PaymentType    @default(CASH)
+  /// Only for CHEQUE: true = the cheque amount is added to Cash Benta and so to the expected Money Remit, like cash.
+  chequeInRemit   Boolean        @default(false)
   ref             String?
   /// The day this sale happened (defaults to the sheet's date).
   lineDate        DateTime?      @db.Date

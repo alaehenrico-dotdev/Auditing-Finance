@@ -22,6 +22,27 @@ describe("computeReport", () => {
     expect(r.moneyRemit.toString()).toBe("1600.5");
   });
 
+  it("a cheque sale is recorded but not remitted in cash", () => {
+    const r = computeReport({ allowance: 0, incomes: [{ paymentType: "CASH" as const, amount: 1000 }, { paymentType: "CHEQUE" as const, amount: 4000 }], expenses: [] });
+    expect(r.totalBenta.toString()).toBe("5000");
+    expect(r.cashBenta.toString()).toBe("1000");
+    expect(r.nonCashBenta.toString()).toBe("4000");
+    expect(r.moneyRemit.toString()).toBe("1000");
+  });
+
+  it("a cheque added to the expected remit counts like cash; one left out does not", () => {
+    const base = { allowance: 0, expenses: [] };
+    const yes = computeReport({ ...base, incomes: [{ paymentType: "CASH" as const, amount: 1000 }, { paymentType: "CHEQUE" as const, amount: 4000, chequeInRemit: true }] });
+    expect(yes.cashBenta.toString()).toBe("5000");
+    expect(yes.nonCashBenta.toString()).toBe("0");
+    expect(yes.moneyRemit.toString()).toBe("5000");
+    const no = computeReport({ ...base, incomes: [{ paymentType: "CASH" as const, amount: 1000 }, { paymentType: "CHEQUE" as const, amount: 4000, chequeInRemit: false }] });
+    expect(no.moneyRemit.toString()).toBe("1000");
+    // the flag means nothing on another payment type
+    const other = computeReport({ ...base, incomes: [{ paymentType: "GCASH" as const, amount: 700, chequeInRemit: true }] });
+    expect(other.cashBenta.toString()).toBe("0");
+  });
+
   it("avoids floating point drift", () => {
     const r = computeReport({ allowance: 0, incomes: [{ paymentType: "CASH", amount: 0.1 }, { paymentType: "CASH", amount: 0.2 }], expenses: [] });
     expect(r.totalBenta.toString()).toBe("0.3");

@@ -50,6 +50,7 @@ export function incomeDto(l: FullReport["incomes"][number], sheetDate: Date) {
     area: l.area ?? "",
     vehicle: l.vehicle ?? "",
     paymentType: l.paymentType,
+    chequeInRemit: l.chequeInRemit,
     ref: l.ref ?? "",
     slip: l.slip ? formatSlip(l.slip.id, "PUMASOK") : "",
     amount: money(l.amount),

@@ -28,7 +28,7 @@ export function formatPeso(cents: number): string {
   return (cents < 0 ? "-" : "") + s;
 }
 
-export const PAYMENT_TYPES = ["CASH", "GCASH", "BANK", "CREDIT"] as const;
+export const PAYMENT_TYPES = ["CASH", "GCASH", "BANK", "CHEQUE", "CREDIT"] as const;
 export type PaymentType = (typeof PAYMENT_TYPES)[number];
 
 export const EXPENSE_CATEGORIES = ["GAS", "SUPPLIES", "FARE", "FOOD", "ALLOWANCE", "OTHER"] as const;
@@ -39,7 +39,7 @@ export interface SheetTotals {
   totalBenta: number;
   /** Sales actually paid in cash: the only sales that end up in the remit. */
   cashBenta: number;
-  /** GCash + bank + credit (utang): recorded, but not physically remitted. */
+  /** GCash + bank + cheque + credit (utang): recorded, but not physically remitted. */
   nonCashBenta: number;
   byPayment: Record<PaymentType, number>;
   allowance: number;
@@ -69,7 +69,7 @@ export function withdrawnByRole(withdrawals: { amount: string; voidedAt: string 
  * Gas is an expense category, so it is inside Total Gastos (and shown on its own line).
  */
 export function computeSheet(args: {
-  incomes: { payment: PaymentType; amount: string }[];
+  incomes: { payment: PaymentType; amount: string; chequeInRemit?: boolean }[];
   expenses: { category: ExpenseCategory; amount: string }[];
   allowance: string;
   cashIns?: { amount: string }[];
@@ -78,14 +78,18 @@ export function computeSheet(args: {
   /** Total withdrawn so far, in centavos (the server's figure). */
   withdrawn?: number;
 }): SheetTotals {
-  const byPayment: Record<PaymentType, number> = { CASH: 0, GCASH: 0, BANK: 0, CREDIT: 0 };
-  for (const r of args.incomes) byPayment[r.payment] += toCents(r.amount);
+  const byPayment: Record<PaymentType, number> = { CASH: 0, GCASH: 0, BANK: 0, CHEQUE: 0, CREDIT: 0 };
+  let chequeCash = 0;
+  for (const r of args.incomes) {
+    byPayment[r.payment] += toCents(r.amount);
+    if (r.payment === "CHEQUE" && r.chequeInRemit) chequeCash += toCents(r.amount); // a cheque the encoder chose to count in the remit
+  }
 
   const byCategory: Record<ExpenseCategory, number> = { GAS: 0, SUPPLIES: 0, FARE: 0, FOOD: 0, ALLOWANCE: 0, OTHER: 0 };
   for (const r of args.expenses) byCategory[r.category] += toCents(r.amount);
 
   const totalBenta = Object.values(byPayment).reduce((a, b) => a + b, 0);
-  const cashBenta = byPayment.CASH;
+  const cashBenta = byPayment.CASH + chequeCash;
   const allowance = toCents(args.allowance);
   const totalGastos = Object.values(byCategory).reduce((a, b) => a + b, 0);
   const totalRemitted = (args.returned ?? []).reduce((a, r) => a + toCents(r.amount), 0);
