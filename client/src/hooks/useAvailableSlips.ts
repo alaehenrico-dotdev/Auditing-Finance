@@ -6,6 +6,8 @@ export interface AvailableSlips {
   /** Unused slip numbers, lowest first. */
   list: number[];
   set: ReadonlySet<number>;
+  /** Asks the server again (slips may have been generated or freed since the sheet was opened). */
+  refresh: () => void;
 }
 
 /**
@@ -24,7 +26,7 @@ export function useAvailableSlips(enabled = true, kind: SlipKind = "CASH_ADVANCE
     return () => { live = false; };
   }, [enabled, version, kind]);
 
-  const available = useMemo<AvailableSlips | null>(() => (ids ? { list: ids, set: new Set(ids) } : null), [ids]);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
+  const available = useMemo<AvailableSlips | null>(() => (ids ? { list: ids, set: new Set(ids), refresh: reload } : null), [ids, reload]);
   return { available, reload };
 }

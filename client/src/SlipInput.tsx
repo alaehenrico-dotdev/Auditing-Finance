@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import type { AvailableSlips } from "./hooks/useAvailableSlips";
 import { formatSlip, parseSlip, SLIP_STATE_TEXT, slipState, suggestSlips, type SlipKind } from "./lib/slips";
@@ -7,7 +7,7 @@ import { formatSlip, parseSlip, SLIP_STATE_TEXT, slipState, suggestSlips, type S
  * A slip-number box that searches the unused slips as you type (type "12" to see SL-000012, SL-000120, ...), lets you
  * pick with the mouse or the arrow keys + Enter, and says right away whether the number is an unused slip.
  */
-export function SlipInput({ value, onChange, available, taken, disabled, label, autoFocus, onBlur, kind = "CASH_ADVANCE" }: {
+export function SlipInput({ value, onChange, available, taken, mine, disabled, label, autoFocus, onBlur, kind = "CASH_ADVANCE" }: {
   /** Which slips this box is for: SL- (cash advance) or PN- (Pumasok na Pera). */
   kind?: SlipKind;
   value: string;
@@ -16,6 +16,8 @@ export function SlipInput({ value, onChange, available, taken, disabled, label, 
   available: AvailableSlips | null;
   /** Slips already chosen on other lines of the same sheet. */
   taken?: ReadonlySet<number>;
+  /** Slips this sheet already holds (saved on its lines): they are no longer "unused" on the server but are still fine here. */
+  mine?: ReadonlySet<number>;
   disabled?: boolean;
   label: string;
   autoFocus?: boolean;
@@ -31,8 +33,18 @@ export function SlipInput({ value, onChange, available, taken, disabled, label, 
   // The page is scaled with CSS zoom on very large screens; the list lives in that same scaled body.
   const zoom = showList ? parseFloat(getComputedStyle(document.body).zoom) || 1 : 1;
   // A locked box (a Done line) shows its slip as it is: the number is used by this very line, so it is not checked.
-  const state = disabled ? "empty" : slipState(value, available?.set ?? null, taken);
+  const usable = useMemo(() => (available ? (mine && mine.size ? new Set([...available.set, ...mine]) : available.set) : null), [available, mine]);
+  const state = disabled ? "empty" : slipState(value, usable, taken);
   const options = useMemo(() => (showList && available ? suggestSlips(available.list, value, taken, 8) : []), [showList, available, value, taken]);
+
+  // The list was fetched when the sheet opened, so slips generated since then are missing. Ask again when the box is
+  // entered, and once more when a typed number is not found (it may have just been generated).
+  const refresh = available?.refresh;
+  useEffect(() => {
+    if (state !== "unavailable" || !refresh) return;
+    const t = setTimeout(refresh, 400);
+    return () => clearTimeout(t);
+  }, [state, value, refresh]);
 
   // The list is drawn at the page level (the sheet tables scroll sideways and would clip it) and follows the box.
   useLayoutEffect(() => {
@@ -97,7 +109,7 @@ export function SlipInput({ value, onChange, available, taken, disabled, label, 
         aria-invalid={state === "invalid" || state === "unavailable" || state === "duplicate"}
         title={SLIP_STATE_TEXT[state] || undefined}
         onChange={(e) => { onChange(e.target.value); setOpen(true); setActive(0); }}
-        onFocus={() => setOpen(true)}
+        onFocus={() => { setOpen(true); refresh?.(); }}
         onBlur={() => {
           setOpen(false);
           // A complete number is tidied to the printed form (42 -> SL-000042).
