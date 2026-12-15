@@ -32,6 +32,14 @@ describe("computeSheet", () => {
     allowance: "500",
   };
 
+  it("a cheque counts in the remit only when it was added to it", () => {
+    const withCheque = (chequeInRemit: boolean) => computeSheet({ ...base, incomes: [...base.incomes, { payment: "CHEQUE" as const, amount: "4000", chequeInRemit }] });
+    expect(withCheque(true).cashBenta).toBe(125050 + 400000);
+    expect(withCheque(true).nonCashBenta).toBe(50000);
+    expect(withCheque(false).cashBenta).toBe(125050);
+    expect(withCheque(false).nonCashBenta).toBe(50000 + 400000);
+  });
+
   it("only cash sales feed the remit; non-cash is tracked separately", () => {
     const t = computeSheet(base);
     expect(t.totalBenta).toBe(175050);

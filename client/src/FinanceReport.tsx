@@ -27,7 +27,7 @@ import { formatSlip, parseSlip, slipState } from "./lib/slips";
 import { SettleDialog } from "./SettleDialog";
 import { depositLabel, depositWhen } from "./lib/deposits";
 import { SETTLE_ENABLED } from "./lib/features";
-import { CATEGORY_LABEL, PAYMENT_LABEL } from "./lib/labels";
+import { CATEGORY_LABEL, CHEQUE_REMINDER, PAYMENT_LABEL } from "./lib/labels";
 import { PeriodDialog, type PeriodChoice } from "./PeriodDialog";
 import { PrintPeriod } from "./PrintPeriod";
 import { PrintSheet } from "./PrintSheet";
@@ -201,7 +201,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const day = DAYS[new Date(report.reportDate + "T00:00:00").getDay()];
   const t = useMemo(
     () => computeSheet({
-      incomes: incomes.filter((l) => !isPendingIncome(l)).map((l) => ({ payment: l.paymentType, amount: l.amount })),
+      incomes: incomes.filter((l) => !isPendingIncome(l)).map((l) => ({ payment: l.paymentType, chequeInRemit: l.chequeInRemit, amount: l.amount })),
       expenses: expenses.map((l) => ({ category: l.category, amount: l.amount })),
       allowance,
       cashIns,
@@ -494,7 +494,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       <div className="card-head">
         <h2>Pumasok na Pera <small>sales / money in</small></h2>
         <div className="hist-filters exp-filters no-print" role="group" aria-label="Filter sales by payment or receipt">
-          {([["all", "All"], ["CASH", "Cash"], ["GCASH", "GCash"], ["BANK", "Bank"], ["CREDIT", "Utang"], ["norc", "No receipt"]] as const).map(([id, label]) => (
+          {([["all", "All"], ["CASH", "Cash"], ["GCASH", "GCash"], ["BANK", "Bank"], ["CHEQUE", "Cheque"], ["CREDIT", "Utang"], ["norc", "No receipt"]] as const).map(([id, label]) => (
             <button key={id} className={`hist-chip ${incFilter === id ? "on" : ""}`} aria-pressed={incFilter === id} onClick={() => { setIncFilter(id); incPage.goToPage(1); }}>
               {label} <span>{incomes.filter((r) => incUsed(r) && incMatch(r, id)).length}</span>
             </button>
@@ -514,7 +514,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
             {incRows.slice(incPage.start, incPage.end).map(({ r, i }) => {
               const warn = toCents(r.amount) !== 0 && !r.name.trim();
               return (
-                <tr key={i} className={`${warn ? "warn" : ""} ${r.paymentType !== "CASH" ? "noncash" : ""}`}>
+                <tr key={i} className={`${warn ? "warn" : ""} ${!(r.paymentType === "CASH" || (r.paymentType === "CHEQUE" && r.chequeInRemit)) ? "noncash" : ""}`}>
                   <td className="no">{i + 1}</td>
                   <td className="date-cell"><input type="date" min="2000-01-01" max="2100-12-31" className="date-input" value={r.date || report.reportDate} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { date: dayValue(e.target.value) })} aria-label={`Sale ${i + 1} date`} /></td>
                   <td><input value={r.name} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { name: e.target.value })} aria-label={`Sale ${i + 1} name`} /></td>
@@ -524,6 +524,17 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
                     <select value={r.paymentType} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { paymentType: e.target.value as PaymentType })} aria-label={`Sale ${i + 1} payment type`}>
                       {PAYMENT_TYPES.map((p) => <option key={p} value={p}>{PAYMENT_LABEL[p]}</option>)}
                     </select>
+                    {r.paymentType === "CHEQUE" && (
+                      <>
+                        <label className="cheque-remit"><span>Add to expected remit?</span>
+                          <select value={r.chequeInRemit ? "yes" : "no"} disabled={readOnly || frozenInc(r)} onChange={(e) => patch(setIncomes, i, { chequeInRemit: e.target.value === "yes" })} aria-label={`Sale ${i + 1} add cheque to expected remit`}>
+                            <option value="no">No (record only)</option>
+                            <option value="yes">Yes (counts like cash)</option>
+                          </select>
+                        </label>
+                        <small className="cheque-note">{CHEQUE_REMINDER}</small>
+                      </>
+                    )}
                   </td>
                   <td><SlipInput kind="PUMASOK" value={r.slip} disabled={readOnly} available={pumasokSlips.available} mine={mineSlips} taken={takenByIncome(i)} label={`Sale ${i + 1} slip number`} onChange={(v) => patch(setIncomes, i, { slip: v })} /></td>
                   <td><div className="ref-cell">{incomeReceipt(r, i, true)}</div></td>
@@ -677,7 +688,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const incomeSlip = (r: IncomeLine, i: number, p: number) => {
     const warn = toCents(r.amount) !== 0 && !r.name.trim();
     return (
-      <article key={`i-${i}`} className={`req-slip ${p === cur ? "" : "is-off"} ${warn ? "warn" : ""} ${r.paymentType !== "CASH" ? "noncash" : ""}`}>
+      <article key={`i-${i}`} className={`req-slip ${p === cur ? "" : "is-off"} ${warn ? "warn" : ""} ${!(r.paymentType === "CASH" || (r.paymentType === "CHEQUE" && r.chequeInRemit)) ? "noncash" : ""}`}>
         {slipHead("PUMASOK SLIP", <SlipInput kind="PUMASOK" value={r.slip} disabled={readOnly} available={pumasokSlips.available} mine={mineSlips} taken={takenByIncome(i)} label={`Sale ${i + 1} slip number`} onChange={(v) => patch(setIncomes, i, { slip: v })} />, "Slip #")}
         <label className="req-line"><span>Date</span><input type="date" min="2000-01-01" max="2100-12-31" value={r.date || report.reportDate} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { date: dayValue(e.target.value) })} aria-label={`Sale ${i + 1} date`} /></label>
         <label className="req-line"><span>Name</span><input value={r.name} disabled={readOnly} onChange={(e) => patch(setIncomes, i, { name: e.target.value })} aria-label={`Sale ${i + 1} name`} /></label>
@@ -688,6 +699,17 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
             {PAYMENT_TYPES.map((x) => <option key={x} value={x}>{PAYMENT_LABEL[x]}</option>)}
           </select>
         </label>
+        {r.paymentType === "CHEQUE" && (
+          <>
+            <label className="req-line"><span>Add to expected remit?</span>
+              <select value={r.chequeInRemit ? "yes" : "no"} disabled={readOnly || frozenInc(r)} onChange={(e) => patch(setIncomes, i, { chequeInRemit: e.target.value === "yes" })} aria-label={`Sale ${i + 1} add cheque to expected remit`}>
+                <option value="no">No (record only)</option>
+                <option value="yes">Yes (counts like cash)</option>
+              </select>
+            </label>
+            <p className="cheque-note">{CHEQUE_REMINDER}</p>
+          </>
+        )}
         <label className="req-line"><span>Estimated ₱</span><input className="num" inputMode="decimal" value={r.estimated} placeholder="optional" disabled={readOnly || frozenInc(r)} onChange={(e) => patch(setIncomes, i, { estimated: cleanAmount(e.target.value) })} aria-label={`Sale ${i + 1} estimated amount`} /></label>
         {gapOf(r) !== 0 && !isPendingIncome(r) && <label className="req-line"><span>{gapOf(r) < 0 ? "Short" : "Over"} ₱ {formatPeso(Math.abs(gapOf(r)))}</span><input value={r.gapNote} maxLength={191} placeholder="Why? (required)" disabled={readOnly || frozenInc(r)} onChange={(e) => patch(setIncomes, i, { gapNote: e.target.value })} aria-label={`Sale ${i + 1} short or over reason`} /></label>}
         <label className="req-line"><span>Amount ₱</span><input className="num" inputMode="decimal" value={r.amount} placeholder={isPendingIncome(r) ? "on Mark done" : ""} disabled={readOnly || isPendingIncome(r) || frozenInc(r)} onChange={(e) => patch(setIncomes, i, { amount: cleanAmount(e.target.value) })} aria-label={`Sale ${i + 1} amount`} onKeyDown={(e) => { if (e.key === "Enter" && incomeReady(r)) { e.preventDefault(); goNext(); } }} /></label>
@@ -875,7 +897,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       <dl className="sum">
         {hasAllowance && <div><dt>Starting cash</dt><dd>{money(t.allowance)}</dd></div>}
         <div><dt>Total Benta (all sales)</dt><dd>{money(t.totalBenta)}</dd></div>
-        <div className="sub"><dt>less: not cash (GCash / bank / utang)</dt><dd>- {money(t.nonCashBenta)}</dd></div>
+        <div className="sub"><dt>less: not cash (GCash / bank / cheque / utang)</dt><dd>- {money(t.nonCashBenta)}</dd></div>
         <div><dt>Cash Benta</dt><dd>{money(t.cashBenta)}</dd></div>
         {cashIns.filter((c) => toCents(c.amount) !== 0).map((c, i) => <div className="dep" key={i}><dt>plus: {depositLabel(c.by, c.at, report.reportDate)}</dt><dd>+ {money(toCents(c.amount))}</dd></div>)}
         <div className="rule"><dt>Cash available</dt><dd>{money(t.cashAvailable + t.cashIn)}</dd></div>

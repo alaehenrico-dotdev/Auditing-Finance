@@ -8,7 +8,7 @@ import type { ReportDto } from "./types";
 function SheetPage({ report, preparedBy }: { report: ReportDto; preparedBy: string }) {
   const f = seedFields(report, null);
   const totals = computeSheet({
-    incomes: f.incomes.filter((l) => !isPendingIncome(l)).map((l) => ({ payment: l.paymentType, amount: l.amount })),
+    incomes: f.incomes.filter((l) => !isPendingIncome(l)).map((l) => ({ payment: l.paymentType, chequeInRemit: l.chequeInRemit, amount: l.amount })),
     expenses: f.expenses.map((l) => ({ category: l.category, amount: l.amount })),
     allowance: f.allowance,
     cashIns: f.cashIns,

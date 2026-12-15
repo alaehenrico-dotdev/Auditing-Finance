@@ -178,7 +178,7 @@ export function PrintSheet(p: Props) {
           <dl className="ps-sum">
             {t.allowance !== 0 && <div><dt>Starting cash</dt><dd>{peso(t.allowance)}</dd></div>}
             <div><dt>Total Benta (all sales)</dt><dd>{peso(t.totalBenta)}</dd></div>
-            <div className="sub"><dt>less: not cash (GCash / bank / utang)</dt><dd>- {peso(t.nonCashBenta)}</dd></div>
+            <div className="sub"><dt>less: not cash (GCash / bank / cheque / utang)</dt><dd>- {peso(t.nonCashBenta)}</dd></div>
             <div><dt>Cash Benta</dt><dd>{peso(t.cashBenta)}</dd></div>
             {ins.map((c, i) => <div className="dep" key={i}><dt>plus: {depositLabel(c.by, c.at, r.reportDate)}</dt><dd>+ {peso(toCents(c.amount))}</dd></div>)}
             <div className="rule"><dt>Cash available</dt><dd>{peso(t.cashAvailable + t.cashIn)}</dd></div>

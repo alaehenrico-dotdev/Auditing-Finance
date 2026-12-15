@@ -54,6 +54,10 @@ export function auditSummary(action: string, detail: unknown): string[] {
       add(str(d.from) && `Was ${String(d.from).toLowerCase()}`);
       break;
     case "RECEIPT":
+      if (d.removedSale) {
+        add(`${who(d)}: sale removed together with its ${plural(num(d.removed), "receipt")} (the files were deleted)`);
+        break;
+      }
       add(`${who(d)}: ${d.removed ? "receipt removed" : `${plural(num(d.added), "receipt")} added`}${d.source === "phone" ? " from the phone" : ""}`);
       add(`${plural(num(d.receipts), "receipt")} on the line`);
       break;

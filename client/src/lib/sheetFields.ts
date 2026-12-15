@@ -22,7 +22,7 @@ export function buildPayload(f: Fields): SavePayload {
     // Status is not sent: it only changes through "Mark done", never by saving the sheet.
     expenses: f.expenses.map((e) => ({ id: e.id, name: e.name, category: e.category, receiptNo: e.receiptNo, date: e.date || undefined, amount: e.amount })),
     // Receipts are attached through their own upload; only the line's id is sent so it keeps them.
-    incomes: f.incomes.map((l): IncomeInput => ({ id: l.id, date: l.date || undefined, name: l.name, area: l.area, vehicle: l.vehicle, paymentType: l.paymentType, ref: l.ref, slip: l.slip, amount: l.amount, estimated: l.estimated ?? "", gapNote: l.gapNote ?? "" })),
+    incomes: f.incomes.map((l): IncomeInput => ({ id: l.id, date: l.date || undefined, name: l.name, area: l.area, vehicle: l.vehicle, paymentType: l.paymentType, chequeInRemit: l.paymentType === "CHEQUE" && !!l.chequeInRemit, ref: l.ref, slip: l.slip, amount: l.amount, estimated: l.estimated ?? "", gapNote: l.gapNote ?? "" })),
     cashIns: f.cashIns.map((c) => ({ name: c.name, note: c.note, amount: c.amount })),
   };
 }

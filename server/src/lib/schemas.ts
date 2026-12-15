@@ -37,7 +37,9 @@ export const incomeLine = z.object({
   name: text(255),
   area: text(80).default(""),
   vehicle: text(80).default(""),
-  paymentType: z.enum(["CASH", "GCASH", "BANK", "CREDIT"]),
+  paymentType: z.enum(["CASH", "GCASH", "BANK", "CREDIT", "CHEQUE"]),
+  /** Only for a cheque: add its amount to the expected Money Remit like cash. Ignored for any other payment type. */
+  chequeInRemit: z.boolean().default(false),
   ref: text(60).default(""),
   /** The Pumasok na Pera slip that went out with this sale (for example PN-000123); empty when none. */
   slip: text(20).default(""),
