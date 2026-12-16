@@ -68,6 +68,10 @@ export type IncomeInput = Pick<IncomeLine, "id" | "name" | "area" | "vehicle" | 
 /** The part of an expense the browser sends: status is changed only through the settle call. */
 export type ExpenseInput = Pick<ExpenseLine, "id" | "name" | "category" | "receiptNo" | "amount"> & { date?: string };
 
+export type StartingChoice = "PREVIOUS" | "MANUAL";
+/** The latest earlier sheet that was submitted or approved, and the cash it ends with. */
+export interface StartingFrom { date: string; amount: string; approved: boolean }
+
 /** What the browser sends when saving. Totals are never sent: the server computes them. */
 export interface SavePayload {
   branch: string;
@@ -76,6 +80,9 @@ export interface SavePayload {
   otApproved: boolean;
   otApprovedBy: string;
   allowance: string;
+  /** While an earlier sheet is not approved: use its Money Remit, or type a figure (with a reason). Null = not chosen. */
+  startingChoice: StartingChoice | null;
+  startingNote: string;
   remarks: string;
   expenses: ExpenseInput[];
   incomes: IncomeInput[];
@@ -109,6 +116,8 @@ export interface SettleInput {
 export interface ReportDto extends Omit<SavePayload, "expenses" | "incomes"> {
   /** True when the starting cash was carried from an earlier approved sheet (then it is read-only). */
   startingCarried: boolean;
+  /** The previous sheet the starting cash is based on; null on the first sheet. */
+  startingFrom: StartingFrom | null;
   /** True on the latest approved sheet: cash can still be withdrawn or deposited there (it changes the next day's starting cash). */
   canAdjust: boolean;
   expenses: ExpenseLine[];

@@ -46,7 +46,7 @@ flowRouter.get("/", wrap(async (req, res) => {
     withdrawals: x.withdrawals.map((w) => ({ amount: w.amount.toFixed(2), reason: w.reason, at: w.createdAt.toISOString(), by: w.createdBy.name, voidedAt: iso(w.voidedAt), voidReason: w.voidReason ?? "" })),
   }]));
   const events = await prisma.auditLog.findMany({
-    where: { entity: "Report", entityId: { in: sheets.map((x) => x.id) }, action: { in: ["RETURN", "REOPEN", "WITHDRAW", "WITHDRAW_VOID", "CASH_IN"] } },
+    where: { entity: "Report", entityId: { in: sheets.map((x) => x.id) }, action: { in: ["RETURN", "REOPEN", "WITHDRAW", "WITHDRAW_VOID", "CASH_IN", "OPENING"] } },
     orderBy: { id: "asc" },
     select: { action: true, entityId: true, userId: true, detail: true, createdAt: true, user: { select: { name: true } } },
   });

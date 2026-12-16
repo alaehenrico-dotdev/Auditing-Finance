@@ -65,6 +65,9 @@ export const saveBody = z.object({
   otApproved: z.boolean().default(false),
   otApprovedBy: text(80).default(""),
   allowance: amount.default("0"),
+  /** Only meaningful while an earlier sheet is not approved: use its Money Remit, or type a figure and say why. */
+  startingChoice: z.enum(["PREVIOUS", "MANUAL"]).nullable().default(null),
+  startingNote: text(191).default(""),
   remarks: text(2000).default(""),
   expenses: z.array(expenseLine).max(300),
   incomes: z.array(incomeLine).max(300),

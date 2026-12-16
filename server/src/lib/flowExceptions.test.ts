@@ -13,6 +13,10 @@ describe("flowExceptions", () => {
     expect(flowExceptions(sheets, [ev("CASH_IN", { amount: "5.00" }, 7)])).toHaveLength(1);
     expect(flowExceptions(sheets, [ev("CASH_IN", { amount: "5.00" }, 8)])).toHaveLength(0);
   });
+  it("flags a typed starting cash, not a carried or provisional one", () => {
+    const t = flowExceptions(sheets, [ev("OPENING", { choice: "MANUAL", from: "0.00", to: "1000.00", previous: "1200.00", reason: "admin took 200" }), ev("OPENING", { choice: "PREVIOUS", to: "1200.00" }), ev("OPENING", { from: "0.00", to: "900.00" })]).map((x) => x.text);
+    expect(t).toEqual(["Starting cash typed by Ben: PHP 1000.00 instead of the previous sheet's PHP 1200.00: admin took 200"]);
+  });
   it("ignores ordinary withdrawals and sheets outside the list", () => {
     expect(flowExceptions(sheets, [ev("WITHDRAW", { amount: "1.00" }), { ...ev("RETURN"), sheetId: 99 }])).toEqual([]);
   });

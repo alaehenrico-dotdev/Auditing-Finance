@@ -76,6 +76,7 @@ export function auditSummary(action: string, detail: unknown): string[] {
       break;
     case "OPENING":
       add(`Starting cash ${peso(d.from)} -> ${peso(d.to)}`);
+      add(d.choice === "MANUAL" ? `Typed by the encoder${str(d.reason) ? `: ${d.reason}` : ""}` : d.choice === "PREVIOUS" ? "Previous sheet's Money Remit, not approved yet" : "");
       break;
     case "RESET":
       add(`Cleared ${plural(num(d.sheets), "sheet")}, ${plural(num(d.expenses), "expense")}, ${plural(num(d.sales), "sale")}, ${plural(num(d.deposits), "deposit")}, ${plural(num(d.withdrawals), "withdrawal")}`);

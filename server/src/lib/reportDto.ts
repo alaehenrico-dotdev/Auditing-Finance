@@ -85,6 +85,8 @@ export function toDto(r: FullReport) {
     otApproved: r.otApproved,
     otApprovedBy: r.otApprovedBy ?? "",
     allowance: money(r.allowance),
+    startingChoice: r.startingChoice,
+    startingNote: r.startingNote ?? "",
     ...receivedFigures(r),
     remarks: r.remarks ?? "",
     totals: {
