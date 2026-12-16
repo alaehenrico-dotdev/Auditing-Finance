@@ -1,5 +1,4 @@
 import { useCallback, useState } from "react";
-import { Icon } from "../Icon";
 import { SettleDialog } from "../SettleDialog";
 import { Link } from "react-router-dom";
 import { api } from "../api";

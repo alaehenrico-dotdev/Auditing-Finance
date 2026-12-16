@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link } from "react-router-dom";
 import { BgIcon, Icon } from "./Icon";
-import { Field, Sign } from "./SheetParts";
+import { Sign } from "./SheetParts";
 import { HistoryCards, type HistItem } from "./HistoryCards";
 import { dayValue, longDate, shortDate } from "./lib/dates";
-import { buildDeck, buildPayload, expenseRows, isBlankLine, newCashIn, isPendingIncome, newExpense, newIncome, seedFields, shown, type Fields, type Slot } from "./lib/sheetFields";
+import { buildDeck, buildPayload, isBlankLine, newCashIn, isPendingIncome, newExpense, newIncome, seedFields, shown, type Fields, type Slot } from "./lib/sheetFields";
 import {
   EXPENSE_CATEGORIES,
   PAYMENT_TYPES,
@@ -19,7 +19,6 @@ import { ReceiptAttach, ReceiptButtons, Receipts } from "./Receipts";
 import { SlipInput } from "./SlipInput";
 import { Pager } from "./Pager";
 import { RowPeek } from "./RowPeek";
-import { TimeField } from "./TimeField";
 import { useLayout } from "./lib/layout";
 import { useLocalPage } from "./hooks/useLocalPage";
 import { useAvailableSlips } from "./hooks/useAvailableSlips";
@@ -52,7 +51,6 @@ import { Spinner } from "./Loader";
 import { statusLabel } from "./lib/statusLabel";
 
 const money = (c: number) => `₱ ${formatPeso(c)}`;
-const DAYS =["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** What the autosave tells the page: the server's copy, or why nothing was saved. */
 export type AutosaveReply = { ok: true; report: ReportDto } | { ok: false; offline?: boolean; message?: string };
@@ -198,7 +196,6 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     setDraft(null);
   };
 
-  const day = DAYS[new Date(report.reportDate + "T00:00:00").getDay()];
   const t = useMemo(
     () => computeSheet({
       incomes: incomes.filter((l) => !isPendingIncome(l)).map((l) => ({ payment: l.paymentType, chequeInRemit: l.chequeInRemit, amount: l.amount })),
@@ -285,7 +282,6 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const expNoName = expenses.filter((r) => toCents(r.amount) !== 0 && !r.name.trim()).length;
   const incNoName = incomes.filter((r) => toCents(r.amount) !== 0 && !r.name.trim()).length;
   const expNoSlip = expenses.filter((r) => toCents(r.amount) !== 0 && !r.receiptNo.trim()).length;
-  const expLines = expenses.filter((r) => toCents(r.amount) !== 0).length;
 
   const issues: string[] = [];
   if (expNoName) issues.push(`${expNoName} expense line(s) have an amount but no name.`);
@@ -572,7 +568,6 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     const st = slipState(r.receiptNo, slips.available?.set ?? null, takenBy(i));
     return lineReady(r) && r.receiptNo.trim() !== "" && st !== "invalid" && st !== "unavailable" && st !== "duplicate";
   };
-  const KIND_NAME = { e: "Nagastos", i: "Pumasok" } as const;
   /** New slip: always the Nagastos / Pumasok choice, whichever card is showing. */
   const goNext = () => setPos(deck.length);
   const goBack = () => setPos(Math.max(0, cur - 1));

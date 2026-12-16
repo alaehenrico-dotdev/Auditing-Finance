@@ -35,7 +35,7 @@ button[aria-busy="true"] { cursor: progress; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 /* Opacity only: a moving transform adds scroll height for a moment and makes scrollbars flicker on load. */
 @keyframes rise-in { from { opacity: 0; } to { opacity: 1; } }
-.page, .center-note, .cap { animation: rise-in .32s ease both; }
+.page, .cap { animation: rise-in .32s ease both; }
 .card { animation: rise-in .36s ease both; }
 main > .card:nth-of-type(2), main > section.card:nth-of-type(2) { animation-delay: .05s; }
 main > .card:nth-of-type(3), main > section.card:nth-of-type(3) { animation-delay: .1s; }
@@ -69,7 +69,7 @@ input:focus, select:focus, textarea:focus { transition-duration: .12s; }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 1.6s; }
   .skel, .top-progress i { animation: none; }
-  .page, .center-note, .cap, .card, table.list tbody tr, .hist-card, .banner, .form-error, .chip, .page-loader, .skel-list, .skel-dash { animation: none; }
+  .page, .cap, .card, table.list tbody tr, .hist-card, .banner, .form-error, .chip, .page-loader, .skel-list, .skel-dash { animation: none; }
   button, a, .chip, input, select, textarea, table.list tbody tr { transition: none; }
   button:not(:disabled):active { transform: none; }
 }
