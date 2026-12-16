@@ -114,8 +114,6 @@ export interface SettleInput {
 }
 
 export interface ReportDto extends Omit<SavePayload, "expenses" | "incomes"> {
-  /** True when the starting cash was carried from an earlier approved sheet (then it is read-only). */
-  startingCarried: boolean;
   /** The previous sheet the starting cash is based on; null on the first sheet. */
   startingFrom: StartingFrom | null;
   /** True on the latest approved sheet: cash can still be withdrawn or deposited there (it changes the next day's starting cash). */

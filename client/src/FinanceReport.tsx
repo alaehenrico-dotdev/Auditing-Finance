@@ -96,8 +96,6 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   // Whether the sheet moved on since the draft was typed is judged once, as loaded, not after later saves.
   const [draft, setDraft] = useState(() => (found ? { at: found.at, stale: found.base !== report.updatedAt } : null));
   const [init] = useState(() => seedFields(report, found?.payload ?? null));
-  // The previous sheet is submitted but not approved: the starting cash slip is always in the deck so a choice gets made.
-  const awaitsStart = !!report.startingFrom && !report.startingFrom.approved;
   const [branch, setBranch] = useState(init.branch);
   const [timeStart, setTimeStart] = useState(init.timeStart);
   const [timeEnd, setTimeEnd] = useState(init.timeEnd);
@@ -110,7 +108,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const [expenses, setExpenses] = useState<ExpenseLine[]>(init.expenses);
   const [incomes, setIncomes] = useState<IncomeLine[]>(init.incomes);
   const [cashIns, setCashIns] = useState<CashInLine[]>(init.cashIns);
-  const [deckRaw, setDeck] = useState<Slot[]>(() => buildDeck(init.expenses, init.incomes, init.cashIns, toCents(init.allowance) !== 0 || awaitsStart));
+  const [deckRaw, setDeck] = useState<Slot[]>(() => buildDeck(init.expenses, init.incomes, init.cashIns, toCents(init.allowance) !== 0 || init.startingChoice !== null));
   /** A card can only point at a line that exists (a line removed in the Classic layout must never crash the Cards one). */
   const deck = useMemo(
     () => deckRaw.filter((d) => d.idx < (d.kind === "e" ? expenses.length : d.kind === "i" ? incomes.length : d.kind === "c" ? cashIns.length : 1)),
@@ -196,18 +194,18 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     const f = seedFields(report, null);
     setBranch(f.branch); setTimeStart(f.timeStart); setTimeEnd(f.timeEnd); setOtApproved(f.otApproved); setOtBy(f.otBy);
     setAllowance(f.allowance); setStartChoice(f.startingChoice); setStartNote(f.startingNote); setRemarks(f.remarks); setExpenses(f.expenses); setIncomes(f.incomes); setCashIns(f.cashIns);
-    setDeck(buildDeck(f.expenses, f.incomes, f.cashIns, toCents(f.allowance) !== 0 || awaitsStart)); setPos(0);
+    setDeck(buildDeck(f.expenses, f.incomes, f.cashIns, toCents(f.allowance) !== 0 || f.startingChoice !== null)); setPos(0);
     clearDraft(uid, report.id);
     setDraft(null);
   };
 
-  const startingMode = startMode(report.startingFrom, startChoice, report.startingChoice);
+  const startingMode = startMode(report.startingFrom, startChoice);
   const startReady = readOnly || startingMode === "CARRIED" || startingMode === "PROVISIONAL" || (startingMode === "MANUAL" ? toCents(allowance) !== 0 && startNote.trim().length >= 3 : startingMode === "OPEN" && toCents(allowance) !== 0);
   const chooseStart = (c: StartingChoice | null) => {
     const from = report.startingFrom;
     setStartChoice(c);
     if (c !== "MANUAL") setStartNote("");
-    setAllowance(from && (c === "PREVIOUS" || (c === null && from.approved)) ? shown(from.amount) : "");
+    setAllowance(from && c === "PREVIOUS" ? shown(from.amount) : "");
   };
 
   const t = useMemo(
@@ -735,7 +733,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     <article key="s" className={`req-slip ${p === cur ? "" : "is-off"}`}>
       {slipHead("STARTING CASH", startingMode === "CARRIED" ? "Carried" : startingMode === "PROVISIONAL" ? "Provisional" : startingMode === "OPEN" ? "Opening" : "Choose", "")}
       {startPicker}
-      {slipNav(startReady, p, readOnly || startingMode !== "OPEN" ? undefined : () => removeSlot(p))}
+      {slipNav(startReady, p, readOnly || (startingMode !== "OPEN" && startingMode !== "CHOOSE") ? undefined : () => removeSlot(p))}
     </article>
   );
   const cashInSlip = (c: CashInLine, i: number, p: number) => (
@@ -756,7 +754,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       const c = cashIns[d.idx];
       return { date: report.reportDate, p, kind: "c", status: "cash", late: false, name: c.name, slip: "", amount: money(toCents(c.amount)), sub: c.note, extra: "", canRemove: false };
     }
-    if (d.kind === "s") return { date: report.reportDate, p, kind: "s", status: "cash", late: false, name: "Starting cash", slip: "", amount: money(t.allowance), sub: report.startingCarried ? "From the previous day" : "Opening cash", extra: "" };
+    if (d.kind === "s") return { date: report.reportDate, p, kind: "s", status: "cash", late: false, name: "Starting cash", slip: "", amount: money(t.allowance), sub: startingMode === "OPEN" ? "Opening cash" : startingMode === "MANUAL" ? "Typed by the encoder" : "From the previous day", extra: "" };
     const r = incomes[d.idx];
     return { date: r.date || report.reportDate, p, kind: "i", status: "sale", late: false, name: r.name, slip: "", amount: money(toCents(r.amount)), sub: [r.area, r.vehicle, PAYMENT_LABEL[r.paymentType]].filter(Boolean).join(" · "), extra: r.ref, pend: isPendingIncome(r) || canConfirmInc(r), canRemove: !readOnly && !frozenInc(r) };
   });
@@ -775,7 +773,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
                     <div className="chooser-box">
                       <button onClick={() => choose("e")}><span className="ch-ico" aria-hidden="true"><Icon name="receipt" size={64} /></span>Nagastos?</button>
                       <button onClick={() => choose("i")}><span className="ch-ico" aria-hidden="true"><Icon name="trend" size={64} /></span>Pumasok?</button>
-                      {!report.startingCarried && !deck.some((d) => d.kind === "s") && <button onClick={() => choose("s")}><span className="ch-ico" aria-hidden="true"><Icon name="wallet" size={64} /></span>Starting cash?</button>}
+                      {!deck.some((d) => d.kind === "s") && <button onClick={() => choose("s")}><span className="ch-ico" aria-hidden="true"><Icon name="wallet" size={64} /></span>Starting cash?</button>}
                     </div>
                   </>
                 )}
@@ -872,7 +870,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   // Starting cash: carried from the previous approved day, or typed once on the very first sheet.
   const startCard = (
     <section className="card start-card">
-      <h2>Starting cash <small>{startingMode === "OPEN" ? "opening cash, entered once" : "from the previous day"}</small></h2>
+      <h2>Starting cash <small>{startingMode === "OPEN" ? "opening cash, entered once" : "chosen each day"}</small></h2>
       {startPicker}
     </section>
   );

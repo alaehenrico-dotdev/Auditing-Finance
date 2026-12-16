@@ -34,8 +34,7 @@ and the encoder republishes. One sheet per date. Every step is written to the ap
 ```
 Total Benta = every sale;  Cash Benta = sales paid in cash (GCash / bank / utang are recorded, not remitted)
 Money Remit = Starting cash + Cash Benta + Cash in - Total Gastos + Sukli - Withdrawn   (gas is inside Gastos)
-Starting cash = the previous approved day's cash received (typed once on the very first sheet).
-  If an earlier sheet has work on it but is not approved, the encoder chooses: use its Money Remit (provisional until approved) or type a figure with a reason
+Starting cash = chosen on the Starting cash slip each day: the previous day's cash received (or its Money Remit while it is not approved yet), or a typed figure with a reason. A new day starts at zero (typed once on the very first sheet)
 ```
 
 ## Signed-in devices

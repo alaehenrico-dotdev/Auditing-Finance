@@ -21,20 +21,23 @@ interface Props {
 /** The body of the Starting cash slip: carried, waiting for a choice, provisional, typed, or the first sheet's opening cash. */
 export function StartingCashChoice({ mode, from, allowance, note, disabled, onChoose, onAllowance, onNote, onEnter }: Props) {
   const when = from ? longDate(from.date) : "";
+  // A locked sheet with no choice on it (older sheets) just shows its figure.
+  if (mode === "CHOOSE" && disabled) return <div className="req-line"><span>Amount ₱</span><strong className="start-amount">{money(allowance)}</strong></div>;
   if (mode === "CARRIED") {
     return (
       <>
         <div className="req-line"><span>Amount ₱</span><strong className="start-amount">{money(allowance)}</strong></div>
-        <p className="muted small">From the cash received on {when}. It can't be edited here.</p>
+        <p className="muted small">The cash the admin received for {when}.</p>
+        {!disabled && <button type="button" className="ghost dark mini no-print" onClick={() => onChoose(null)}>Change</button>}
       </>
     );
   }
   if (mode === "CHOOSE" && from) {
     return (
       <>
-        <p className="muted small">The sheet for {when} is not approved yet. Its Money Remit is {money(from.amount)}.</p>
+        <p className="muted small">{from.approved ? `The sheet for ${when} was approved with ${money(from.amount)} received.` : `The sheet for ${when} is not approved yet. Its Money Remit is ${money(from.amount)}.`}</p>
         <div className="start-choice no-print">
-          <button type="button" className="ghost dark" disabled={disabled} onClick={() => onChoose("PREVIOUS")}>Use that Money Remit ({money(from.amount)})</button>
+          <button type="button" className="ghost dark" disabled={disabled} onClick={() => onChoose("PREVIOUS")}>Use previous remit ({money(from.amount)})</button>
           <button type="button" className="ghost dark" disabled={disabled} onClick={() => onChoose("MANUAL")}>Enter a new starting cash</button>
         </div>
       </>
@@ -56,7 +59,7 @@ export function StartingCashChoice({ mode, from, allowance, note, disabled, onCh
         <>
           <label className="req-line"><span>Why</span><input maxLength={191} placeholder="Why it differs from the previous sheet" value={note} disabled={disabled} onChange={(e) => onNote(e.target.value)} aria-label="Why the starting cash is different" /></label>
           {from && <p className="muted small">The sheet for {when} {from.approved ? "ended with" : "has a Money Remit of"} {money(from.amount)}. The admin will see that you typed a different figure.</p>}
-          {!disabled && <button type="button" className="ghost dark mini no-print" onClick={() => onChoose(from?.approved ? null : "PREVIOUS")}>{from?.approved ? "Use the approved cash instead" : "Use that Money Remit instead"}</button>}
+          {!disabled && <button type="button" className="ghost dark mini no-print" onClick={() => onChoose("PREVIOUS")}>Use the previous remit instead</button>}
         </>
       )}
     </>
