@@ -42,8 +42,6 @@ async function numbered<T extends { id: number; reportDate: string; status: stri
   return {
     ...d, no,
     startingMode: starting.mode,
-    // The amount is read-only whenever it comes from an earlier sheet (approved, or submitted and still waiting).
-    startingCarried: starting.mode === "CARRIED" || starting.mode === "PROVISIONAL",
     startingFrom: starting.previous && { date: starting.previous.date.toISOString().slice(0, 10), amount: starting.previous.amount.toFixed(2), approved: starting.previous.kind === "APPROVED" },
     // True only for the latest approved sheet: cash can still be withdrawn or deposited there.
     canAdjust: d.status === "APPROVED" && problem === "",
@@ -73,8 +71,8 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, userId:
   // Before any read: a withdrawal that commits during this save must be counted, not overwritten.
   await lockSheet(tx, reportId);
   const sheet = await tx.report.findUniqueOrThrow({ where: { id: reportId }, select: { reportDate: true, allowance: true, startingChoice: true, startingNote: true } });
-  // Starting cash comes from the previous sheet. A typed figure is taken only on the first sheet, or when the encoder chose to type one.
-  const starting = decideStarting(await previousSheet(tx, sheet.reportDate, reportId), b.startingChoice, sheet.startingChoice, new Prisma.Decimal(b.allowance));
+  // A new day starts with no starting cash. The encoder chooses the previous sheet's cash or types a figure (first sheet: typed once).
+  const starting = decideStarting(await previousSheet(tx, sheet.reportDate, reportId), b.startingChoice, new Prisma.Decimal(b.allowance));
   const opening = starting.amount;
   const startingNote = starting.choice === "MANUAL" ? b.startingNote.trim() || null : null;
   if (starting.choice !== sheet.startingChoice || startingNote !== sheet.startingNote) {
@@ -515,8 +513,7 @@ reportsRouter.post("/", requireRole("ENCODER"), wrap(async (req, res) => {
   }
   try {
     const id = await prisma.$transaction(async (tx) => {
-      const opening = (await startingFor(tx, { reportDate: date, allowance: new Prisma.Decimal(0), startingChoice: null })).amount;
-      const r = await tx.report.create({ data: { reportDate: date, preparedById: u.id, allowance: opening, moneyRemit: opening } });
+      const r = await tx.report.create({ data: { reportDate: date, preparedById: u.id } });
       await audit(tx, u.id, "CREATE", r.id, { date: body.data.date });
       return r.id;
     });

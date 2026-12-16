@@ -73,9 +73,9 @@ export const buildDeck = (exps: ExpenseLine[], incs: IncomeLine[], cashIns: Cash
 
 export type StartMode = "CARRIED" | "PROVISIONAL" | "MANUAL" | "CHOOSE" | "OPEN";
 /** The same rule the server applies (cashCarry.decideStarting), so the slip changes the moment a choice is made. */
-export function startMode(from: ReportDto["startingFrom"], choice: StartingChoice | null, storedChoice: StartingChoice | null): StartMode {
+export function startMode(from: ReportDto["startingFrom"], choice: StartingChoice | null): StartMode {
   if (!from) return "OPEN";
-  if (choice === "MANUAL" && (storedChoice === "MANUAL" || !from.approved)) return "MANUAL";
-  if (from.approved) return "CARRIED";
-  return choice === "PREVIOUS" ? "PROVISIONAL" : "CHOOSE";
+  if (choice === "MANUAL") return "MANUAL";
+  if (choice === "PREVIOUS") return from.approved ? "CARRIED" : "PROVISIONAL";
+  return "CHOOSE";
 }

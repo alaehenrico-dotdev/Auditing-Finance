@@ -19,7 +19,7 @@ export async function previousClosing(db: Db, reportDate: Date, exceptId?: numbe
 export type StartingChoice = "PREVIOUS" | "MANUAL";
 /** The latest earlier sheet with work on it, and the cash it ends with (received if approved, else its expected Money Remit). UNAPPROVED covers submitted, returned and in-progress sheets. */
 export interface Previous { kind: "APPROVED" | "UNAPPROVED"; date: Date; amount: Prisma.Decimal }
-/** CARRIED: from an approved sheet. PROVISIONAL: from an unapproved one, until it is approved. MANUAL: typed with a reason. CHOOSE: waiting for the encoder. OPEN: nothing before it, typed once. */
+/** CARRIED: the encoder chose an approved sheet's cash. PROVISIONAL: chose an unapproved sheet's Money Remit, until it is approved. MANUAL: typed with a reason. CHOOSE: not chosen yet. OPEN: nothing before it, typed once. */
 export type StartingMode = "CARRIED" | "PROVISIONAL" | "MANUAL" | "CHOOSE" | "OPEN";
 export interface Starting { mode: StartingMode; amount: Prisma.Decimal; choice: StartingChoice | null; previous: Previous | null }
 
@@ -40,20 +40,18 @@ export async function previousSheet(db: Db, reportDate: Date, exceptId?: number)
 }
 
 /**
- * Where a sheet's starting cash comes from. A typed figure is kept once chosen (even after the previous sheet is approved),
- * but only while the previous sheet is still waiting for approval can the encoder ask for one. `typed` is what the sheet holds now.
+ * Where a sheet's starting cash comes from. Every day starts clean: nothing is carried until the encoder chooses, on the
+ * Starting cash slip, to use the previous sheet's cash or to type a figure (with a reason). `typed` is what the sheet holds now.
  */
-export function decideStarting(previous: Previous | null, wanted: StartingChoice | null, stored: StartingChoice | null, typed: Prisma.Decimal): Starting {
-  const zero = new Prisma.Decimal(0);
+export function decideStarting(previous: Previous | null, wanted: StartingChoice | null, typed: Prisma.Decimal): Starting {
   if (!previous) return { mode: "OPEN", amount: typed, choice: null, previous };
-  if (wanted === "MANUAL" && (stored === "MANUAL" || previous.kind === "UNAPPROVED")) return { mode: "MANUAL", amount: typed, choice: "MANUAL", previous };
-  if (previous.kind === "APPROVED") return { mode: "CARRIED", amount: previous.amount, choice: null, previous };
-  if (wanted === "PREVIOUS") return { mode: "PROVISIONAL", amount: previous.amount, choice: "PREVIOUS", previous };
-  return { mode: "CHOOSE", amount: zero, choice: null, previous };
+  if (wanted === "MANUAL") return { mode: "MANUAL", amount: typed, choice: "MANUAL", previous };
+  if (wanted === "PREVIOUS") return { mode: previous.kind === "APPROVED" ? "CARRIED" : "PROVISIONAL", amount: previous.amount, choice: "PREVIOUS", previous };
+  return { mode: "CHOOSE", amount: new Prisma.Decimal(0), choice: null, previous };
 }
 
-export async function startingFor(db: Db, sheet: { id?: number; reportDate: Date; allowance: Prisma.Decimal; startingChoice: StartingChoice | null }, wanted: StartingChoice | null = sheet.startingChoice): Promise<Starting> {
-  return decideStarting(await previousSheet(db, sheet.reportDate, sheet.id), wanted, sheet.startingChoice, sheet.allowance);
+export async function startingFor(db: Db, sheet: { id?: number; reportDate: Date; allowance: Prisma.Decimal; startingChoice: StartingChoice | null }): Promise<Starting> {
+  return decideStarting(await previousSheet(db, sheet.reportDate, sheet.id), sheet.startingChoice, sheet.allowance);
 }
 
 type Later = { status: string; reportDate: Date };
