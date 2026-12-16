@@ -90,6 +90,10 @@ model Report {
   otApprovedBy String?
 
   allowance Decimal @default(0) @db.Decimal(12, 2) // starting cash
+  /// How the encoder chose the starting cash while the previous sheet was submitted but not approved. Null = no choice made.
+  startingChoice StartingChoice?
+  /// Why the encoder typed their own starting cash (MANUAL only).
+  startingNote   String?         @db.VarChar(191)
   remarks   String? @db.Text
 
   // Computed on the server and stored; the client never supplies these.
@@ -128,6 +132,11 @@ model Report {
   withdrawals Withdrawal[]
 
   @@index([status])
+}
+
+enum StartingChoice {
+  PREVIOUS // the previous sheet's expected Money Remit, until that sheet is approved
+  MANUAL // the encoder typed the figure and said why
 }
 
 model ExpenseLine {

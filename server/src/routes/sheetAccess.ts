@@ -1,6 +1,7 @@
+import type { Prisma } from "@prisma/client";
 import type { Request, Response } from "express";
 import { audit } from "../lib/audit.js";
-import { previousClosing } from "../lib/cashCarry.js";
+import { startingFor } from "../lib/cashCarry.js";
 import { expectedRemit } from "../lib/reportMath.js";
 import { lockSheet } from "../lib/sheetLock.js";
 import { prisma } from "../db.js";
@@ -14,18 +15,28 @@ export async function load(id: number) {
   return prisma.report.findUnique({ where: { id }, include: reportInclude });
 }
 
+type Db = { report: Prisma.TransactionClient["report"] };
+
+/** The new starting cash for a sheet still being written, or null when it already has the right one (or the person types it). */
+async function openingChange(db: Db, id: number) {
+  const live = await db.report.findUnique({ where: { id }, select: { status: true, reportDate: true, allowance: true, startingChoice: true, cashBenta: true, cashIn: true, totalGastos: true, totalRemitted: true, totalWithdrawn: true } });
+  if (!live || (live.status !== "DRAFT" && live.status !== "RETURNED")) return null;
+  const { mode, amount } = await startingFor(db, { ...live, id });
+  return mode === "OPEN" || mode === "MANUAL" || amount.equals(live.allowance) ? null : { live, opening: amount };
+}
+
 /**
- * A sheet that is still being written takes its starting cash from the latest approved day. That day may have been approved
- * after this sheet was opened or last saved, so the stored figure is refreshed whenever the sheet is read, not only on save.
- * Returns true when it changed something.
+ * A sheet that is still being written takes its starting cash from the previous sheet (approved, or not approved yet).
+ * That sheet may have changed after this one was opened or last saved, so the stored figure is refreshed whenever the sheet is read, not only on save.
+ * The usual case (nothing to change) is answered without taking the sheet lock. Returns true when it changed something.
  */
 export async function syncOpening(id: number, userId: number): Promise<boolean> {
+  if (!(await openingChange(prisma, id))) return false;
   return prisma.$transaction(async (tx) => {
     await lockSheet(tx, id);
-    const live = await tx.report.findUnique({ where: { id }, select: { status: true, reportDate: true, allowance: true, cashBenta: true, cashIn: true, totalGastos: true, totalRemitted: true, totalWithdrawn: true } });
-    if (!live || (live.status !== "DRAFT" && live.status !== "RETURNED")) return false;
-    const opening = await previousClosing(tx, live.reportDate, id);
-    if (opening === null || opening.equals(live.allowance)) return false;
+    const change = await openingChange(tx, id);
+    if (!change) return false;
+    const { live, opening } = change;
     await tx.report.update({ where: { id }, data: { allowance: opening, moneyRemit: expectedRemit({ ...live, allowance: opening }) } });
     await audit(tx, userId, "OPENING", id, { from: live.allowance.toFixed(2), to: opening.toFixed(2) });
     return true;

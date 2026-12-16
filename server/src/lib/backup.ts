@@ -39,9 +39,6 @@ const delegate = (tx: Prisma.TransactionClient, model: string) =>
 export const backupName = (kind: BackupKind, scope: BackupScope, withReceipts = true, now = new Date()) =>
   `${now.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15)}-${kind}${withReceipts ? "" : "-database"}${scope === "no-accounts" ? "-no-accounts" : ""}.zip`;
 
-/** Which scope a stored backup's name says it has, or null when it is not one of ours. */
-export const backupScope = (name: string): BackupScope | null => (NAME.test(name) ? (name.endsWith("-no-accounts.zip") ? "no-accounts" : "full") : null);
-
 /**
  * The path of a stored backup, found by looking the name up in the folder's own listing. A request's text is only ever
  * compared with real file names, never used to build a path, so it cannot point at another file.

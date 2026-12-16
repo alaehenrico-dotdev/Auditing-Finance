@@ -3,7 +3,6 @@ import { Router, type Request, type Response } from "express";
 import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
 import { computeReport, countsAsCash, expectedRemit } from "../lib/reportMath.js";
-import { adjustProblem } from "../lib/cashCarry.js";
 import { lockSheet } from "../lib/sheetLock.js";
 import { diffSave } from "../lib/saveDiff.js";
 import { resolveIncomeSlips } from "../lib/incomeSlips.js";
@@ -13,7 +12,7 @@ import { displayName, sniffProof, type ProofKind } from "../lib/proofFile.js";
 import { BadImage, optimizeProof } from "../lib/proofImage.js";
 import { removeFiles, writeProof } from "../lib/proofStore.js";
 import { formatSlip, parseSlipNumber } from "../lib/slipNumber.js";
-import { openingCash, previousClosing } from "../lib/cashCarry.js";
+import { adjustProblem, decideStarting, previousSheet, startingAudit, startingFor, type StartingChoice } from "../lib/cashCarry.js";
 import { notifySheetSubmitted } from "../lib/mailer.js";
 import { varianceNote } from "../lib/variance.js";
 import { approveBody, cashInBody, createBody, incomeDoneBody, dropBlankLines, isRealDate, liquidateBody, publishProblems, reasonBody, saveBody, settleBody, type SaveBody } from "../lib/schemas.js";
@@ -34,14 +33,21 @@ reportsRouter.use(withdrawalsRouter);
 
 const toDate = (s: string) => new Date(`${s}T00:00:00.000Z`);
 /** Sheet number as people read it: the Nth sheet made. Database ids skip numbers (test or failed inserts), so they are never shown. */
-async function numbered<T extends { id: number; reportDate: string; status: string }>(d: T): Promise<T & { no: number; startingCarried: boolean; canAdjust: boolean }> {
-  const [no, previous, problem] = await Promise.all([
+async function numbered<T extends { id: number; reportDate: string; status: string; allowance: string; startingChoice: StartingChoice | null }>(d: T) {
+  const [no, starting, problem] = await Promise.all([
     prisma.report.count({ where: { id: { lte: d.id } } }),
-    previousClosing(prisma, toDate(d.reportDate), d.id),
+    startingFor(prisma, { id: d.id, reportDate: toDate(d.reportDate), allowance: new Prisma.Decimal(d.allowance), startingChoice: d.startingChoice }),
     adjustProblem(prisma, { id: d.id, status: d.status, reportDate: toDate(d.reportDate) }),
   ]);
-  // True only for the latest approved sheet: cash can still be withdrawn or deposited there.
-  return { ...d, no, startingCarried: previous !== null, canAdjust: d.status === "APPROVED" && problem === "" };
+  return {
+    ...d, no,
+    startingMode: starting.mode,
+    // The amount is read-only whenever it comes from an earlier sheet (approved, or submitted and still waiting).
+    startingCarried: starting.mode === "CARRIED" || starting.mode === "PROVISIONAL",
+    startingFrom: starting.previous && { date: starting.previous.date.toISOString().slice(0, 10), amount: starting.previous.amount.toFixed(2), approved: starting.previous.kind === "APPROVED" },
+    // True only for the latest approved sheet: cash can still be withdrawn or deposited there.
+    canAdjust: d.status === "APPROVED" && problem === "",
+  };
 }
 
 /** The same numbers for a whole page of rows in one query (instead of one count per row). */
@@ -66,9 +72,14 @@ const estimateFields = (l: { estimated: string; gapNote: string }, status: "PEND
 async function applySave(tx: Prisma.TransactionClient, reportId: number, userId: number, b: SaveBody) {
   // Before any read: a withdrawal that commits during this save must be counted, not overwritten.
   await lockSheet(tx, reportId);
-  const sheet = await tx.report.findUniqueOrThrow({ where: { id: reportId }, select: { reportDate: true, allowance: true } });
-  // Starting cash comes from the previous approved day. Only the first sheet (nothing approved before it) takes the figure typed.
-  const opening = (await previousClosing(tx, sheet.reportDate, reportId)) ?? new Prisma.Decimal(b.allowance);
+  const sheet = await tx.report.findUniqueOrThrow({ where: { id: reportId }, select: { reportDate: true, allowance: true, startingChoice: true, startingNote: true } });
+  // Starting cash comes from the previous sheet. A typed figure is taken only on the first sheet, or when the encoder chose to type one.
+  const starting = decideStarting(await previousSheet(tx, sheet.reportDate, reportId), b.startingChoice, sheet.startingChoice, new Prisma.Decimal(b.allowance));
+  const opening = starting.amount;
+  const startingNote = starting.choice === "MANUAL" ? b.startingNote.trim() || null : null;
+  if (starting.choice !== sheet.startingChoice || startingNote !== sheet.startingNote) {
+    await audit(tx, userId, "OPENING", reportId, startingAudit(sheet.allowance, starting, startingNote));
+  }
   const dayOf = (d?: string) => (d ? toDate(d) : sheet.reportDate);
   const existing = await tx.expenseLine.findMany({ where: { reportId } });
   const plan = planExpenseSave(existing, b.expenses);
@@ -176,7 +187,7 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, userId:
     data: {
       branch: b.branch || null, timeStart: b.timeStart || null, timeEnd: b.timeEnd || null,
       otApproved: b.otApproved, otApprovedBy: b.otApproved ? b.otApprovedBy || null : null,
-      allowance: opening, remarks: b.remarks || null,
+      allowance: opening, startingChoice: starting.choice, startingNote, remarks: b.remarks || null,
       totalBenta: t.totalBenta, cashBenta: t.cashBenta, nonCashBenta: t.nonCashBenta,
       totalGastos: t.totalGastos, cashIn: t.cashIn, moneyRemit: t.moneyRemit,
       totalRemitted: t.totalRemitted,
@@ -504,7 +515,7 @@ reportsRouter.post("/", requireRole("ENCODER"), wrap(async (req, res) => {
   }
   try {
     const id = await prisma.$transaction(async (tx) => {
-      const opening = await openingCash(tx, date);
+      const opening = (await startingFor(tx, { reportDate: date, allowance: new Prisma.Decimal(0), startingChoice: null })).amount;
       const r = await tx.report.create({ data: { reportDate: date, preparedById: u.id, allowance: opening, moneyRemit: opening } });
       await audit(tx, u.id, "CREATE", r.id, { date: body.data.date });
       return r.id;
@@ -593,8 +604,11 @@ reportsRouter.post("/:id/publish", requireRole("ENCODER"), wrap(async (req, res)
       const n = await tx.report.updateMany({ where: { id: r.id, status: { in: ["DRAFT", "RETURNED"] } }, data: { status: "PUBLISHED", publishedAt: new Date(), returnReason: null } });
       if (n.count !== 1) throw new LineError("This sheet was already submitted. Reload.");
       // Yesterday may have been approved after this sheet was last saved, so take the starting cash again.
-      const live = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { reportDate: true, allowance: true, cashBenta: true, cashIn: true, totalGastos: true, totalRemitted: true, totalWithdrawn: true } });
-      const opening = (await previousClosing(tx, live.reportDate, r.id)) ?? live.allowance;
+      const live = await tx.report.findUniqueOrThrow({ where: { id: r.id }, select: { id: true, reportDate: true, allowance: true, startingChoice: true, startingNote: true, cashBenta: true, cashIn: true, totalGastos: true, totalRemitted: true, totalWithdrawn: true } });
+      const starting = await startingFor(tx, live);
+      if (starting.mode === "CHOOSE") throw new NotReady(["Choose the starting cash: use the previous sheet's Money Remit, or type your own."]);
+      if (starting.mode === "MANUAL" && (live.startingNote ?? "").length < 3) throw new NotReady(["Say why the starting cash is different from the previous sheet."]);
+      const opening = starting.amount;
       await tx.report.update({ where: { id: r.id }, data: { allowance: opening, moneyRemit: expectedRemit({ ...live, allowance: opening }) } });
       // Validate what is stored (not what the browser thinks it saved).
       const stored = toDto((await tx.report.findUniqueOrThrow({ where: { id: r.id }, include: reportInclude })));

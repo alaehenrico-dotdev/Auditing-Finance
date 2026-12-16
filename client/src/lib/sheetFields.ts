@@ -1,5 +1,5 @@
 import { toCents } from "./money";
-import type { CashInLine, ExpenseLine, IncomeInput, IncomeLine, ReportDto, SavePayload } from "../types";
+import type { CashInLine, ExpenseLine, IncomeInput, IncomeLine, ReportDto, SavePayload, StartingChoice } from "../types";
 
 /** A new expense always starts Pending: the money is out until the person remits. */
 export const newExpense = (): ExpenseLine => ({ name: "", category: "OTHER", receiptNo: "", date: "", amount: "", status: "PENDING", returnedAmount: "0.00", liquidatedAmount: "0.00", returnedExcess: "0.00", returnNote: "", liquidationRemarks: "", settledAt: null, settledBy: null, slip: null, proofs: [] });
@@ -12,13 +12,13 @@ export const expenseRows = (ls: ExpenseLine[]) => (ls.length ? ls.map((l) => ({ 
 
 export interface Fields {
   branch: string; timeStart: string; timeEnd: string; otApproved: boolean; otBy: string;
-  allowance: string; remarks: string; expenses: ExpenseLine[]; incomes: IncomeLine[]; cashIns: CashInLine[];
+  allowance: string; startingChoice: StartingChoice | null; startingNote: string; remarks: string; expenses: ExpenseLine[]; incomes: IncomeLine[]; cashIns: CashInLine[];
 }
 
 export function buildPayload(f: Fields): SavePayload {
   return {
     branch: f.branch, timeStart: f.timeStart, timeEnd: f.timeEnd, otApproved: f.otApproved,
-    otApprovedBy: f.otApproved ? f.otBy : "", allowance: f.allowance || "0", remarks: f.remarks,
+    otApprovedBy: f.otApproved ? f.otBy : "", allowance: f.allowance || "0", startingChoice: f.startingChoice, startingNote: f.startingChoice === "MANUAL" ? f.startingNote : "", remarks: f.remarks,
     // Status is not sent: it only changes through "Mark done", never by saving the sheet.
     expenses: f.expenses.map((e) => ({ id: e.id, name: e.name, category: e.category, receiptNo: e.receiptNo, date: e.date || undefined, amount: e.amount })),
     // Receipts are attached through their own upload; only the line's id is sent so it keeps them.
@@ -31,7 +31,7 @@ export function buildPayload(f: Fields): SavePayload {
 export function seedFields(report: ReportDto, draft: SavePayload | null): Fields {
   const server: Fields = {
     branch: report.branch, timeStart: report.timeStart, timeEnd: report.timeEnd, otApproved: report.otApproved,
-    otBy: report.otApprovedBy, allowance: shown(report.allowance), remarks: report.remarks,
+    otBy: report.otApprovedBy, allowance: shown(report.allowance), startingChoice: report.startingChoice, startingNote: report.startingNote, remarks: report.remarks,
     expenses: expenseRows(report.expenses),
     incomes: report.incomes.length ? report.incomes.map((l) => ({ ...l, estimated: l.estimated ?? "", gapNote: l.gapNote ?? "", status: l.status ?? "DONE", amount: shown(l.amount) })) : [newIncome()],
     cashIns: report.cashIns.map((c) => ({ ...c, amount: shown(c.amount) })),
@@ -50,7 +50,7 @@ export function seedFields(report: ReportDto, draft: SavePayload | null): Fields
   for (const l of report.expenses) if (l.status === "DONE" && !kept.has(l.id!)) expenses.push({ ...l, amount: shown(l.amount) });
   return {
     branch: draft.branch, timeStart: draft.timeStart, timeEnd: draft.timeEnd, otApproved: draft.otApproved,
-    otBy: draft.otApprovedBy, allowance: draft.allowance === "0" ? "" : draft.allowance, remarks: draft.remarks,
+    otBy: draft.otApprovedBy, allowance: draft.allowance === "0" ? "" : draft.allowance, startingChoice: draft.startingChoice ?? report.startingChoice, startingNote: draft.startingNote ?? report.startingNote, remarks: draft.remarks,
     expenses: expenses.length ? expenses : [newExpense()],
     cashIns: draft.cashIns ?? [],
     incomes: draft.incomes.length ? draft.incomes.map((l): IncomeLine => { const srv = l.id !== undefined ? knownIncomes.get(l.id) : undefined; return srv ? { ...l, ...(srv.status === "DONE" && !!srv.settledAt && srv.estimated !== "" ? { amount: shown(srv.amount), estimated: srv.estimated, gapNote: srv.gapNote } : {}), status: srv.status, settledAt: srv.settledAt, date: l.date ?? srv.date, proofs: srv.proofs } : { ...l, estimated: l.estimated ?? "", gapNote: l.gapNote ?? "", status: "DONE", date: l.date ?? "", id: undefined }; }) : [newIncome()],
@@ -70,3 +70,12 @@ export const buildDeck = (exps: ExpenseLine[], incs: IncomeLine[], cashIns: Cash
   ...incs.flatMap((l, idx): Slot[] => (!isBlankLine(l) ? [{ kind: "i", idx }] : [])),
   ...cashIns.flatMap((c, idx): Slot[] => (!isBlankLine(c) ? [{ kind: "c", idx }] : [])),
 ];
+
+export type StartMode = "CARRIED" | "PROVISIONAL" | "MANUAL" | "CHOOSE" | "OPEN";
+/** The same rule the server applies (cashCarry.decideStarting), so the slip changes the moment a choice is made. */
+export function startMode(from: ReportDto["startingFrom"], choice: StartingChoice | null, storedChoice: StartingChoice | null): StartMode {
+  if (!from) return "OPEN";
+  if (choice === "MANUAL" && (storedChoice === "MANUAL" || !from.approved)) return "MANUAL";
+  if (from.approved) return "CARRIED";
+  return choice === "PREVIOUS" ? "PROVISIONAL" : "CHOOSE";
+}

@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link } from "react-router-dom";
 import { BgIcon, Icon } from "./Icon";
-import { Field, Sign } from "./SheetParts";
+import { Sign } from "./SheetParts";
 import { HistoryCards, type HistItem } from "./HistoryCards";
 import { dayValue, longDate, shortDate } from "./lib/dates";
-import { buildDeck, buildPayload, expenseRows, isBlankLine, newCashIn, isPendingIncome, newExpense, newIncome, seedFields, shown, type Fields, type Slot } from "./lib/sheetFields";
+import { buildDeck, buildPayload, isBlankLine, newCashIn, isPendingIncome, newExpense, newIncome, seedFields, shown, startMode, type Fields, type Slot } from "./lib/sheetFields";
+import { StartingCashChoice } from "./StartingCashChoice";
 import {
   EXPENSE_CATEGORIES,
   PAYMENT_TYPES,
@@ -19,7 +20,6 @@ import { ReceiptAttach, ReceiptButtons, Receipts } from "./Receipts";
 import { SlipInput } from "./SlipInput";
 import { Pager } from "./Pager";
 import { RowPeek } from "./RowPeek";
-import { TimeField } from "./TimeField";
 import { useLayout } from "./lib/layout";
 import { useLocalPage } from "./hooks/useLocalPage";
 import { useAvailableSlips } from "./hooks/useAvailableSlips";
@@ -46,13 +46,12 @@ import { clearDraft, loadDraft, saveDraft } from "./lib/draftStore";
 import { useAutosave, type RunResult } from "./lib/useAutosave";
 import { WithdrawPanel, type WithdrawInput } from "./WithdrawPanel";
 import type { CashInInput } from "./CashInDialog";
-import type { CashInLine, ExpenseCategory, ExpenseLine, IncomeInput, IncomeLine, PaymentType, PendingExpense, ReportDto, SavePayload, SettleInput } from "./types";
+import type { CashInLine, ExpenseCategory, ExpenseLine, IncomeLine, PaymentType, PendingExpense, ReportDto, SavePayload, SettleInput, StartingChoice } from "./types";
 import "./finance-report.css";
 import { Spinner } from "./Loader";
 import { statusLabel } from "./lib/statusLabel";
 
 const money = (c: number) => `₱ ${formatPeso(c)}`;
-const DAYS =["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** What the autosave tells the page: the server's copy, or why nothing was saved. */
 export type AutosaveReply = { ok: true; report: ReportDto } | { ok: false; offline?: boolean; message?: string };
@@ -97,17 +96,21 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   // Whether the sheet moved on since the draft was typed is judged once, as loaded, not after later saves.
   const [draft, setDraft] = useState(() => (found ? { at: found.at, stale: found.base !== report.updatedAt } : null));
   const [init] = useState(() => seedFields(report, found?.payload ?? null));
+  // The previous sheet is submitted but not approved: the starting cash slip is always in the deck so a choice gets made.
+  const awaitsStart = !!report.startingFrom && !report.startingFrom.approved;
   const [branch, setBranch] = useState(init.branch);
   const [timeStart, setTimeStart] = useState(init.timeStart);
   const [timeEnd, setTimeEnd] = useState(init.timeEnd);
   const [otApproved, setOtApproved] = useState(init.otApproved);
   const [otBy, setOtBy] = useState(init.otBy);
   const [allowance, setAllowance] = useState(init.allowance);
+  const [startChoice, setStartChoice] = useState(init.startingChoice);
+  const [startNote, setStartNote] = useState(init.startingNote);
   const [remarks, setRemarks] = useState(init.remarks);
   const [expenses, setExpenses] = useState<ExpenseLine[]>(init.expenses);
   const [incomes, setIncomes] = useState<IncomeLine[]>(init.incomes);
   const [cashIns, setCashIns] = useState<CashInLine[]>(init.cashIns);
-  const [deckRaw, setDeck] = useState<Slot[]>(() => buildDeck(init.expenses, init.incomes, init.cashIns, toCents(init.allowance) !== 0));
+  const [deckRaw, setDeck] = useState<Slot[]>(() => buildDeck(init.expenses, init.incomes, init.cashIns, toCents(init.allowance) !== 0 || awaitsStart));
   /** A card can only point at a line that exists (a line removed in the Classic layout must never crash the Cards one). */
   const deck = useMemo(
     () => deckRaw.filter((d) => d.idx < (d.kind === "e" ? expenses.length : d.kind === "i" ? incomes.length : d.kind === "c" ? cashIns.length : 1)),
@@ -140,7 +143,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   /** Which card is in front. deck.length is the "Nagastos? / Pumasok?" card that starts a new slip. */
   const [pos, setPos] = useState(0);
 
-  const fields: Fields = { branch, timeStart, timeEnd, otApproved, otBy, allowance, remarks, expenses, incomes, cashIns };
+  const fields: Fields = { branch, timeStart, timeEnd, otApproved, otBy, allowance, startingChoice: startChoice, startingNote: startNote, remarks, expenses, incomes, cashIns };
   const payload = buildPayload(fields);
 
   // "Dirty" = differs from what the server last confirmed. The server's version starts as the sheet as loaded.
@@ -192,13 +195,21 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const useServerVersion = () => {
     const f = seedFields(report, null);
     setBranch(f.branch); setTimeStart(f.timeStart); setTimeEnd(f.timeEnd); setOtApproved(f.otApproved); setOtBy(f.otBy);
-    setAllowance(f.allowance); setRemarks(f.remarks); setExpenses(f.expenses); setIncomes(f.incomes); setCashIns(f.cashIns);
-    setDeck(buildDeck(f.expenses, f.incomes, f.cashIns, toCents(f.allowance) !== 0)); setPos(0);
+    setAllowance(f.allowance); setStartChoice(f.startingChoice); setStartNote(f.startingNote); setRemarks(f.remarks); setExpenses(f.expenses); setIncomes(f.incomes); setCashIns(f.cashIns);
+    setDeck(buildDeck(f.expenses, f.incomes, f.cashIns, toCents(f.allowance) !== 0 || awaitsStart)); setPos(0);
     clearDraft(uid, report.id);
     setDraft(null);
   };
 
-  const day = DAYS[new Date(report.reportDate + "T00:00:00").getDay()];
+  const startingMode = startMode(report.startingFrom, startChoice, report.startingChoice);
+  const startReady = readOnly || startingMode === "CARRIED" || startingMode === "PROVISIONAL" || (startingMode === "MANUAL" ? toCents(allowance) !== 0 && startNote.trim().length >= 3 : startingMode === "OPEN" && toCents(allowance) !== 0);
+  const chooseStart = (c: StartingChoice | null) => {
+    const from = report.startingFrom;
+    setStartChoice(c);
+    if (c !== "MANUAL") setStartNote("");
+    setAllowance(from && (c === "PREVIOUS" || (c === null && from.approved)) ? shown(from.amount) : "");
+  };
+
   const t = useMemo(
     () => computeSheet({
       incomes: incomes.filter((l) => !isPendingIncome(l)).map((l) => ({ payment: l.paymentType, chequeInRemit: l.chequeInRemit, amount: l.amount })),
@@ -285,7 +296,6 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const expNoName = expenses.filter((r) => toCents(r.amount) !== 0 && !r.name.trim()).length;
   const incNoName = incomes.filter((r) => toCents(r.amount) !== 0 && !r.name.trim()).length;
   const expNoSlip = expenses.filter((r) => toCents(r.amount) !== 0 && !r.receiptNo.trim()).length;
-  const expLines = expenses.filter((r) => toCents(r.amount) !== 0).length;
 
   const issues: string[] = [];
   if (expNoName) issues.push(`${expNoName} expense line(s) have an amount but no name.`);
@@ -572,7 +582,6 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     const st = slipState(r.receiptNo, slips.available?.set ?? null, takenBy(i));
     return lineReady(r) && r.receiptNo.trim() !== "" && st !== "invalid" && st !== "unavailable" && st !== "duplicate";
   };
-  const KIND_NAME = { e: "Nagastos", i: "Pumasok" } as const;
   /** New slip: always the Nagastos / Pumasok choice, whichever card is showing. */
   const goNext = () => setPos(deck.length);
   const goBack = () => setPos(Math.max(0, cur - 1));
@@ -718,14 +727,15 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       </article>
     );
   };
+  const startPicker = (
+    <StartingCashChoice mode={startingMode} from={report.startingFrom} allowance={allowance} note={startNote} disabled={readOnly}
+      onChoose={chooseStart} onAllowance={setAllowance} onNote={setStartNote} onEnter={goNext} />
+  );
   const startSlip = (p: number) => (
     <article key="s" className={`req-slip ${p === cur ? "" : "is-off"}`}>
-      {slipHead("STARTING CASH", report.startingCarried ? "Carried" : "Opening", "")}
-      {report.startingCarried
-        ? <div className="req-line"><span>Amount ₱</span><strong className="start-amount">{money(t.allowance)}</strong></div>
-        : <label className="req-line"><span>Opening cash ₱</span><input className="num" inputMode="decimal" placeholder="0.00" value={allowance} disabled={readOnly} onChange={(e) => setAllowance(cleanAmount(e.target.value))} aria-label="Opening cash" onKeyDown={(e) => { if (e.key === "Enter" && toCents(allowance) !== 0) { e.preventDefault(); goNext(); } }} /></label>}
-      {report.startingCarried && <p className="muted small">From the previous day's received cash. It can't be edited here.</p>}
-      {slipNav(readOnly || report.startingCarried || toCents(allowance) !== 0, p, readOnly || report.startingCarried ? undefined : () => removeSlot(p))}
+      {slipHead("STARTING CASH", startingMode === "CARRIED" ? "Carried" : startingMode === "PROVISIONAL" ? "Provisional" : startingMode === "OPEN" ? "Opening" : "Choose", "")}
+      {startPicker}
+      {slipNav(startReady, p, readOnly || startingMode !== "OPEN" ? undefined : () => removeSlot(p))}
     </article>
   );
   const cashInSlip = (c: CashInLine, i: number, p: number) => (
@@ -862,15 +872,8 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   // Starting cash: carried from the previous approved day, or typed once on the very first sheet.
   const startCard = (
     <section className="card start-card">
-      <h2>Starting cash <small>{report.startingCarried ? "from the previous day" : "opening cash, entered once"}</small></h2>
-      {report.startingCarried
-        ? <p className="start-amount">{money(t.allowance)}</p>
-        : (
-          <label className="field">
-            <span>Opening cash (₱)</span>
-            <input className="num" inputMode="decimal" placeholder="0.00" value={allowance} disabled={readOnly} onChange={(e) => setAllowance(cleanAmount(e.target.value))} />
-          </label>
-        )}
+      <h2>Starting cash <small>{startingMode === "OPEN" ? "opening cash, entered once" : "from the previous day"}</small></h2>
+      {startPicker}
     </section>
   );
   // Cash that came in but is not a sale (a float or a top-up). It counts toward the remit, not Total Benta.

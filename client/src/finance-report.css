@@ -31,9 +31,6 @@ h2 { margin: 0 0 10px; font-size: 15px; font-weight: 700; text-transform: upperc
 h2 small { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); margin-left: 6px; }
 
 /* Header */
-.print-title { display: none; align-items: center; justify-content: center; gap: 14px; margin-bottom: 8px; }
-.print-title img { width: 64px; height: 64px; object-fit: contain; }
-.head-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 14px; }
 .field { display: grid; gap: 3px; }
 .field span { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
 input, select, textarea { font: inherit; color: inherit; }
@@ -96,7 +93,6 @@ input.inline:focus { background: var(--focus); outline: 2px solid var(--gold); }
 
 @media (max-width: 1000px) {
   .ledgers, .bottom { grid-template-columns: 1fr; }
-  .head-grid { grid-template-columns: repeat(2, 1fr); }
   .signoff { grid-template-columns: 1fr; }
 }
 
@@ -107,9 +103,7 @@ input.inline:focus { background: var(--focus); outline: 2px solid var(--gold); }
   .no-print { display: none !important; }
   .fr-sheet { max-width: none; padding: 0; gap: 8px; }
   .card { border-color: #999; border-radius: 0; padding: 6px 8px; break-inside: avoid; }
-  .print-title { display: flex; }
   .ledgers { grid-template-columns: 1.15fr 1fr; gap: 8px; }
-  .head-grid { grid-template-columns: repeat(4, 1fr); }
   table.ledger { min-width: 0; }
   table.ledger td { height: 20px; }
   table.ledger input, table.ledger select { height: 20px; font-size: 10px; appearance: none; -webkit-appearance: none; }
@@ -132,7 +126,6 @@ a { color: #8a5a00; }
 .shell-user em { font-style: normal; opacity: .7; }
 .page { max-width: 1280px; margin: 0 auto; padding: 16px 20px 40px; display: grid; gap: 16px; }
 .back { font-size: 13px; }
-.center-note { text-align: center; padding: 60px 0; color: var(--muted); }
 .empty { color: var(--muted); padding: 14px 0; margin: 0; }
 .muted { color: var(--muted); }
 .small { font-size: 12px; }
@@ -179,7 +172,6 @@ button.danger { background: var(--red); border-color: var(--red); color: #fff; }
 .stats { display: flex; gap: 40px; }
 .stats > div { display: grid; }
 .stats strong { font-size: 28px; }
-.stats strong.attn { color: var(--red); }
 .tabs { display: flex; gap: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .tabs button { background: transparent; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--muted); font-weight: 600; padding: 8px 14px; }
 .tabs button.on { color: var(--ink); border-bottom-color: var(--gold); }
@@ -413,7 +405,6 @@ table.list a:hover, .back:hover { text-decoration: underline; }
 .card { padding: 10px 16px; border-radius: 12px; }
 h2 { margin-bottom: 8px; }
 .fr-actionbar { padding: 6px 14px; }
-.head-grid { gap: 6px 14px; }
 .field { gap: 1px; }
 .field input, .field select { height: 30px; }
 table.ledger th { padding: 6px 6px; }
@@ -623,7 +614,6 @@ img { max-width: 100%; }
   .fr-actionbar { gap: 8px; padding: 8px 10px; }
   .fr-actionbar > * { min-width: 0; }
   .fr-actionbar button { flex: 1 1 auto; justify-content: center; }
-  .head-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
   .toasts { left: 10px; right: 10px; top: 54px; width: auto; max-width: none; }
 
@@ -690,9 +680,6 @@ img { max-width: 100%; }
 }
 
 /* Small phones (≤ 380px): single-column header fields */
-@media screen and (max-width: 380px) {
-  .head-grid { grid-template-columns: minmax(0, 1fr); }
-}
 
 /* Dark mode: keep the card inputs readable */
 @media screen and (max-width: 700px) {
@@ -743,11 +730,6 @@ img { max-width: 100%; }
 .input-card { display: grid; gap: 12px; }
 .input-card > [role="tabpanel"] > .card { border: 0; padding: 0; background: transparent; }
 .input-card .is-off { display: none; }
-.input-tabs { display: flex; gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; }
-.input-tabs button { flex: 1; justify-content: center; background: transparent; color: var(--ink); border-color: transparent; font-weight: 600; }
-.input-tabs button:hover:not(.on) { background: rgba(0, 0, 0, .04); }
-.input-tabs button.on { background: var(--gold); border-color: var(--gold); color: #1a1a1a; }
-.input-tabs .count { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: rgba(0, 0, 0, .12); }
 .cards-remitted .scroll { max-height: 300px; overflow: auto; }
 .cards-remitted > .card, .cards-cash > .card, .cards-sign > .card { margin: 0; }
 .history-card { display: grid; gap: 10px; align-content: start; }
@@ -755,7 +737,6 @@ img { max-width: 100%; }
 .history-card ol { margin: 0; padding-left: 18px; display: grid; gap: 8px; max-height: 340px; overflow: auto; }
 .history-card li { display: grid; }
 .history-card button { justify-self: start; }
-:root[data-theme="dark"] .input-tabs button:hover:not(.on) { background: rgba(255, 255, 255, .06); }
 @media print {
   .cards-layout { display: grid; grid-template-columns: 1fr; gap: 8px; }
   .input-card .is-off { display: block; }
@@ -763,9 +744,6 @@ img { max-width: 100%; }
 }
 
 /* ---------- Cards layout: lines styled like the cash advance slip ---------- */
-.slip-list-card { display: grid; gap: 10px; }
-.slip-list-card > h2 { margin: 0; }
-.req-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
 .req-slip { display: grid; gap: 7px; align-content: start; padding: 10px 12px; background: var(--card); border: 1px solid var(--ink); border-radius: 4px; box-shadow: 0 1px 0 var(--line); }
 .req-slip header { display: flex; align-items: center; gap: 8px; border-bottom: 2px solid var(--ink); padding-bottom: 6px; }
 .req-slip header img { width: 28px; height: 28px; object-fit: contain; }
@@ -787,17 +765,14 @@ img { max-width: 100%; }
 .req-slip.awaiting { border-left: 4px solid var(--gold); }
 .req-slip.warn, .req-slip.noncash.warn { background: var(--warn-bg); }
 .req-slip.noncash { border-left: 4px solid #4c8df6; }
-.req-total { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 8px 4px 0; border-top: 2px solid var(--ink); font-weight: 700; }
-.req-total strong { margin-left: auto; font-variant-numeric: tabular-nums; }
-@media print { .req-grid { grid-template-columns: repeat(2, 1fr); } .req-slip { break-inside: avoid; } }
+@media print { .req-slip { break-inside: avoid; } }
 
 /* One slip at a time: OK moves to the next card */
-.req-grid { grid-template-columns: minmax(0, 1fr); }
 .req-slip { max-width: 460px; width: 100%; }
 .req-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; font-size: 12px; }
 .req-nav .muted { flex: 1; text-align: center; }
 .req-nav .req-ok { margin-left: auto; min-width: 72px; justify-content: center; font-weight: 700; }
-@media print { .req-grid { grid-template-columns: repeat(2, 1fr); } .req-slip { max-width: none; } }
+@media print { .req-slip { max-width: none; } }
 
 /* The slip's own "No." box holds the slip number: editable, with the unused numbers suggested */
 .req-slip header .slip-no { flex: none; width: 128px; }
@@ -805,7 +780,6 @@ img { max-width: 100%; }
 .req-slip .slip-no .slip-input input { width: 100%; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; background: transparent; box-shadow: none; padding: 2px 20px 2px 0; height: 26px; text-align: right; font-weight: 800; font-size: 15px; letter-spacing: .4px; font-variant-numeric: tabular-nums; }
 .req-slip .slip-no .slip-input input::placeholder { font-weight: 500; color: var(--muted); font-size: 12px; }
 .req-slip .slip-no .slip-input input:focus { background: var(--focus); outline: none; }
-.req-locked { margin: 2px 0 0; font-size: 11px; line-height: 1.4; color: var(--muted); }
 
 /* ---------- Stacked carousel: front card + the next card peeking out behind it ---------- */
 @media (min-width: 1100px) {
@@ -826,13 +800,9 @@ img { max-width: 100%; }
 .deck-front .req-nav { margin-top: auto; padding-top: 8px; }
 
 /* the next card, tucked behind the front one on the left */
-.deck-next { position: absolute; z-index: 0; left: 0; top: 30px; bottom: 34px; width: 92px; padding: 0 0 0 6px; border: 1px solid var(--ink); border-radius: 10px 0 0 10px; background: color-mix(in srgb, var(--gold) 38%, var(--card)); color: var(--ink); cursor: pointer; writing-mode: vertical-rl; transform: rotate(180deg); display: flex; align-items: center; justify-content: center; font-weight: 700; letter-spacing: .6px; box-shadow: 0 8px 22px rgba(30, 25, 10, .16); transition: transform .15s ease, background .15s ease; }
-.deck-next:hover:not(:disabled) { transform: rotate(180deg) translateX(4px); background: color-mix(in srgb, var(--gold) 55%, var(--card)); }
-.deck-next:disabled { opacity: .6; cursor: not-allowed; }
 
 /* the "Nagastos? / Pumasok?" card */
 .req-slip.chooser { min-height: 440px; align-content: start; }
-.chooser-q { margin: 0; padding-top: 28px; text-align: center; color: var(--muted); }
 .chooser-box { margin: auto; width: min(420px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px; background: var(--card); border: 0; border-radius: 6px; box-shadow: 0 8px 20px rgba(30, 25, 10, .22); }
 .chooser-box button { justify-content: center; padding: 14px 10px; font-size: 16px; font-weight: 700; }
 .deck-totals { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; padding: 10px 6px 0; border-top: 2px solid var(--ink); font-size: 13px; }
@@ -841,7 +811,6 @@ img { max-width: 100%; }
 .deck-totals .muted { margin-left: auto; }
 @media (max-width: 700px) {
   .deck-stack { padding-left: 38px; min-height: 0; }
-  .deck-next { width: 56px; font-size: 12px; }
   .deck-front > .req-slip { padding: 14px 14px 12px; }
 }
 @media print { .deck-stack { padding: 0; } .deck-front > .req-slip { box-shadow: none; animation: none; } .deck-front { gap: 8px; } }
@@ -853,18 +822,13 @@ img { max-width: 100%; }
 .chooser .ghost-lines i { flex: 1; border-bottom: 1px solid var(--ink); height: 1px; }
 .chooser-dialog { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .chooser-dialog .chooser-box { margin: 0; }
-.chooser-q { display: none; }
 /* "Next card" label sits at the bottom of the tab, reading upward */
-.deck-next { justify-content: flex-start; padding-top: 18px; }
 
 /* ---------- Fanned stack: rounded front card, next cards peeking out behind it on the right ---------- */
 .deck-stack { padding: 16px 70px 22px 6px; }
 .deck-front > .req-slip { border-radius: 22px; border-color: color-mix(in srgb, var(--ink) 55%, transparent); box-shadow: 0 18px 44px rgba(30, 25, 10, .26); }
 .deck-front .req-slip header { border-bottom-width: 2px; }
-.deck-next { left: auto; right: 4px; top: 40px; bottom: 44px; width: 96px; padding: 20px 0 0; border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent); border-radius: 0 22px 22px 0; writing-mode: vertical-rl; transform: rotate(4deg); transform-origin: 20% 100%; justify-content: flex-start; background: color-mix(in srgb, var(--gold) 34%, var(--card)); box-shadow: 0 12px 28px rgba(30, 25, 10, .2); }
-.deck-next::before { content: ""; position: absolute; z-index: -1; inset: 8px -18px 8px 10px; border-radius: 0 22px 22px 0; transform: rotate(5deg); transform-origin: 20% 100%; background: color-mix(in srgb, var(--red) 30%, var(--card)); border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); box-shadow: 0 8px 18px rgba(30, 25, 10, .16); }
-.deck-next:hover:not(:disabled) { transform: rotate(6.5deg) translateX(4px); }
-@media (max-width: 700px) { .deck-stack { padding-right: 46px; } .deck-next { width: 62px; } }
+@media (max-width: 700px) { .deck-stack { padding-right: 46px; } }
 @media print { .deck-stack { padding: 0; } }
 
 /* ---------- The deck fills the whole height of its column ---------- */
@@ -874,7 +838,6 @@ img { max-width: 100%; }
 .deck-front > .req-slip { display: flex; flex-direction: column; min-height: 420px; }
 .deck-front > .req-slip.chooser { min-height: 420px; }
 .deck-front > .req-slip .req-nav { margin-top: auto; }
-.deck-next { top: 36px; bottom: 12px; }
 @media (max-width: 1099px) { .cards-layout > .input-card.deck { align-self: auto; } }
 @media print { .input-card.deck .deck-stack { display: block; } }
 
@@ -893,15 +856,6 @@ img { max-width: 100%; }
 @media print { .deck-front::before, .deck-front::after { display: none; } .input-card.deck .deck-stack { padding: 0; } }
 
 /* ---------- Card switcher: jump to any card ---------- */
-.deck-switcher { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.dchip { position: relative; min-width: 38px; height: 32px; padding: 0 10px; justify-content: center; gap: 3px; border-radius: 999px; background: var(--card); color: var(--ink); border: 1px solid var(--line); font-weight: 700; font-variant-numeric: tabular-nums; }
-.dchip small { font-size: 9px; font-weight: 800; opacity: .8; }
-.dchip.pending { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 22%, var(--card)); }
-.dchip.done { border-color: var(--green); background: color-mix(in srgb, var(--green) 16%, var(--card)); }
-.dchip.inc { border-color: #4c8df6; background: color-mix(in srgb, #4c8df6 16%, var(--card)); }
-.dchip.add { border-style: dashed; }
-.dchip.on { box-shadow: 0 0 0 2px var(--ink); }
-.deck-switcher .mini { margin-left: auto; }
 
 /* ---------- History: the sheet's cards, filterable and searchable, same height as the Cash summary ---------- */
 .history-card { display: flex; flex-direction: column; gap: 10px; align-content: normal; overflow: hidden; min-height: 320px; }
@@ -964,7 +918,6 @@ table.ledger .c-refr { width: 132px; }
 table.ledger .c-date { width: 98px; }
 .ledgers .c-date { width: 92px; }
 td.date-cell { white-space: nowrap; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.req-line .req-date { flex: 1; min-width: 0; padding: 3px 2px; border-bottom: 1px solid var(--ink); font-size: 15px; line-height: 26px; }
 
 /* No Remitted card (Mark done is parked): history and cash summary take its place */
 @media (min-width: 1100px) {
@@ -1034,7 +987,6 @@ td.date-cell { padding-left: 2px; padding-right: 2px; }
 .deck-front .req-slip header img { width: 30px; height: 30px; }
 .deck-front .req-slip header strong { font-size: 14px; }
 .deck-front .req-slip .slip-no { font-size: 17px; }
-.deck-next { width: 80px; }
 .req-slip.chooser { min-height: 360px; }
 
 /* Selected history card: the ring is drawn inside so the scrolling list never clips it */
@@ -1086,7 +1038,6 @@ td.date-cell { padding-left: 2px; padding-right: 2px; }
 .deck-front > .req-slip { min-height: 0; }
 .deck-front > .req-slip.chooser { min-height: 340px; }
 .deck-front > .req-slip .req-nav { margin-top: 6px; }
-.deck-next { top: 30px; bottom: 10px; }
 
 /* Responsive stack: only as much room around the slip as the fanned cards behind it need */
 .input-card.deck .deck-stack { padding: 8px 20px 24px; }
@@ -1563,3 +1514,9 @@ button.liq-add:hover:not(:disabled) { color: var(--gold); background: transparen
 .cheque-note { display: block; margin: 4px 0 0; font-size: 12px; line-height: 1.35; color: var(--gold); font-weight: 600; }
 .cheque-remit { display: grid; gap: 2px; margin-top: 6px; }
 .cheque-remit span { font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: .3px; }
+.start-choice { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+
+/* History rows: the coloured indicator on the left glows in its own colour (stronger on the open card and on hover) */
+.hist-card::before { box-shadow: 0 0 6px 1px color-mix(in srgb, var(--k) 70%, transparent), 0 0 14px color-mix(in srgb, var(--k) 35%, transparent); transition: box-shadow .2s ease; }
+.hist-card.on::before, .hist-card:hover::before { box-shadow: 0 0 8px 2px color-mix(in srgb, var(--k) 85%, transparent), 0 0 20px color-mix(in srgb, var(--k) 50%, transparent); }
+@media (prefers-reduced-motion: reduce) { .hist-card::before { transition: none; } }
