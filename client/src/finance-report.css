@@ -1515,3 +1515,8 @@ button.liq-add:hover:not(:disabled) { color: var(--gold); background: transparen
 .cheque-remit { display: grid; gap: 2px; margin-top: 6px; }
 .cheque-remit span { font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: .3px; }
 .start-choice { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+
+/* History rows: the coloured indicator on the left glows in its own colour (stronger on the open card and on hover) */
+.hist-card::before { box-shadow: 0 0 6px 1px color-mix(in srgb, var(--k) 70%, transparent), 0 0 14px color-mix(in srgb, var(--k) 35%, transparent); transition: box-shadow .2s ease; }
+.hist-card.on::before, .hist-card:hover::before { box-shadow: 0 0 8px 2px color-mix(in srgb, var(--k) 85%, transparent), 0 0 20px color-mix(in srgb, var(--k) 50%, transparent); }
+@media (prefers-reduced-motion: reduce) { .hist-card::before { transition: none; } }
