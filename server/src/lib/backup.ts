@@ -102,6 +102,22 @@ export async function listBackups(): Promise<BackupFile[]> {
   return files.sort((a, b) => b.name.localeCompare(a.name));
 }
 
+export interface StorageUsage { database: number; receipts: number; backups: number; total: number }
+
+async function folderBytes(dir: string): Promise<number> {
+  const names = await readdir(dir).catch(() => [] as string[]);
+  const sizes = await Promise.all(names.map((n) => stat(join(dir, n)).then((s) => (s.isFile() ? s.size : 0), () => 0)));
+  return sizes.reduce((a, b) => a + b, 0);
+}
+
+/** How much room the data takes on the server: database tables + indexes, receipt files, and stored backups. */
+export async function storageUsage(): Promise<StorageUsage> {
+  const rows = await prisma.$queryRaw<{ bytes: bigint | number | string | null }[]>`SELECT SUM(data_length + index_length) AS bytes FROM information_schema.tables WHERE table_schema = DATABASE()`;
+  const database = Number(rows[0]?.bytes ?? 0);
+  const [receipts, backups] = await Promise.all([folderBytes(config.uploadDir), folderBytes(config.backupDir)]);
+  return { database, receipts, backups, total: database + receipts + backups };
+}
+
 export interface BackupResult extends BackupFile { receipts: number; missingReceipts: number }
 
 /**

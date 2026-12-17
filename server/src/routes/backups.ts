@@ -5,7 +5,7 @@ import multer from "multer";
 import { tmpdir } from "node:os";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { createBackup, dropUpload, isRestoring, listBackups, newUploadName, restoreFromFile, storedBackupPath, uploadPath } from "../lib/backup.js";
+import { createBackup, dropUpload, isRestoring, listBackups, newUploadName, restoreFromFile, storageUsage, storedBackupPath, uploadPath } from "../lib/backup.js";
 import { BACKUP_MAX_BYTES, BackupError } from "../lib/snapshot.js";
 import type { BackupFile } from "../lib/backup.js";
 import { requireAuth, requireRole, wrap } from "../middleware/auth.js";
@@ -26,8 +26,8 @@ const audit = (userId: number, action: string, detail: unknown) =>
   prisma.auditLog.create({ data: { userId, action, entity: "System", entityId: 0, detail: JSON.stringify(detail) } });
 
 backupsRouter.get("/", wrap(async (req, res) => {
-  const all = await listBackups();
-  res.json({ backups: isAdmin(req) ? all : all.filter((b) => b.scope === "no-accounts"), restoring: isRestoring() });
+  const [all, usage] = await Promise.all([listBackups(), storageUsage()]);
+  res.json({ backups: isAdmin(req) ? all : all.filter((b) => b.scope === "no-accounts"), restoring: isRestoring(), usage });
 }));
 
 const createBody = z.object({ receipts: z.boolean().default(true) });
