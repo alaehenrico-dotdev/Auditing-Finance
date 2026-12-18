@@ -1413,6 +1413,13 @@ dl.sum .dep dt, dl.sum .dep dd { font-weight: 700; }
 .deck-totals .dt-stat em::before { content: "· "; }
 .deck-totals .dt-count { align-self: baseline; }
 .sheet-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
+.sheet-search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; }
+.ss-box { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; min-width: 0; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper, transparent); color: var(--muted); }
+.ss-box:focus-within { border-color: var(--gold); }
+.ss-box input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; color: var(--ink); height: 34px; font-size: 13px; }
+.ss-range { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.ss-range input { height: 34px; }
+.ss-range i { font-style: normal; }
 
 /* Side drawers (History, Return history) open below the header bar, never under it. */
 .drawer-back { top: var(--shell-h, 64px); }

@@ -43,6 +43,9 @@ Starting cash = chosen on the Starting cash slip each day: the previous day's ca
 ## Email when a sheet is submitted
 An admin sets the address in **Settings > Notifications** (Send test email checks it; empty turns it off). The server needs `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` in its `.env` (see `.env.example`); without `SMTP_HOST` nothing is sent. A mail failure never blocks a submit.
 
+## Search
+Both sheet lists (My sheets, and the admin list) have a search box and a date range: it finds a person, a sale or expense name, a reference or receipt number, a receipt photo’s file name, a slip number (`SL-000123`, `PN-000123` or just `123`) or an exact date (`2026-12-18`). Admins still never see drafts.
+
 ## Withdraw and passcode
 
 Encoder or admin can take cash out of a sheet's expected Money Remit (any sheet that is not approved) from the **Withdraw** button under the

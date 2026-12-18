@@ -84,9 +84,12 @@ export const api = {
   me: () => request<{ user: User }>("GET", "/auth/me"),
   changePassword: (currentPassword: string, newPassword: string) =>
     request<{ token: string; user: User }>("POST", "/auth/change-password", { currentPassword, newPassword }),
-  list: (o: { status?: string; offset?: number; limit?: number } = {}) => {
+  list: (o: { status?: string; q?: string; from?: string; to?: string; offset?: number; limit?: number } = {}) => {
     const q = new URLSearchParams();
     if (o.status) q.set("status", o.status);
+    if (o.q) q.set("q", o.q);
+    if (o.from) q.set("from", o.from);
+    if (o.to) q.set("to", o.to);
     if (o.offset) q.set("offset", String(o.offset));
     if (o.limit) q.set("limit", String(o.limit));
     return request<ReportPage>("GET", `/reports${q.size ? `?${q}` : ""}`);
