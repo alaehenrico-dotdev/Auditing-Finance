@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { createHash, randomBytes } from "node:crypto";
-import { access, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { access, copyFile, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { config } from "../config.js";
@@ -16,6 +16,7 @@ export interface BackupFile { name: string; kind: BackupKind; scope: BackupScope
 const NAME = /^(\d{8}-\d{6})-(manual|auto|pre-deploy|pre-restore)(-database)?(-no-accounts)?\.zip$/;
 /** How many files of each kind are kept; older ones are removed so the folder cannot grow without end. A manual backup carries the receipts, so fewer are kept. */
 const KEEP: Record<BackupKind, number> = { manual: 14, auto: 14, "pre-deploy": 8, "pre-restore": 10 };
+const OFFSITE_KEEP = 30;
 const RECEIPT_MAX = 6 * 1024 * 1024;
 
 // Every model in the Prisma schema, parents first. Reading it from the schema means a new table is backed up automatically.
@@ -118,7 +119,43 @@ export async function storageUsage(): Promise<StorageUsage> {
   return { database, receipts, backups, total: database + receipts + backups };
 }
 
-export interface BackupResult extends BackupFile { receipts: number; missingReceipts: number }
+export interface BackupResult extends BackupFile { receipts: number; missingReceipts: number; offsite: "off" | "ok" | "failed" }
+
+/** How the most recent backup went, kept in memory for the admin to see (a restart clears it). */
+export interface BackupRun { at: string; kind: BackupKind; ok: boolean; error: string | null; offsite: BackupResult["offsite"] }
+let lastRun: BackupRun | null = null;
+
+/** The file just written is opened again the way a restore would: the zip must read, database.json must match its checksum and tables, and every receipt must be in it. */
+async function verifyBackup(path: string, migration: string, receipts: number): Promise<void> {
+  let zip: ZipFileReader | null = null;
+  try {
+    zip = await ZipFileReader.open(path);
+    decodeSnapshot(await zip.read(BACKUP_ENTRY, MAX_JSON), ORDER, migration);
+    const inside = zip.names().filter((n) => n.startsWith(UPLOADS_DIR)).length;
+    if (inside !== receipts) throw new Error(`holds ${inside} receipt file(s), expected ${receipts}`);
+  } catch (e) {
+    throw new BackupError(`The backup was written but could not be read back, so it was discarded: ${e instanceof Error ? e.message : "unknown error"}`);
+  } finally {
+    await zip?.close();
+  }
+}
+
+/** A second copy in OFFSITE_BACKUP_DIR (another disk or a synced folder), written under a temporary name first. Keeps the newest few, like the main folder. */
+async function copyOffsite(from: string, name: string): Promise<BackupResult["offsite"]> {
+  const dir = config.offsiteBackupDir;
+  if (!dir) return "off";
+  try {
+    await mkdir(dir, { recursive: true });
+    await copyFile(from, join(dir, `${name}.part`));
+    await rename(join(dir, `${name}.part`), join(dir, name));
+    const old = (await readdir(dir)).filter((n) => NAME.test(n)).sort().reverse().slice(OFFSITE_KEEP);
+    await Promise.all(old.map((n) => unlink(join(dir, n)).catch(() => undefined)));
+    return "ok";
+  } catch (e) {
+    console.error("Off-site backup copy failed:", e instanceof Error ? e.message : e);
+    return "failed";
+  }
+}
 
 /**
  * Writes a zip of the database (database.json) and, for a manual backup, every receipt file (uploads/). It is built
@@ -126,6 +163,17 @@ export interface BackupResult extends BackupFile { receipts: number; missingRece
  * taken before a restore holds the database only: a restore never removes receipt files, so there is nothing to lose there.
  */
 export async function createBackup(kind: BackupKind, scope: BackupScope = "full", withReceipts = true): Promise<BackupResult> {
+  try {
+    const made = await writeBackup(kind, scope, withReceipts);
+    lastRun = { at: made.createdAt, kind, ok: true, error: null, offsite: made.offsite };
+    return made;
+  } catch (e) {
+    lastRun = { at: new Date().toISOString(), kind, ok: false, error: e instanceof Error ? e.message : "unknown error", offsite: "off" };
+    throw e;
+  }
+}
+
+async function writeBackup(kind: BackupKind, scope: BackupScope, withReceipts: boolean): Promise<BackupResult> {
   await mkdir(config.backupDir, { recursive: true });
   const { tables, migration } = await readEverything(scope);
   const name = backupName(kind, scope, withReceipts);
@@ -154,9 +202,11 @@ export async function createBackup(kind: BackupKind, scope: BackupScope = "full"
     throw e;
   }
   const size = await zip.finish();
+  try { await verifyBackup(part, migration, receipts); } catch (e) { await unlink(part).catch(() => undefined); throw e; }
   await rename(part, final);
   await prune(kind, scope, carriesReceipts);
-  return { name, kind, scope, withReceipts: carriesReceipts, size, createdAt: new Date().toISOString(), receipts, missingReceipts };
+  const offsite = kind === "pre-restore" ? "off" : await copyOffsite(final, name);
+  return { name, kind, scope, withReceipts: carriesReceipts, size, createdAt: new Date().toISOString(), receipts, missingReceipts, offsite };
 }
 
 let restoring = false;
@@ -245,4 +295,24 @@ export async function restoreFromFile(path: string, actingUserId: number, source
     await zip?.close();
     restoring = false;
   }
+}
+
+export interface BackupStatus {
+  autoOn: boolean;
+  /** When the newest automatic backup was made. */
+  newestAuto: string | null;
+  /** Automatic backups are on but the newest is older than one and a half cycles (or there is none). */
+  overdue: boolean;
+  offsiteOn: boolean;
+  last: BackupRun | null;
+}
+
+export function backupStatus(files: BackupFile[], now = Date.now()): BackupStatus {
+  const newest = files.find((f) => f.kind === "auto")?.createdAt ?? null;
+  const limit = config.autoBackupHours * 1.5 * 3_600_000;
+  return {
+    autoOn: config.autoBackup, newestAuto: newest,
+    overdue: config.autoBackup && (!newest || now - Date.parse(newest) > limit),
+    offsiteOn: config.offsiteBackupDir !== null, last: lastRun,
+  };
 }

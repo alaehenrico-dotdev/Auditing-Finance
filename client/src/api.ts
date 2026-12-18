@@ -1,6 +1,6 @@
 import { overdueBefore } from "./lib/overdue";
 import { browserSave } from "./lib/pcCopy";
-import type { FlowReport, AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, StorageUsage, RestoreResult, AuditEntry, AuditFacets, ExportEntry, FormPrintPage, DeviceSession } from "./types";
+import type { FlowReport, AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, BackupStatus, StorageUsage, RestoreResult, AuditEntry, AuditFacets, ExportEntry, FormPrintPage, DeviceSession } from "./types";
 
 import type { SlipKind } from "./lib/slips";
 
@@ -161,7 +161,7 @@ export const api = {
     if (!res.ok) throw new ApiError("Could not export the PDF.", res.status);
     return res.blob();
   },
-  backups: () => request<{ backups: BackupFile[]; restoring: boolean; usage: StorageUsage }>("GET", "/backups"),
+  backups: () => request<{ backups: BackupFile[]; restoring: boolean; usage: StorageUsage; status: BackupStatus | null }>("GET", "/backups"),
   createBackup: (receipts = true) => request<{ backup: BackupFile & { receipts: number; missingReceipts: number } }>("POST", "/backups", { receipts }),
   /** Fetches a stored backup with the sign-in token (a plain link cannot send it). */
   fetchBackup: async (name: string) => {

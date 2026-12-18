@@ -1271,6 +1271,10 @@ button.mini .bg-ico .ico { width: 34px; height: 34px; } /* beats the 13px size s
 .backups { display: grid; gap: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .bk-h { margin: 0 0 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
 .bk-h small { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
+.bk-health { margin: 10px 0 4px; padding: 8px 12px; border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; font-size: 13px; }
+.bk-health p { margin: 2px 0; }
+.bk-health.ok { border-left-color: #2e7d32; }
+.bk-health.bad { border-left-color: var(--red, #c62828); }
 .storage { margin: 10px 0 4px; }
 .storage-total { margin: 0 0 8px; font-size: 14px; }
 .storage-bar { display: flex; height: 14px; gap: 2px; border-radius: 999px; overflow: hidden; background: rgba(120, 100, 60, .12); }

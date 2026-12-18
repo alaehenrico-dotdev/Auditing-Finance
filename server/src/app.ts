@@ -4,6 +4,7 @@ import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { config } from "./config.js";
 import type { NextFunction, Request, Response } from "express";
+import { alertServerError } from "./lib/systemAlerts.js";
 import { auditRouter } from "./routes/audit.js";
 import { backupsRouter } from "./routes/backups.js";
 import { resetRouter } from "./routes/reset.js";
@@ -53,7 +54,7 @@ export function createApp() {
 
   app.use("/api", (_req, res) => void res.status(404).json({ error: "Not found." }));
   // Last: never leak internals (stack traces, SQL) to the browser.
-  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     // Bad client input (broken JSON, body too large) is the caller's mistake, not a server fault.
     const { status, type } = err as { status?: number; type?: string };
     if (err instanceof multer.MulterError) {
@@ -63,6 +64,7 @@ export function createApp() {
     if (type === "entity.parse.failed") return void res.status(400).json({ error: "The request was not valid JSON." });
     if (type === "entity.too.large" || status === 413) return void res.status(413).json({ error: "The request is too large." });
     console.error(err);
+    alertServerError(req.method, req.path, err);
     res.status(500).json({ error: "Something went wrong on the server." });
   });
 

@@ -41,6 +41,8 @@ export const config = {
   /** A full backup is made by itself when the newest one is older than this many hours. AUTO_BACKUP=false turns it off. */
   autoBackup: process.env.AUTO_BACKUP !== "false",
   autoBackupHours: Math.max(1, Number(process.env.AUTO_BACKUP_HOURS) || 24),
+  /** A second folder (another disk, a synced or mounted drive) each new backup is copied to. Unset = no copy. */
+  offsiteBackupDir: process.env.OFFSITE_BACKUP_DIR ? resolve(process.env.OFFSITE_BACKUP_DIR) : null,
   /** Days of the week with no sheet expected (0 = Sunday), so they are not reported as missing. Example: CLOSED_WEEKDAYS=0 */
   closedWeekdays: parseWeekdays(process.env.CLOSED_WEEKDAYS),
   /** The morning email lists missing and long-waiting sheets. DAILY_DIGEST=false turns it off; DIGEST_HOUR is the Manila hour (0-23) it goes out from. */
