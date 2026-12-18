@@ -14,6 +14,10 @@ describe("liquidation summary", () => {
     expect(q).toMatchObject({ given: 50000, sukli: 10000, spent: 40000, text: "" });
     expect(q.items).toEqual([{ label: "Fare", cents: 40000 }]);
   });
+  it("an overspend counts as spent and as owed to the person", () => {
+    const q = liquidationOf({ amount: "1000.00", returnedAmount: "0.00", returnNote: "Fuel 1500.00", owed: "500.00" });
+    expect(q).toMatchObject({ given: 100000, sukli: 0, owed: 50000, spent: 150000 });
+  });
   it("a Pending expense shows what was saved so far, not a final sukli", () => {
     const q = accountedFor({ amount: "870.00", status: "PENDING", returnedAmount: "0.00", returnedExcess: "200.00", liquidatedAmount: "500.00", returnNote: "Fare 300.00 · Waiting fee 200.00" });
     expect(q).toMatchObject({ given: 87000, spent: 50000, sukli: 20000 });

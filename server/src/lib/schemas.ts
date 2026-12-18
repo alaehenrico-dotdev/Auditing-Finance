@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PAYOUT_SOURCES } from "./reimbursement.js";
 
 /** "1,234.50" -> "1234.50". Whole pesos or up to two decimals; never negative. */
 const amount = z
@@ -107,6 +108,8 @@ export const settleBody = z.object({
   reason: z.string().trim().max(1000).default(""),
   /** Sukli: how much of the money the person gave back. */
   returned: amount.default("0"),
+  /** What the person spent beyond what was given; the company owes it back. Needs remarks. */
+  overspent: amount.default("0"),
   /** Remarks typed while liquidating. */
   remarks: text(191).default(""),
   /** Required when nothing was returned. */
@@ -148,7 +151,13 @@ const passcode = z.string().min(4, "The passcode needs at least 4 characters.").
 const positive = amount.refine((v) => Number(v) > 0, "Enter an amount above zero.");
 
 /** Take cash out of a sheet's expected Money Remit. The shared passcode is what authorises it. */
-export const withdrawBody = z.object({ amount: positive, reason: text(191).min(3, "Say what the money is for."), passcode: z.string().min(1, "Enter the passcode.") });
+export const withdrawBody = z.object({
+  amount: positive, reason: text(191).min(3, "Say what the money is for."), passcode: z.string().min(1, "Enter the passcode."),
+  /** Set when the payout pays back an expense the person overspent. */
+  expenseLineId: z.number().int().positive().optional(),
+  /** Where the money comes from: the drawer (cash off the sheet) or another way that only records the payout. */
+  source: z.enum(PAYOUT_SOURCES).default("DRAWER"),
+}).refine((b) => b.source === "DRAWER" || b.expenseLineId !== undefined, { message: "Choose the expense this pays back." });
 export const voidWithdrawalBody = z.object({ reason: text(191).min(3, "Say why it is being cancelled."), passcode: z.string().min(1, "Enter the passcode.") });
 
 /** Set or change the shared passcode. Allowed with the current passcode, or (admin) with their own account password. */

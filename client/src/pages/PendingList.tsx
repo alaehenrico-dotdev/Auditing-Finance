@@ -30,12 +30,12 @@ export function PendingList({ base, canSettle }: { base: string; canSettle: bool
   const lines = list.data?.lines ?? null;
 
   const [settling, setSettling] = useState<PendingExpense | null>(null);
-  const done = async (l: PendingExpense, returned: string, note: string, slip: string, remarks: string) => {
+  const done = async (l: PendingExpense, returned: string, note: string, slip: string, remarks: string, overspent: string) => {
     setSettling(null);
     setBusyId(l.id);
     setError("");
     try {
-      await api.settle(l.reportId, l.id, { done: true, returned, note, slip, remarks });
+      await api.settle(l.reportId, l.id, { done: true, returned, overspent, note, slip, remarks });
       clearSettleDraft(l.id);
       list.reload();
     } catch (e) {
@@ -62,7 +62,7 @@ export function PendingList({ base, canSettle }: { base: string; canSettle: bool
     <section className="card">
       <h2>Pending expenses <small>waiting for the person to remit</small></h2>
       {(error || list.error) && <p className="form-error" role="alert">{error || list.error}</p>}
-      {settling && <SettleDialog name={settling.name} amount={settling.amount} reportId={settling.reportId} lineId={settling.id} onCancel={() => setSettling(null)} defaultSlip={settling.receiptNo} onConfirm={(r, n, s, rm) => done(settling, r, n, s, rm)} savedNote={settling.note} savedRemarks={settling.remarks} onSaveProgress={(spent, note, remarks) => saveProgress(settling, spent, note, remarks)} />}
+      {settling && <SettleDialog name={settling.name} amount={settling.amount} reportId={settling.reportId} lineId={settling.id} onCancel={() => setSettling(null)} defaultSlip={settling.receiptNo} onConfirm={(r, n, s, rm, o) => done(settling, r, n, s, rm, o)} savedNote={settling.note} savedRemarks={settling.remarks} onSaveProgress={(spent, note, remarks) => saveProgress(settling, spent, note, remarks)} />}
       {lines === null ? (
         <ListSkeleton rows={5} />
       ) : lines.length === 0 ? (

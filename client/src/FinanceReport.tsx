@@ -342,13 +342,18 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     <button className="mini done-btn" disabled={!r.id || dirty || busy} title={!r.id || dirty ? "Saving first…" : canConfirmInc(r) ? "Confirm this sale and freeze it" : "The slip is back: count the money"} onClick={() => setDoneInc(i)}><BgIcon name="check" size={44} /><Icon name="check" />Mark done</button>
   ) : null);
   const [summary, setSummary] = useState<number | null>(null);
-  const apply = async (line: ExpenseLine, input: SettleInput) => {
+  const apply = async (line: ExpenseLine, input: SettleInput, payback?: { source: string; passcode: string }) => {
     if (!line.id || !onSettle) return;
     setSettling(null);
     const updated = await onSettle(line.id, input);
     if (updated && input.done) clearSettleDraft(line.id); // the typed liquidation is kept until the line is really Done
     slips.reload(); // a slip was just used or freed
-    if (updated) setExpenses((prev) => prev.map((r) => (r.id === updated.id ? { ...r, status: updated.status, returnedAmount: updated.returnedAmount, liquidatedAmount: updated.liquidatedAmount, returnedExcess: updated.returnedExcess, returnNote: updated.returnNote, liquidationRemarks: updated.liquidationRemarks, settledAt: updated.settledAt, settledBy: updated.settledBy, slip: updated.slip, proofs: updated.proofs } : r)));
+    // The person chose to pay the overspend back right away: the line is Done now, so record the payout against it.
+    if (updated && input.done && payback && onWithdraw && toCents(input.overspent ?? "0") > 0) {
+      const problem = await onWithdraw({ amount: input.overspent!, reason: `Reimbursement: ${line.name.trim() || "expense"}`.slice(0, 191), passcode: payback.passcode, expenseLineId: line.id, source: payback.source });
+      if (problem) void dialog.alert({ title: "Marked Done, not paid back yet", message: `${problem} The ₱ ${formatPeso(toCents(input.overspent!))} is still owed. Pay it from "Owed to people" below.`, icon: "x" });
+    }
+    if (updated) setExpenses((prev) => prev.map((r) => (r.id === updated.id ? { ...r, status: updated.status, returnedAmount: updated.returnedAmount, liquidatedAmount: updated.liquidatedAmount, owed: updated.owed, returnedExcess: updated.returnedExcess, returnNote: updated.returnNote, liquidationRemarks: updated.liquidationRemarks, settledAt: updated.settledAt, settledBy: updated.settledBy, slip: updated.slip, proofs: updated.proofs } : r)));
   };
   /** Done opens the sukli dialog; putting a line back needs a reason. */
   const settle = async (i: number, done: boolean) => {
@@ -808,7 +813,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
                   <button type="button" className="rem-toggle" aria-expanded={open} onClick={() => setRemOpen((m) => ({ ...m, [i]: !open }))}>
                     <span className="hist-top"><strong>{l.name.trim() || "(no name)"}</strong><b title="Sukli returned">{q.sukli === 0 ? "-" : money(q.sukli)}</b><span className={`rem-chev ${open ? "open" : ""}`} aria-hidden="true">▾</span></span>
                   </button>
-                  <span className="liq-line"><span>Given <strong>{money(q.given)}</strong></span><span>Spent <strong>{money(q.spent)}</strong></span><span>Sukli <strong>{money(q.sukli)}</strong></span></span>
+                  <span className="liq-line"><span>Given <strong>{money(q.given)}</strong></span><span>Spent <strong>{money(q.spent)}</strong></span><span>Sukli <strong>{money(q.sukli)}</strong></span>{q.owed > 0 && <span className="owed-tag">Reimburse <strong>{money(q.owed)}</strong></span>}</span>
                   {open && <>
                   {q.items.length > 0 && <ul className="liq-spent">{q.items.map((it, k) => <li key={k}><span>{it.label}</span><b>{money(it.cents)}</b></li>)}</ul>}
                   {q.text && <span className="muted small">{q.text}</span>}
@@ -928,7 +933,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     <div className="fr">
       {summary !== null && expenses[summary] && <LiquidationDialog line={expenses[summary]} date={expenses[summary].date || report.reportDate} onClose={() => setSummary(null)} />}
       {settling !== null && onSettle && (
-        <SettleDialog name={expenses[settling].name} amount={expenses[settling].amount} busy={busy} onCancel={() => setSettling(null)} defaultSlip={expenses[settling].receiptNo} reportId={report.id} lineId={expenses[settling].id!} proofs={expenses[settling].proofs ?? []} onProofs={(p) => setExpenses((prev) => prev.map((r) => (r.id === expenses[settling].id ? { ...r, proofs: p } : r)))} onConfirm={(returned, note, slip, remarks) => apply(expenses[settling], { done: true, returned, note, slip, remarks })} />
+        <SettleDialog name={expenses[settling].name} amount={expenses[settling].amount} busy={busy} onCancel={() => setSettling(null)} defaultSlip={expenses[settling].receiptNo} reportId={report.id} lineId={expenses[settling].id!} proofs={expenses[settling].proofs ?? []} onProofs={(p) => setExpenses((prev) => prev.map((r) => (r.id === expenses[settling].id ? { ...r, proofs: p } : r)))} payFrom={onWithdraw ? { maxCents: toCents(report.totals.moneyRemit) } : undefined} onConfirm={(returned, note, slip, remarks, overspent, payback) => apply(expenses[settling], { done: true, returned, overspent, note, slip, remarks }, payback)} />
       )}
 
       {/* ---------- One panel: back link and Checks on top, the sheet actions below (screen only) ---------- */}

@@ -1,6 +1,6 @@
 import { overdueBefore } from "./lib/overdue";
 import { browserSave } from "./lib/pcCopy";
-import type { FlowReport, AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, PendingPage, SlipPage, ProofRef, BackupFile, BackupStatus, StorageUsage, RestoreResult, AuditEntry, AuditFacets, ExportEntry, FormPrintPage, DeviceSession } from "./types";
+import type { FlowReport, AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, OwedPage, ReimbursementPage, PendingPage, SlipPage, ProofRef, BackupFile, BackupStatus, StorageUsage, RestoreResult, AuditEntry, AuditFacets, ExportEntry, FormPrintPage, DeviceSession } from "./types";
 
 import type { SlipKind } from "./lib/slips";
 
@@ -96,7 +96,7 @@ export const api = {
   },
   open: (date: string) => request<{ report: ReportDto; created: boolean }>("POST", "/reports", { date }),
   get: (id: number) => request<{ report: ReportDto }>("GET", `/reports/${id}`),
-  removeEmpty: (id: number) => request<{ ok: true }>("DELETE", `/reports/${id}`),
+  removeEmpty: (id: number, withExpenses = false) => request<{ ok: true }>("DELETE", `/reports/${id}${withExpenses ? "?expenses=1" : ""}`),
   save: (id: number, p: SavePayload) => request<{ report: ReportDto }>("PUT", `/reports/${id}`, p),
   publish: (id: number) => request<{ report: ReportDto }>("POST", `/reports/${id}/publish`),
   approve: (id: number, received?: string) => request<{ report: ReportDto }>("POST", `/reports/${id}/approve`, received === undefined ? {} : { received }),
@@ -113,6 +113,7 @@ export const api = {
     const form = new FormData();
     form.set("done", "true");
     form.set("returned", input.returned ?? "0");
+    form.set("overspent", input.overspent ?? "0");
     form.set("note", input.note ?? "");
     form.set("slip", input.slip ?? "");
     form.set("remarks", input.remarks ?? "");
@@ -120,7 +121,9 @@ export const api = {
     return request<{ line: ExpenseLine }>("POST", path, form);
   },
   incomeDone: (reportId: number, lineId: number, b: { amount: string; note: string }) => request<{ line: IncomeLine }>("POST", `/reports/${reportId}/incomes/${lineId}/done`, b),
-  withdraw: (reportId: number, b: { amount: string; reason: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/withdrawals`, b),
+  owed: () => request<OwedPage>("GET", "/reports/owed/expenses"),
+  reimbursements: (status: string, q: string, offset = 0, limit = 10) => request<ReimbursementPage>("GET", `/reports/owed/history?status=${status}&q=${encodeURIComponent(q)}&offset=${offset}&limit=${limit}`),
+  withdraw: (reportId: number, b: { amount: string; reason: string; passcode: string; expenseLineId?: number; source?: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/withdrawals`, b),
   addCashIn: (reportId: number, b: { name: string; note: string; amount: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/cash-ins`, b),
   voidWithdrawal: (reportId: number, id: number, b: { reason: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/withdrawals/${id}/void`, b),
   notifyGet: () => request<{ email: string; smtp: boolean }>("GET", "/notify"),

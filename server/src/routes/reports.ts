@@ -14,6 +14,8 @@ import { removeFiles, writeProof } from "../lib/proofStore.js";
 import { formatSlip, parseSlipNumber } from "../lib/slipNumber.js";
 import { adjustProblem, decideStarting, previousSheet, startingAudit, startingFor, type StartingChoice } from "../lib/cashCarry.js";
 import { notifySheetSubmitted } from "../lib/mailer.js";
+import { removeExpenseLines } from "../lib/expenseRemoval.js";
+import { overspendProblem } from "../lib/reimbursement.js";
 import { dateRange, sheetSearch } from "../lib/sheetSearch.js";
 import { varianceNote } from "../lib/variance.js";
 import { approveBody, cashInBody, createBody, incomeDoneBody, dropBlankLines, isRealDate, liquidateBody, publishProblems, reasonBody, saveBody, settleBody, type SaveBody } from "../lib/schemas.js";
@@ -82,12 +84,8 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, userId:
   const dayOf = (d?: string) => (d ? toDate(d) : sheet.reportDate);
   const existing = await tx.expenseLine.findMany({ where: { reportId } });
   const plan = planExpenseSave(existing, b.expenses);
-  if (plan.deleteIds.length && (await tx.proofFile.count({ where: { expenseLineId: { in: plan.deleteIds } } })) > 0) {
-    throw new LineError("A line with attached receipts cannot be removed.");
-  }
-  // A phone-upload link made for a line dies with it (it is only a short-lived key; the photos are ProofFile rows, checked above).
-  await tx.captureToken.deleteMany({ where: { expenseLineId: { in: plan.deleteIds } } });
-  await tx.expenseLine.deleteMany({ where: { id: { in: plan.deleteIds } } });
+  // A Pending expense removed from the sheet takes its receipts with it (a wrong encode); the files are unlinked once the transaction commits.
+  const staleFiles = await removeExpenseLines(tx, userId, reportId, existing.filter((l) => plan.deleteIds.includes(l.id)));
   // Park the survivors out of the way first: lineNo is unique per sheet, so renumbering
   // them one by one could otherwise collide with a line that has not moved yet.
   await tx.expenseLine.updateMany({ where: { reportId }, data: { lineNo: { increment: 100000 } } });
@@ -132,7 +130,6 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, userId:
   // A sale removed together with its receipts (the wrong sale, or the wrong attachment): the encoder's choice is that the
   // receipts go with it. The rows are deleted inside this transaction and the files are unlinked once it has committed
   // (staleFiles). The audit log keeps what was removed: sale name, amount, and each file's name and checksum.
-  const staleFiles: string[] = [];
   if (incPlan.deleteIds.length) {
     const receipts = await tx.proofFile.findMany({ where: { incomeLineId: { in: incPlan.deleteIds } }, select: { id: true, incomeLineId: true, originalName: true, storedName: true, sha256: true } });
     if (receipts.length) {
@@ -169,7 +166,8 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, userId:
 
   // Sukli comes from the Done expense lines (frozen, so saving never changes it).
   const returned = await tx.expenseLine.findMany({ where: { reportId }, select: { returnedAmount: true } });
-  const withdrawals = await tx.withdrawal.findMany({ where: { reportId, voidedAt: null }, select: { amount: true } });
+  // Only cash out of the drawer counts; a payout made another way must not lower Money Remit.
+  const withdrawals = await tx.withdrawal.findMany({ where: { reportId, voidedAt: null, source: "DRAWER" }, select: { amount: true } });
   const t = computeReport({
     withdrawals,
     allowance: b.allowance,
@@ -416,9 +414,12 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
   const body = settleBody.safeParse(req.body);
   if (!body.success) return fail(res, 400, body.error.issues[0].message);
   const { done, reason, returned, note } = body.data;
+  const overspent = new Prisma.Decimal(body.data.overspent);
   // Parked: nothing new can be marked Done. Putting an old Done line back to Pending stays possible so none is stranded.
   if (done && !config.enableSettle) return fail(res, 403, "Marking an expense Done is switched off. Record the remit as a line in Pumasok na Pera.");
   if (done && new Prisma.Decimal(returned).gt(line.amount)) return fail(res, 400, `The returned sukli cannot be more than the ${line.amount.toFixed(2)} given.`);
+  const overspendIssue = done ? overspendProblem(returned, overspent, body.data.remarks) : null;
+  if (overspendIssue) return fail(res, 400, overspendIssue);
   if ((line.status === "DONE") === done) return fail(res, 409, done ? "This line is already marked Done." : "This line is already Pending.");
   if (!done && reason.length < 3) return fail(res, 400, "Please give a reason for putting it back to Pending.");
   if (!done && files.length) return fail(res, 400, "Receipts can only be attached when marking an expense done.");
@@ -454,12 +455,13 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
     }
     const updated = await prisma.$transaction(async (tx) => {
       await lockSheet(tx, r.id);
+      if (!done && (await tx.withdrawal.count({ where: { expenseLineId: line.id, voidedAt: null } })) > 0) throw new LineError("Cash was already paid back for this expense. Cancel that withdrawal first.");
       // The status in the filter means a double click (or two tabs) can only settle it once.
       const n = await tx.expenseLine.updateMany({
         where: { id: line.id, status: line.status },
         data: done
-          ? { status: "DONE", settledAt: new Date(), settledById: req.user!.id, returnedAmount: returned, liquidatedAmount: line.amount.minus(returned), returnedExcess: returned, returnNote: note || null, liquidationRemarks: body.data.remarks || null, slipId }
-          : { status: "PENDING", settledAt: null, settledById: null, returnedAmount: 0, liquidatedAmount: 0, returnedExcess: 0, returnNote: null, liquidationRemarks: null, progressAt: null, progressById: null, slipId: null },
+          ? { status: "DONE", settledAt: new Date(), settledById: req.user!.id, returnedAmount: returned, liquidatedAmount: line.amount.minus(returned).plus(overspent), owedAmount: overspent, returnedExcess: returned, returnNote: note || null, liquidationRemarks: body.data.remarks || null, slipId }
+          : { status: "PENDING", settledAt: null, settledById: null, returnedAmount: 0, liquidatedAmount: 0, owedAmount: 0, returnedExcess: 0, returnNote: null, liquidationRemarks: null, progressAt: null, progressById: null, slipId: null },
       });
       if (n.count !== 1) throw new LineError("Someone else just changed this line. Reload.");
       for (const p of stored) {
@@ -473,7 +475,7 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
       await audit(tx, req.user!.id, done ? "SETTLE" : "UNSETTLE", r.id, {
         lineNo: line.lineNo, name: line.name, amount: line.amount.toFixed(2),
         ...(done
-          ? { returned: new Prisma.Decimal(returned).toFixed(2), note, slip: formatSlip(slipId!), receipts: line.proofs.length + stored.length }
+          ? { returned: new Prisma.Decimal(returned).toFixed(2), ...(overspent.gt(0) ? { overspent: overspent.toFixed(2) } : {}), note, slip: formatSlip(slipId!), receipts: line.proofs.length + stored.length }
           : { reason, slipReleased: line.slipId ? formatSlip(line.slipId) : null }),
       });
       // Sukli is part of the expected Money Remit, so the sheet's stored figures follow it.
@@ -542,21 +544,32 @@ reportsRouter.delete("/:id", requireRole("ENCODER"), wrap(async (req, res) => {
   const r = await loadVisible(req, res);
   if (!r) return;
   if (r.status !== "DRAFT") return fail(res, 409, "Only a draft sheet can be removed.");
+  const withExpenses = req.query.expenses === "1";
+  let staleFiles: string[] = [];
   try {
     await prisma.$transaction(async (tx) => {
+      let dropped = 0;
+      if (withExpenses) {
+        // The encoder confirmed: expenses (even Done ones) go with the draft, freeing their slips; receipts are deleted like for a removed line.
+        const lines = await tx.expenseLine.findMany({ where: { reportId: r.id }, select: { id: true, name: true, amount: true } });
+        staleFiles = await removeExpenseLines(tx, req.user!.id, r.id, lines);
+        dropped = lines.length;
+      }
       const [expenses, incomes, deposits, withdrawals] = await Promise.all([
         tx.expenseLine.count({ where: { reportId: r.id } }), tx.incomeLine.count({ where: { reportId: r.id } }),
         tx.cashInLine.count({ where: { reportId: r.id } }), tx.withdrawal.count({ where: { reportId: r.id } }),
       ]);
       if (expenses + incomes + deposits + withdrawals > 0) throw new NotEmpty();
-      await audit(tx, req.user!.id, "DELETE_EMPTY", r.id, { date: r.reportDate.toISOString().slice(0, 10) });
+      await audit(tx, req.user!.id, "DELETE_EMPTY", r.id, { date: r.reportDate.toISOString().slice(0, 10), ...(dropped ? { removedExpenses: dropped } : {}) });
       await tx.report.delete({ where: { id: r.id } });
     });
   } catch (e) {
     // P2003: a line was added at the same moment, so the foreign key refused the delete.
+    if (e instanceof LineError) return fail(res, e.status, e.message);
     if (e instanceof NotEmpty || (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2003")) return fail(res, 409, "This sheet has entries on it, so it cannot be removed.");
     throw e;
   }
+  await removeFiles(staleFiles);
   res.json({ ok: true });
 }));
 

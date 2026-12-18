@@ -31,7 +31,7 @@ export function LiquidationDialog({ line, date, onClose }: { line: ExpenseLine; 
         </div>
         <p className="liq-who"><strong>{line.name.trim() || "(no name)"}</strong>{(line.slip?.number || line.receiptNo) && <span className="slip-tag">{line.slip?.number ?? line.receiptNo}</span>}</p>
         <p className="muted small">{CATEGORY_LABEL[line.category]} · {when}{line.settledAt ? ` · Done ${new Date(line.settledAt).toLocaleString("en-PH")}${line.settledBy ? ` by ${line.settledBy.name}` : ""}` : ""}</p>
-        <div className="liq-sum"><span>Given <strong>{money(q.given)}</strong></span><span>Spent <strong>{money(q.spent)}</strong></span><span>Sukli returned <strong>{money(q.sukli)}</strong></span></div>
+        <div className="liq-sum"><span>Given <strong>{money(q.given)}</strong></span><span>Spent <strong>{money(q.spent)}</strong></span><span>{q.owed > 0 ? "To be paid back" : "Sukli returned"} <strong>{money(q.owed > 0 ? q.owed : q.sukli)}</strong></span></div>
         {q.items.length > 0 && (
           <>
             <h3 className="liq-h">What was spent</h3>

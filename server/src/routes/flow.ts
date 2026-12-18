@@ -33,7 +33,7 @@ flowRouter.get("/", wrap(async (req, res) => {
       totalBenta: true, nonCashBenta: true, publishedAt: true, approvedAt: true, approvedById: true,
       preparedBy: { select: { name: true } }, approvedBy: { select: { name: true } },
       cashIns: { orderBy: { lineNo: "asc" }, select: { source: true, amount: true, addedAt: true, addedBy: { select: { name: true } } } },
-      withdrawals: { orderBy: { id: "asc" }, select: { amount: true, reason: true, createdAt: true, voidedAt: true, voidReason: true, createdBy: { select: { name: true } } } },
+      withdrawals: { where: { source: "DRAWER" }, orderBy: { id: "asc" }, select: { amount: true, reason: true, createdAt: true, voidedAt: true, voidReason: true, createdBy: { select: { name: true } } } },
       expenses: { where: { status: "PENDING" }, select: { amount: true } },
     },
   });

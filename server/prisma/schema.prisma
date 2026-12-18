@@ -167,6 +167,9 @@ model ExpenseLine {
   progressBy         User?           @relation("ProgressBy", fields: [progressById], references: [id], onDelete: Restrict)
   /// Required when nothing was returned.
   returnNote         String?
+  /// The extra the person spent beyond what was given, set when the line is marked Done. The company owes it; it is paid back through withdrawals that point at this line.
+  owedAmount         Decimal         @default(0) @db.Decimal(12, 2)
+  reimbursements     Withdrawal[]    @relation("ReimbursedExpense")
   /// The cash advance slip this money was released against; set when marked Done, freed again on Undo. A slip is used once.
   slipId             Int?            @unique
   slip               Slip?           @relation(fields: [slipId], references: [id], onDelete: Restrict)
@@ -342,11 +345,17 @@ model Withdrawal {
   voidedAt    DateTime?
   voidedById  Int?
   voidReason  String?   @db.VarChar(191)
+  /// DRAWER = cash out of the sheet's Money Remit (every plain withdrawal). BANK, GCASH, PAYROLL and OTHER only record a reimbursement paid another way: no cash leaves the sheet.
+  source      String    @default("DRAWER") @db.VarChar(20)
+  /// Set when the payout paid back an expense the person overspent.
+  expenseLineId Int?
+  expenseLine ExpenseLine? @relation("ReimbursedExpense", fields: [expenseLineId], references: [id], onDelete: Restrict)
   report      Report    @relation(fields: [reportId], references: [id], onDelete: Restrict)
   createdBy   User      @relation("WithdrawalCreator", fields: [createdById], references: [id], onDelete: Restrict)
   voidedBy    User?     @relation("WithdrawalVoider", fields: [voidedById], references: [id], onDelete: Restrict)
 
   @@index([reportId])
+  @@index([expenseLineId])
 }
 
 /// Small system settings. The withdraw passcode lives here as a bcrypt hash, never in plain text.
