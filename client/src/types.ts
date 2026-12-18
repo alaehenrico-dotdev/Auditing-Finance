@@ -25,6 +25,8 @@ export interface ExpenseLine {
   liquidatedAmount: string;
   /** Excess cash handed back: before the line is Done, and the sukli once it is. */
   returnedExcess: string;
+  /** What the person spent beyond what was given; the company owes it (set when the line is Done). */
+  owed?: string;
   returnNote: string;
   /** Remarks typed while liquidating. */
   liquidationRemarks: string;
@@ -99,12 +101,14 @@ export interface CashInLine {
 
 export interface Totals { totalBenta: string; cashBenta: string; nonCashBenta: string; totalGastos: string; cashIn: string; moneyRemit: string; totalRemitted: string; totalWithdrawn: string }
 /** Cash taken out of a sheet's expected Money Remit with the passcode. A cancelled one stays on record. */
-export interface Withdrawal { id: number; amount: string; reason: string; by: { id: number; name: string; role: Role }; at: string; voidedAt: string | null; voidedBy: { id: number; name: string } | null; voidReason: string }
+export interface Withdrawal { id: number; amount: string; reason: string; by: { id: number; name: string; role: Role }; at: string; voidedAt: string | null; voidedBy: { id: number; name: string } | null; voidReason: string; /** Set when the cash paid back an overspent expense. */ forExpense?: string | null }
 /** What the encoder says when marking an expense Done or putting it back. */
 export interface SettleInput {
   done: boolean;
   reason?: string;
   returned?: string;
+  /** What the person spent beyond what was given. Needs remarks. */
+  overspent?: string;
   note?: string;
   remarks?: string;
   /** Slip number from the printed cash advance slip (required when done). */
@@ -212,6 +216,10 @@ export interface ReportPage {
   approvedRemit: string;
   returned: { id: number; reportDate: string }[];
 }
+
+/** An expense where the person spent more than they were given and is not yet paid back in full. */
+export interface OwedLine { id: number; reportId: number; reportDate: string; name: string; owed: string; paid: string; balance: string }
+export interface OwedPage { lines: OwedLine[]; total: number; totalOwed: string }
 
 export interface PendingPage { lines: PendingExpense[]; total: number; totalAmount: string; /** How many are past the liquidation deadline. */ overdue: number }
 

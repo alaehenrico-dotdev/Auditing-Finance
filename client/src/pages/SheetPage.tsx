@@ -207,7 +207,7 @@ export function SheetPage() {
   };
   // An approved sheet is final except the latest one, where cash can still be withdrawn or deposited.
   const canWithdraw = !!report && (report.status !== "APPROVED" || report.canAdjust);
-  const onWithdraw = canWithdraw ? (v: { amount: string; reason: string; passcode: string }) => withdrawalCall(() => api.withdraw(report!.id, v), "Withdrawal recorded.") : undefined;
+  const onWithdraw = canWithdraw ? (v: { amount: string; reason: string; passcode: string; expenseLineId?: number }) => withdrawalCall(() => api.withdraw(report!.id, v), "Withdrawal recorded.") : undefined;
   // Only the admin adds a deposit: while the sheet waits for approval, or on the latest approved sheet.
   const onCashIn = isAdmin && (report?.status === "PUBLISHED" || report?.canAdjust) ? (v: { name: string; note: string; amount: string; passcode: string }) => withdrawalCall(() => api.addCashIn(report.id, v), "Deposit added.") : undefined;
   const onVoidWithdrawal = canWithdraw ? (id: number, v: { amount: string; reason: string; passcode: string }) => withdrawalCall(() => api.voidWithdrawal(report!.id, id, { reason: v.reason, passcode: v.passcode }), "Withdrawal cancelled.") : undefined;

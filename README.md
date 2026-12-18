@@ -54,6 +54,9 @@ Encoder or admin can take cash out of a sheet's expected Money Remit (any sheet 
 Money Remit. It needs the shared passcode, set in **Settings** (nobody can withdraw until one is set; an admin who forgot it can reset it there with their account password). A withdrawal records who, what for and
 when; it is never deleted, only cancelled with a reason (also with the passcode).
 
+## Overspend and paying back
+When an expense is marked Done and more was spent than was given, the dialog shows **To be paid back to you** and asks for a reason in Remarks (a receipt is already required). The extra is stored on the line (`ExpenseLine.owedAmount`); it moves no cash and does not change Money Remit. It shows under **Owed to people** in the Withdraw panel of any sheet where withdrawals are allowed. **Pay back** there opens the Withdraw dialog with the amount and reason filled in; it is an ordinary passcode withdrawal on that sheet (so Money Remit drops through `expectedRemit`) that also records which expense it pays back. What is still owed is calculated: owed minus the payouts that were not cancelled, so cancelling a payout puts the amount back. An expense with a payout cannot be put back to Pending until the payout is cancelled. Paying outside the drawer (bank transfer, payroll) is not recorded yet.
+
 ## Backups
 
 **Settings > Backups.** One `.zip` holds `database.json`, a readable `database.sql` and every receipt file (`uploads/`).

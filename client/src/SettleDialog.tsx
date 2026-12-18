@@ -31,7 +31,8 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
   /** What the encoder already typed in the sheet's Slip # column; offered here so it is not typed twice. */
   defaultSlip?: string;
   onCancel: () => void;
-  onConfirm: (returned: string, note: string, slip: string, remarks: string) => void;
+  /** `overspent` is what they spent beyond what was given (0.00 when nothing); the company owes it back. */
+  onConfirm: (returned: string, note: string, slip: string, remarks: string, overspent: string) => void;
   /** Saves the amount spent so far (not yet Done), so the Pending list shows the remaining balance. */
   onSaveProgress?: (spent: string, note: string, remarks: string) => void;
   /** Remarks saved earlier. */
@@ -61,6 +62,8 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
   const note = filled.map((it) => `${it.label.trim() || "Item"} ${(toCents(it.amount) / 100).toFixed(2)}`).join(" · ");
   const back = Math.max(0, given - used);
   const returned = (back / 100).toFixed(2);
+  const over = Math.max(0, used - given);
+  const overspent = (over / 100).toFixed(2);
   // The list says whether the slip is really an unused one; if it could not be loaded (offline) the server decides.
   const sState = slipState(slip, available?.set ?? null);
   const slipProblem = sState === "ok" || sState === "unknown" ? (slip.trim() === "" ? "No unused slip left. Generate more on the Slips page." : "") : sState === "empty" ? "No unused slip left. Generate more on the Slips page." : SLIP_STATE_TEXT[sState];
@@ -69,7 +72,7 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
     : filled.some((it) => it.label.trim() === "") ? "Give each amount a name, for example Fare."
     : filled.length === 0 || used === 0 ? "Add what was spent, for example Fare - 50."
     : note.length > 191 ? "Too many or too long items to save. Shorten the names."
-    : used > given ? "The amount spent cannot be more than what was given."
+    : over > 0 && remarks.trim().length < 3 ? "You spent more than was given. Say why in Remarks, so it can be paid back."
     : received < 1 ? "Scan the QR code and take a photo of the receipt."
     : "";
 
@@ -104,12 +107,14 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
         </div>
         <dl className="liq-tally" aria-live="polite">
           <div><dt>Given</dt><dd>₱ {formatPeso(given)}</dd></div>
-          <div><dt>Spent</dt><dd>₱ {formatPeso(Math.min(used, given))}</dd></div>
-          <div className="total"><dt>Sukli to return</dt><dd>₱ {formatPeso(back)}</dd></div>
+          <div><dt>Spent</dt><dd>₱ {formatPeso(used)}</dd></div>
+          {over > 0
+            ? <div className="total owed"><dt>To be paid back to you</dt><dd>₱ {formatPeso(over)}</dd></div>
+            : <div className="total"><dt>Sukli to return</dt><dd>₱ {formatPeso(back)}</dd></div>}
         </dl>
 
         <div className="field">
-          <span>Remarks (optional)</span>
+          <span>{over > 0 ? "Remarks (required: why more was spent)" : "Remarks (optional)"}</span>
           <input maxLength={191} value={remarks} onChange={(e) => setRemarks(e.target.value)} aria-label="Remarks" />
         </div>
 
@@ -121,7 +126,7 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
 
         {problem && (touched || filled.length > 0) ? <p className="form-error">{problem}</p> : null}
         <div className="review-actions">
-          <button disabled={busy || !!problem} aria-busy={busy} onClick={() => onConfirm(returned, note, slip.trim(), remarks.trim())}><BgIcon name="check" size={44} />{busy ? <Spinner /> : <Icon name="check" />}Mark done</button>
+          <button disabled={busy || !!problem} aria-busy={busy} onClick={() => onConfirm(returned, note, slip.trim(), remarks.trim(), overspent)}><BgIcon name="check" size={44} />{busy ? <Spinner /> : <Icon name="check" />}Mark done</button>
           {onSaveProgress && <button className="ghost dark" disabled={busy || used > given} onClick={() => onSaveProgress((used / 100).toFixed(2), note, remarks.trim())}>Save progress</button>}
           <button className="ghost dark" onClick={onCancel}><Icon name="x" />Cancel</button>
         </div>

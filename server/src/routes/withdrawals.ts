@@ -7,6 +7,7 @@ import { adjustProblem } from "../lib/cashCarry.js";
 import { LineError } from "../lib/lineDiff.js";
 import { lockSheet } from "../lib/sheetLock.js";
 import { checkPasscode } from "../lib/passcode.js";
+import { owedBalance } from "../lib/reimbursement.js";
 import { voidWithdrawalBody, withdrawBody } from "../lib/schemas.js";
 import { canWithdraw } from "../lib/workflow.js";
 import { wrap } from "../middleware/auth.js";
@@ -55,6 +56,21 @@ async function handle(req: Request, res: Response, fn: (tx: Prisma.TransactionCl
   }
 }
 
+/**
+ * The overspent expense a withdrawal pays back, checked under a lock on that line so two payouts (on different sheets) cannot
+ * together pay more than is owed. The person must be allowed to see the expense's sheet, like everywhere else.
+ */
+async function owedLine(tx: Prisma.TransactionClient, id: number, user: { id: number; role: string }, amount: Prisma.Decimal) {
+  await tx.$queryRaw`SELECT id FROM ExpenseLine WHERE id = ${id} FOR UPDATE`;
+  const line = await tx.expenseLine.findUnique({ where: { id }, include: { report: { select: { status: true, preparedById: true } }, reimbursements: { select: { amount: true, voidedAt: true } } } });
+  const visible = line && (user.role === "ADMIN" ? line.report.status !== "DRAFT" : line.report.preparedById === user.id);
+  if (!line || !visible) throw new LineError("Expense not found.", 400);
+  const left = owedBalance(line.status === "DONE" ? line.owedAmount : 0, line.reimbursements);
+  if (left.lte(0)) throw new LineError("Nothing is owed for that expense.", 400);
+  if (amount.gt(left)) throw new LineError(`Only ₱ ${left.toFixed(2)} is still owed for that expense.`, 400);
+  return { id: line.id, lineNo: line.lineNo, name: line.name, left };
+}
+
 withdrawalsRouter.post("/:id/withdrawals", guessLimit, wrap(async (req, res) => {
   const body = withdrawBody.safeParse(req.body);
   if (!body.success) return fail(res, 400, body.error.issues[0]!.message);
@@ -64,10 +80,12 @@ withdrawalsRouter.post("/:id/withdrawals", guessLimit, wrap(async (req, res) => 
     const sheet = await tx.report.findUniqueOrThrow({ where: { id: sheetId }, select: { moneyRemit: true, totalWithdrawn: true, receivedCash: true } });
     const available = approved ? sheet.receivedCash ?? sheet.moneyRemit : sheet.moneyRemit;
     if (amount.gt(available)) throw new LineError(`You can withdraw at most ${approved ? "the cash received" : "the expected Money Remit"} (₱ ${available.toFixed(2)}).`, 400);
-    const w = await tx.withdrawal.create({ data: { reportId: sheetId, amount, reason: body.data.reason, createdById: req.user!.id } });
+    const paysBack = body.data.expenseLineId ? await owedLine(tx, body.data.expenseLineId, req.user!, amount) : null;
+    const w = await tx.withdrawal.create({ data: { reportId: sheetId, amount, reason: body.data.reason, createdById: req.user!.id, expenseLineId: paysBack?.id ?? null } });
     const after = sheet.moneyRemit.minus(amount);
     await tx.report.update({ where: { id: sheetId }, data: { totalWithdrawn: sheet.totalWithdrawn.plus(amount), moneyRemit: after, ...(approved && sheet.receivedCash ? { receivedCash: sheet.receivedCash.minus(amount) } : {}) } });
-    await audit(tx, req.user!.id, "WITHDRAW", sheetId, { withdrawalId: w.id, amount: amount.toFixed(2), reason: body.data.reason, moneyRemitAfter: after.toFixed(2), ...(approved ? { afterApproval: true } : {}) });
+    const reimbursement = paysBack ? { expenseLineId: paysBack.id, lineNo: paysBack.lineNo, name: paysBack.name, stillOwed: paysBack.left.minus(amount).toFixed(2) } : undefined;
+    await audit(tx, req.user!.id, "WITHDRAW", sheetId, { withdrawalId: w.id, amount: amount.toFixed(2), reason: body.data.reason, moneyRemitAfter: after.toFixed(2), ...(reimbursement ? { reimbursement } : {}), ...(approved ? { afterApproval: true } : {}) });
   });
   if (done) res.status(201).json({ ok: true });
 }));

@@ -928,7 +928,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     <div className="fr">
       {summary !== null && expenses[summary] && <LiquidationDialog line={expenses[summary]} date={expenses[summary].date || report.reportDate} onClose={() => setSummary(null)} />}
       {settling !== null && onSettle && (
-        <SettleDialog name={expenses[settling].name} amount={expenses[settling].amount} busy={busy} onCancel={() => setSettling(null)} defaultSlip={expenses[settling].receiptNo} reportId={report.id} lineId={expenses[settling].id!} proofs={expenses[settling].proofs ?? []} onProofs={(p) => setExpenses((prev) => prev.map((r) => (r.id === expenses[settling].id ? { ...r, proofs: p } : r)))} onConfirm={(returned, note, slip, remarks) => apply(expenses[settling], { done: true, returned, note, slip, remarks })} />
+        <SettleDialog name={expenses[settling].name} amount={expenses[settling].amount} busy={busy} onCancel={() => setSettling(null)} defaultSlip={expenses[settling].receiptNo} reportId={report.id} lineId={expenses[settling].id!} proofs={expenses[settling].proofs ?? []} onProofs={(p) => setExpenses((prev) => prev.map((r) => (r.id === expenses[settling].id ? { ...r, proofs: p } : r)))} onConfirm={(returned, note, slip, remarks, overspent) => apply(expenses[settling], { done: true, returned, overspent, note, slip, remarks })} />
       )}
 
       {/* ---------- One panel: back link and Checks on top, the sheet actions below (screen only) ---------- */}
