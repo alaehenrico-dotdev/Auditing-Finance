@@ -8,6 +8,7 @@ import { cleanAmount, formatPeso, toCents } from "./lib/money";
 import { formatSlip, SLIP_STATE_TEXT, slipState } from "./lib/slips";
 import { parseItems } from "./lib/liquidation";
 import { loadSettleDraft, saveSettleDraft } from "./lib/settleDraft";
+import { PAYOUT_SOURCE_LABEL } from "./lib/labels";
 import type { ProofRef } from "./types";
 
 const itemsFromNote = (note: string) => {
@@ -19,7 +20,7 @@ const itemsFromNote = (note: string) => {
  * Asked when an expense is marked Done: the cash advance slip the money was released against, how much sukli came back,
  * and a photo of the receipt, taken with a phone by scanning a QR code (where the money was spent).
  */
-export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = [], defaultSlip = "", onCancel, onConfirm, onSaveProgress, savedNote = "", savedRemarks = "", onProofs }: {
+export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = [], defaultSlip = "", onCancel, onConfirm, onSaveProgress, savedNote = "", savedRemarks = "", onProofs, payFrom }: {
   name: string;
   reportId: number;
   lineId: number;
@@ -32,7 +33,9 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
   defaultSlip?: string;
   onCancel: () => void;
   /** `overspent` is what they spent beyond what was given (0.00 when nothing); the company owes it back. */
-  onConfirm: (returned: string, note: string, slip: string, remarks: string, overspent: string) => void;
+  onConfirm: (returned: string, note: string, slip: string, remarks: string, overspent: string, payback?: { source: string; passcode: string }) => void;
+  /** Present when this person can record a payout: the cash in the drawer (expected Money Remit, in centavos), so an overspend can be paid back right away. */
+  payFrom?: { maxCents: number };
   /** Saves the amount spent so far (not yet Done), so the Pending list shows the remaining balance. */
   onSaveProgress?: (spent: string, note: string, remarks: string) => void;
   /** Remarks saved earlier. */
@@ -53,6 +56,9 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
   const [remarks, setRemarks] = useState(savedRemarks);
   const [received, setReceived] = useState(proofs.length);
   const touched = true;
+  // How an overspend is paid back: later (it waits in "Owed to people"), or now from the drawer or another way.
+  const [how, setHow] = useState("LATER");
+  const [passcode, setPasscode] = useState("");
 
   const given = toCents(amount);
   // Liquidation: what they report spending. The sukli is what is left of what they were given.
@@ -73,6 +79,8 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
     : filled.length === 0 || used === 0 ? "Add what was spent, for example Fare - 50."
     : note.length > 191 ? "Too many or too long items to save. Shorten the names."
     : over > 0 && remarks.trim().length < 3 ? "You spent more than was given. Say why in Remarks, so it can be paid back."
+    : over > 0 && how === "DRAWER" && over > (payFrom?.maxCents ?? 0) ? "There is not enough cash in the Money Remit for this. Pick another way or pay later."
+    : over > 0 && how !== "LATER" && passcode.length === 0 ? "Type the passcode to pay it back now."
     : received < 1 ? "Scan the QR code and take a photo of the receipt."
     : "";
 
@@ -112,6 +120,17 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
             ? <div className="total owed"><dt>To be paid back to you</dt><dd>₱ {formatPeso(over)}</dd></div>
             : <div className="total"><dt>Sukli to return</dt><dd>₱ {formatPeso(back)}</dd></div>}
         </dl>
+        {over > 0 && payFrom && (
+          <div className="field">
+            <span>Pay back the ₱ {formatPeso(over)} from</span>
+            <select value={how} onChange={(e) => setHow(e.target.value)} aria-label="Pay back from">
+              <option value="LATER">Later (it waits in Owed to people)</option>
+              {Object.entries(PAYOUT_SOURCE_LABEL).map(([id, label]) => <option key={id} value={id} disabled={id === "DRAWER" && payFrom.maxCents < over}>{id === "DRAWER" ? "Now: " : "Now, recorded only: "}{label}</option>)}
+            </select>
+            <small className="muted">{how === "DRAWER" ? "Taken off this sheet's expected Money Remit." : how === "LATER" ? "Nothing moves now." : "Only recorded; no cash comes off the sheet."}</small>
+            {how !== "LATER" && <input type="password" placeholder="Passcode" autoComplete="off" value={passcode} onChange={(e) => setPasscode(e.target.value)} aria-label="Passcode" />}
+          </div>
+        )}
 
         <div className="field">
           <span>{over > 0 ? "Remarks (required: why more was spent)" : "Remarks (optional)"}</span>
@@ -126,7 +145,7 @@ export function SettleDialog({ name, amount, busy, reportId, lineId, proofs = []
 
         {problem && (touched || filled.length > 0) ? <p className="form-error">{problem}</p> : null}
         <div className="review-actions">
-          <button disabled={busy || !!problem} aria-busy={busy} onClick={() => onConfirm(returned, note, slip.trim(), remarks.trim(), overspent)}><BgIcon name="check" size={44} />{busy ? <Spinner /> : <Icon name="check" />}Mark done</button>
+          <button disabled={busy || !!problem} aria-busy={busy} onClick={() => onConfirm(returned, note, slip.trim(), remarks.trim(), overspent, over > 0 && how !== "LATER" ? { source: how, passcode } : undefined)}><BgIcon name="check" size={44} />{busy ? <Spinner /> : <Icon name="check" />}Mark done</button>
           {onSaveProgress && <button className="ghost dark" disabled={busy || used > given} onClick={() => onSaveProgress((used / 100).toFixed(2), note, remarks.trim())}>Save progress</button>}
           <button className="ghost dark" onClick={onCancel}><Icon name="x" />Cancel</button>
         </div>
