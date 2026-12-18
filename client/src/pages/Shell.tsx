@@ -97,6 +97,7 @@ export function Shell({ role }: { role: Role }) {
         )}
         <div className="shell-user">
           {!onSheet && user.role === "ENCODER" && <NavLink to="/forms" className="slips-tab" aria-label="Forms"><BgIcon name="file" size={44} /><span className="lbl">Forms</span></NavLink>}
+          {!onSheet && user.role === "ENCODER" && <NavLink to="/reimbursements" className="slips-tab" aria-label="Reimbursements"><BgIcon name="wallet" size={44} /><span className="lbl">Reimburse</span></NavLink>}
           {!onSheet && <NavLink to={user.role === "ADMIN" ? "/admin/slips" : "/slips"} className="slips-tab" aria-label="Slips"><BgIcon name="slip" size={44} /><span className="lbl">Slips</span></NavLink>}
           <span>{user.name} <em>({user.role === "ADMIN" ? "Admin" : "Encoder"})</em></span>
           <ThemeToggle />

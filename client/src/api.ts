@@ -1,6 +1,6 @@
 import { overdueBefore } from "./lib/overdue";
 import { browserSave } from "./lib/pcCopy";
-import type { FlowReport, AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, OwedPage, PendingPage, SlipPage, ProofRef, BackupFile, BackupStatus, StorageUsage, RestoreResult, AuditEntry, AuditFacets, ExportEntry, FormPrintPage, DeviceSession } from "./types";
+import type { FlowReport, AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, OwedPage, ReimbursementPage, PendingPage, SlipPage, ProofRef, BackupFile, BackupStatus, StorageUsage, RestoreResult, AuditEntry, AuditFacets, ExportEntry, FormPrintPage, DeviceSession } from "./types";
 
 import type { SlipKind } from "./lib/slips";
 
@@ -122,6 +122,7 @@ export const api = {
   },
   incomeDone: (reportId: number, lineId: number, b: { amount: string; note: string }) => request<{ line: IncomeLine }>("POST", `/reports/${reportId}/incomes/${lineId}/done`, b),
   owed: () => request<OwedPage>("GET", "/reports/owed/expenses"),
+  reimbursements: (status: string, q: string, offset = 0, limit = 10) => request<ReimbursementPage>("GET", `/reports/owed/history?status=${status}&q=${encodeURIComponent(q)}&offset=${offset}&limit=${limit}`),
   withdraw: (reportId: number, b: { amount: string; reason: string; passcode: string; expenseLineId?: number; source?: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/withdrawals`, b),
   addCashIn: (reportId: number, b: { name: string; note: string; amount: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/cash-ins`, b),
   voidWithdrawal: (reportId: number, id: number, b: { reason: string; passcode: string }) => request<{ ok: true }>("POST", `/reports/${reportId}/withdrawals/${id}/void`, b),

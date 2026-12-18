@@ -14,6 +14,7 @@ import { Login } from "./pages/Login";
 import { Shell } from "./pages/Shell";
 import { SlipPrint } from "./pages/SlipPrint";
 import { Slips } from "./pages/Slips";
+import { Reimbursements } from "./pages/Reimbursements";
 import { Forms } from "./pages/Forms";
 import { FormPrint } from "./pages/FormPrint";
 import { MobileCapture } from "./pages/MobileCapture";
@@ -44,6 +45,7 @@ function AppRoutes() {
             <Route path="/reports/:id" element={<SheetPage />} />
             <Route path="/slips" element={<Slips canGenerate />} />
             <Route path="/forms" element={<Forms />} />
+            <Route path="/reimbursements" element={<Reimbursements />} />
           </Route>
           <Route element={<Shell role="ADMIN" />}>
             <Route path="/admin" element={<AdminHome />} />

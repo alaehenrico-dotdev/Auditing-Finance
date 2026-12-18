@@ -263,3 +263,7 @@ export interface BackupStatus {
 export interface RestoreResult { counts: Record<string, number>; safetyBackup: string; fromOlderVersion: string | null; restoredReceipts: number; missingReceipts: number }
 
 export interface DeviceSession { id: string; device: string; ip: string | null; createdAt: string; lastSeenAt: string; current: boolean }
+
+export interface ReimbursementPayout { id: number; amount: string; source: string; reason: string; by: string; at: string; voided: boolean; voidReason: string }
+export interface ReimbursementRow extends OwedLine { payouts: ReimbursementPayout[] }
+export interface ReimbursementPage { lines: ReimbursementRow[]; total: number; totalOwed: string; totalPaid: string }
