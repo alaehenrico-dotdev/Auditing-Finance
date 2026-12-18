@@ -544,21 +544,32 @@ reportsRouter.delete("/:id", requireRole("ENCODER"), wrap(async (req, res) => {
   const r = await loadVisible(req, res);
   if (!r) return;
   if (r.status !== "DRAFT") return fail(res, 409, "Only a draft sheet can be removed.");
+  const withExpenses = req.query.expenses === "1";
+  let staleFiles: string[] = [];
   try {
     await prisma.$transaction(async (tx) => {
+      let dropped = 0;
+      if (withExpenses) {
+        // The encoder confirmed: expenses (even Done ones) go with the draft, freeing their slips; receipts are deleted like for a removed line.
+        const lines = await tx.expenseLine.findMany({ where: { reportId: r.id }, select: { id: true, name: true, amount: true } });
+        staleFiles = await removeExpenseLines(tx, req.user!.id, r.id, lines);
+        dropped = lines.length;
+      }
       const [expenses, incomes, deposits, withdrawals] = await Promise.all([
         tx.expenseLine.count({ where: { reportId: r.id } }), tx.incomeLine.count({ where: { reportId: r.id } }),
         tx.cashInLine.count({ where: { reportId: r.id } }), tx.withdrawal.count({ where: { reportId: r.id } }),
       ]);
       if (expenses + incomes + deposits + withdrawals > 0) throw new NotEmpty();
-      await audit(tx, req.user!.id, "DELETE_EMPTY", r.id, { date: r.reportDate.toISOString().slice(0, 10) });
+      await audit(tx, req.user!.id, "DELETE_EMPTY", r.id, { date: r.reportDate.toISOString().slice(0, 10), ...(dropped ? { removedExpenses: dropped } : {}) });
       await tx.report.delete({ where: { id: r.id } });
     });
   } catch (e) {
     // P2003: a line was added at the same moment, so the foreign key refused the delete.
+    if (e instanceof LineError) return fail(res, e.status, e.message);
     if (e instanceof NotEmpty || (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2003")) return fail(res, 409, "This sheet has entries on it, so it cannot be removed.");
     throw e;
   }
+  await removeFiles(staleFiles);
   res.json({ ok: true });
 }));
 

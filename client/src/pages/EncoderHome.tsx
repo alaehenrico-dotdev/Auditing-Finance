@@ -81,15 +81,18 @@ export function EncoderHome() {
   };
 
   const remove = async (r: ReportSummary) => {
+    const hasExpenses = Number(r.totals.totalGastos) > 0;
     const ok = await dialog.confirm({
       title: "Remove this draft?",
-      message: `${longDate(r.reportDate)}. Only a draft with nothing on it can be removed. The removal is kept in the audit trail.`,
+      message: hasExpenses
+        ? `${longDate(r.reportDate)}. Its expenses and their receipt photos will be deleted and the slips freed. The removal is kept in the audit trail.`
+        : `${longDate(r.reportDate)}. Only a draft with nothing on it can be removed. The removal is kept in the audit trail.`,
       confirmLabel: "Remove", icon: "x",
     });
     if (!ok) return;
     setError("");
     try {
-      await api.removeEmpty(r.id);
+      await api.removeEmpty(r.id, hasExpenses);
       list.reload();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not remove the sheet.");
