@@ -345,7 +345,9 @@ model Withdrawal {
   voidedAt    DateTime?
   voidedById  Int?
   voidReason  String?   @db.VarChar(191)
-  /// Set when the cash paid back an expense the person overspent.
+  /// DRAWER = cash out of the sheet's Money Remit (every plain withdrawal). BANK, GCASH, PAYROLL and OTHER only record a reimbursement paid another way: no cash leaves the sheet.
+  source      String    @default("DRAWER") @db.VarChar(20)
+  /// Set when the payout paid back an expense the person overspent.
   expenseLineId Int?
   expenseLine ExpenseLine? @relation("ReimbursedExpense", fields: [expenseLineId], references: [id], onDelete: Restrict)
   report      Report    @relation(fields: [reportId], references: [id], onDelete: Restrict)

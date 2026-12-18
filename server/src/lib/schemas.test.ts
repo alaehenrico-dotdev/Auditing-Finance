@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBody, dropBlankLines, publishProblems, saveBody , cashInBody, periodPdfBody, periodRange } from "./schemas.js";
+import { createBody, dropBlankLines, publishProblems, saveBody , cashInBody, periodPdfBody, periodRange, withdrawBody } from "./schemas.js";
 
 const base = {
   otApproved: false,
@@ -117,5 +117,15 @@ describe("period range", () => {
   it("needs a Prepared by name for the PDF", () => {
     expect(periodPdfBody.safeParse({ from: "2026-12-07", to: "2026-12-13", preparedBy: "Ana" }).success).toBe(true);
     expect(periodPdfBody.safeParse({ from: "2026-12-07", to: "2026-12-13", preparedBy: "  " }).success).toBe(false);
+  });
+});
+
+describe("withdrawBody source", () => {
+  const base = { amount: "100.00", reason: "Reimbursement: Ana", passcode: "x" };
+  it("is the drawer unless said otherwise", () => expect(withdrawBody.parse(base).source).toBe("DRAWER"));
+  it("accepts another source only for an expense it pays back", () => {
+    expect(withdrawBody.safeParse({ ...base, source: "BANK" }).success).toBe(false);
+    expect(withdrawBody.safeParse({ ...base, source: "BANK", expenseLineId: 5 }).success).toBe(true);
+    expect(withdrawBody.safeParse({ ...base, source: "CHEQUE", expenseLineId: 5 }).success).toBe(false);
   });
 });

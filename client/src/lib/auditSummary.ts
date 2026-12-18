@@ -1,3 +1,4 @@
+import { PAYOUT_SOURCE_LABEL } from "./labels";
 import { formatPeso, toCents } from "./money";
 
 type D = Record<string, unknown>;
@@ -65,6 +66,10 @@ export function auditSummary(action: string, detail: unknown): string[] {
       add(`${peso(d.amount)} ${action === "WITHDRAW" ? "taken out of" : "put back into"} Money Remit`);
       add(str(d.reason) && `Reason: ${str(d.reason)}`);
       add(`Money Remit now ${peso(d.moneyRemitAfter)}`);
+      break;
+    case "PAYBACK": case "PAYBACK_VOID":
+      add(`${peso(d.amount)} ${action === "PAYBACK" ? "paid back" : "payout cancelled"} by ${PAYOUT_SOURCE_LABEL[str(d.source)] ?? (str(d.source) || "another way")}: no cash taken from the sheet`);
+      add(str(d.reason) && `Reason: ${str(d.reason)}`);
       break;
     case "CASH_IN":
       add(`${peso(d.amount)} from ${str(d.name) || "unknown"}${str(d.note) ? ` (${str(d.note)})` : ""} added to Money Remit`);

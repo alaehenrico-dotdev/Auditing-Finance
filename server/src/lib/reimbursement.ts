@@ -22,3 +22,8 @@ export function paidBack(withdrawals: { amount: Prisma.Decimal; voidedAt: Date |
 export function owedBalance(owed: Prisma.Decimal.Value, withdrawals: { amount: Prisma.Decimal; voidedAt: Date | null }[]): Prisma.Decimal {
   return Prisma.Decimal.max(D(0), D(owed).minus(paidBack(withdrawals)));
 }
+
+/** Where a payout comes from. DRAWER takes cash out of the sheet's Money Remit; the others are recorded against the expense and move no cash. */
+export const PAYOUT_SOURCES = ["DRAWER", "BANK", "GCASH", "PAYROLL", "OTHER"] as const;
+export type PayoutSource = (typeof PAYOUT_SOURCES)[number];
+export const isCashSource = (s: string) => s === "DRAWER";

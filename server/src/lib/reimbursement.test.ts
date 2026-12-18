@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { describe, expect, it } from "vitest";
-import { overspendProblem, owedBalance, paidBack } from "./reimbursement.js";
+import { isCashSource, overspendProblem, owedBalance, paidBack } from "./reimbursement.js";
 
 const D = (v: string) => new Prisma.Decimal(v);
 const pay = (amount: string, voided = false) => ({ amount: D(amount), voidedAt: voided ? new Date() : null });
@@ -23,4 +23,11 @@ describe("owedBalance", () => {
   it("gives a cancelled payout back to the balance", () => expect(owedBalance("500.00", [pay("500.00", true)]).toFixed(2)).toBe("500.00"));
   it("never goes below zero", () => expect(owedBalance("500.00", [pay("600.00")]).toFixed(2)).toBe("0.00"));
   it("is the full amount when nothing is paid", () => expect(owedBalance("0.10", []).toFixed(2)).toBe("0.10"));
+});
+
+describe("isCashSource", () => {
+  it("only the drawer takes cash off the sheet", () => {
+    expect(isCashSource("DRAWER")).toBe(true);
+    for (const s of ["BANK", "GCASH", "PAYROLL", "OTHER"]) expect(isCashSource(s)).toBe(false);
+  });
 });

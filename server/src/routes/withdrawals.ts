@@ -7,7 +7,7 @@ import { adjustProblem } from "../lib/cashCarry.js";
 import { LineError } from "../lib/lineDiff.js";
 import { lockSheet } from "../lib/sheetLock.js";
 import { checkPasscode } from "../lib/passcode.js";
-import { owedBalance } from "../lib/reimbursement.js";
+import { isCashSource, owedBalance } from "../lib/reimbursement.js";
 import { voidWithdrawalBody, withdrawBody } from "../lib/schemas.js";
 import { canWithdraw } from "../lib/workflow.js";
 import { wrap } from "../middleware/auth.js";
@@ -78,14 +78,16 @@ withdrawalsRouter.post("/:id/withdrawals", guessLimit, wrap(async (req, res) => 
   const amount = new Prisma.Decimal(body.data.amount);
   const done = await handle(req, res, async (tx, sheetId, approved) => {
     const sheet = await tx.report.findUniqueOrThrow({ where: { id: sheetId }, select: { moneyRemit: true, totalWithdrawn: true, receivedCash: true } });
+    const cash = isCashSource(body.data.source);
     const available = approved ? sheet.receivedCash ?? sheet.moneyRemit : sheet.moneyRemit;
-    if (amount.gt(available)) throw new LineError(`You can withdraw at most ${approved ? "the cash received" : "the expected Money Remit"} (₱ ${available.toFixed(2)}).`, 400);
+    if (cash && amount.gt(available)) throw new LineError(`You can withdraw at most ${approved ? "the cash received" : "the expected Money Remit"} (₱ ${available.toFixed(2)}).`, 400);
     const paysBack = body.data.expenseLineId ? await owedLine(tx, body.data.expenseLineId, req.user!, amount) : null;
-    const w = await tx.withdrawal.create({ data: { reportId: sheetId, amount, reason: body.data.reason, createdById: req.user!.id, expenseLineId: paysBack?.id ?? null } });
-    const after = sheet.moneyRemit.minus(amount);
-    await tx.report.update({ where: { id: sheetId }, data: { totalWithdrawn: sheet.totalWithdrawn.plus(amount), moneyRemit: after, ...(approved && sheet.receivedCash ? { receivedCash: sheet.receivedCash.minus(amount) } : {}) } });
+    const w = await tx.withdrawal.create({ data: { reportId: sheetId, amount, reason: body.data.reason, createdById: req.user!.id, expenseLineId: paysBack?.id ?? null, source: body.data.source } });
+    // Paid another way: recorded on the expense, but no cash leaves this sheet, so its figures stay as they are.
+    const after = cash ? sheet.moneyRemit.minus(amount) : sheet.moneyRemit;
+    if (cash) await tx.report.update({ where: { id: sheetId }, data: { totalWithdrawn: sheet.totalWithdrawn.plus(amount), moneyRemit: after, ...(approved && sheet.receivedCash ? { receivedCash: sheet.receivedCash.minus(amount) } : {}) } });
     const reimbursement = paysBack ? { expenseLineId: paysBack.id, lineNo: paysBack.lineNo, name: paysBack.name, stillOwed: paysBack.left.minus(amount).toFixed(2) } : undefined;
-    await audit(tx, req.user!.id, "WITHDRAW", sheetId, { withdrawalId: w.id, amount: amount.toFixed(2), reason: body.data.reason, moneyRemitAfter: after.toFixed(2), ...(reimbursement ? { reimbursement } : {}), ...(approved ? { afterApproval: true } : {}) });
+    await audit(tx, req.user!.id, cash ? "WITHDRAW" : "PAYBACK", sheetId, { withdrawalId: w.id, amount: amount.toFixed(2), reason: body.data.reason, source: body.data.source, ...(cash ? { moneyRemitAfter: after.toFixed(2) } : {}), ...(reimbursement ? { reimbursement } : {}), ...(approved ? { afterApproval: true } : {}) });
   });
   if (done) res.status(201).json({ ok: true });
 }));
@@ -102,9 +104,10 @@ withdrawalsRouter.post("/:id/withdrawals/:wid/void", guessLimit, wrap(async (req
     if (w.voidedAt) throw new LineError("That withdrawal was already cancelled.");
     const sheet = await tx.report.findUniqueOrThrow({ where: { id: sheetId }, select: { moneyRemit: true, totalWithdrawn: true, receivedCash: true } });
     await tx.withdrawal.update({ where: { id: wid }, data: { voidedAt: new Date(), voidedById: req.user!.id, voidReason: body.data.reason } });
-    const after = sheet.moneyRemit.plus(w.amount);
-    await tx.report.update({ where: { id: sheetId }, data: { totalWithdrawn: sheet.totalWithdrawn.minus(w.amount), moneyRemit: after, ...(approved && sheet.receivedCash ? { receivedCash: sheet.receivedCash.plus(w.amount) } : {}) } });
-    await audit(tx, req.user!.id, "WITHDRAW_VOID", sheetId, { withdrawalId: wid, amount: w.amount.toFixed(2), reason: body.data.reason, moneyRemitAfter: after.toFixed(2), ...(approved ? { afterApproval: true } : {}) });
+    const cash = isCashSource(w.source);
+    const after = cash ? sheet.moneyRemit.plus(w.amount) : sheet.moneyRemit;
+    if (cash) await tx.report.update({ where: { id: sheetId }, data: { totalWithdrawn: sheet.totalWithdrawn.minus(w.amount), moneyRemit: after, ...(approved && sheet.receivedCash ? { receivedCash: sheet.receivedCash.plus(w.amount) } : {}) } });
+    await audit(tx, req.user!.id, cash ? "WITHDRAW_VOID" : "PAYBACK_VOID", sheetId, { withdrawalId: wid, amount: w.amount.toFixed(2), reason: body.data.reason, source: w.source, ...(cash ? { moneyRemitAfter: after.toFixed(2) } : {}), ...(approved ? { afterApproval: true } : {}) });
   });
   if (done) res.json({ ok: true });
 }));

@@ -3,10 +3,11 @@ import { Icon } from "./Icon";
 import { CashInDialog, type CashInInput } from "./CashInDialog";
 import { WithdrawDialog } from "./WithdrawDialog";
 import { useOwed } from "./hooks/useOwed";
+import { PAYOUT_SOURCE_LABEL } from "./lib/labels";
 import { formatPeso, toCents } from "./lib/money";
 import type { OwedLine, Withdrawal } from "./types";
 
-export type WithdrawInput = { amount: string; reason: string; passcode: string; /** Set when the cash pays back an overspent expense. */ expenseLineId?: number };
+export type WithdrawInput = { amount: string; reason: string; passcode: string; /** Set when the payout pays back an overspent expense. */ expenseLineId?: number; /** DRAWER (default) takes cash off the sheet; other sources only record a payout. */ source?: string };
 
 interface Props {
   withdrawals: Withdrawal[];
@@ -50,7 +51,7 @@ export function WithdrawPanel({ withdrawals, maxCents, onWithdraw, onVoid, onCas
           {withdrawals.map((w) => (
             <li key={w.id} className={w.voidedAt ? "void" : ""}>
               <span className="wd-main">
-                <strong>- ₱ {formatPeso(toCents(w.amount))}</strong> {w.reason}{w.forExpense && <small className="muted"> (pays back {w.forExpense})</small>}
+                {w.source && w.source !== "DRAWER" ? <strong>₱ {formatPeso(toCents(w.amount))}</strong> : <strong>- ₱ {formatPeso(toCents(w.amount))}</strong>} {w.reason}{w.source && w.source !== "DRAWER" && <small className="muted"> (paid by {PAYOUT_SOURCE_LABEL[w.source] ?? w.source}, no cash taken)</small>}{w.forExpense && <small className="muted"> (pays back {w.forExpense})</small>}
                 <small className="muted"> · {w.by.name} ({w.by.role === "ADMIN" ? "Admin" : "Encoder"}) · {stamp(w.at)}{w.voidedAt && ` · cancelled: ${w.voidReason}`}</small>
               </span>
               {onVoid && !w.voidedAt && <button type="button" className="mini link" onClick={() => setVoiding(w)}><Icon name="undo" />Cancel</button>}
@@ -65,7 +66,7 @@ export function WithdrawPanel({ withdrawals, maxCents, onWithdraw, onVoid, onCas
             {owed.lines.map((l) => (
               <li key={l.id}>
                 <span className="wd-main"><strong>₱ {formatPeso(toCents(l.balance))}</strong> {l.name}<small className="muted"> · {l.reportDate}{l.paid !== "0.00" && ` · ₱ ${formatPeso(toCents(l.paid))} already paid`}</small></span>
-                <button type="button" className="mini link" disabled={maxCents <= 0} onClick={() => setPaying(l)}><Icon name="wallet" />Pay back</button>
+                <button type="button" className="mini link" onClick={() => setPaying(l)}><Icon name="wallet" />Pay back</button>
               </li>
             ))}
           </ul>

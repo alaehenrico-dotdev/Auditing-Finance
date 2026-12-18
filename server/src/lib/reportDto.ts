@@ -107,6 +107,7 @@ export function toDto(r: FullReport) {
       id: w.id, amount: money(w.amount), reason: w.reason, by: w.createdBy, at: w.createdAt.toISOString(),
       voidedAt: iso(w.voidedAt), voidedBy: w.voidedBy, voidReason: w.voidReason ?? "",
       forExpense: w.expenseLine?.name ?? null,
+      source: w.source,
     })),
     preparedBy: r.preparedBy,
     publishedAt: iso(r.publishedAt),

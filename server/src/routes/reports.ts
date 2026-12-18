@@ -170,7 +170,8 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, userId:
 
   // Sukli comes from the Done expense lines (frozen, so saving never changes it).
   const returned = await tx.expenseLine.findMany({ where: { reportId }, select: { returnedAmount: true } });
-  const withdrawals = await tx.withdrawal.findMany({ where: { reportId, voidedAt: null }, select: { amount: true } });
+  // Only cash out of the drawer counts; a payout made another way must not lower Money Remit.
+  const withdrawals = await tx.withdrawal.findMany({ where: { reportId, voidedAt: null, source: "DRAWER" }, select: { amount: true } });
   const t = computeReport({
     withdrawals,
     allowance: b.allowance,

@@ -101,7 +101,7 @@ export interface CashInLine {
 
 export interface Totals { totalBenta: string; cashBenta: string; nonCashBenta: string; totalGastos: string; cashIn: string; moneyRemit: string; totalRemitted: string; totalWithdrawn: string }
 /** Cash taken out of a sheet's expected Money Remit with the passcode. A cancelled one stays on record. */
-export interface Withdrawal { id: number; amount: string; reason: string; by: { id: number; name: string; role: Role }; at: string; voidedAt: string | null; voidedBy: { id: number; name: string } | null; voidReason: string; /** Set when the cash paid back an overspent expense. */ forExpense?: string | null }
+export interface Withdrawal { id: number; amount: string; reason: string; by: { id: number; name: string; role: Role }; at: string; voidedAt: string | null; voidedBy: { id: number; name: string } | null; voidReason: string; /** Set when the cash paid back an overspent expense. */ forExpense?: string | null; /** DRAWER = cash taken from the sheet; anything else was paid another way and moved no cash. */ source?: string }
 /** What the encoder says when marking an expense Done or putting it back. */
 export interface SettleInput {
   done: boolean;
