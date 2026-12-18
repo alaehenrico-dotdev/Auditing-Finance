@@ -1,14 +1,5 @@
+import { shouldAlert } from "./alertThrottle.js";
 import { sendAlert } from "./mailer.js";
-
-const lastSent = new Map<string, number>();
-
-/** True the first time for a key and then not again until `gapMs` has passed, so a fault that repeats does not flood the inbox. */
-export function shouldAlert(key: string, gapMs: number, now = Date.now()): boolean {
-  const last = lastSent.get(key);
-  if (last !== undefined && now - last < gapMs) return false;
-  lastSent.set(key, now);
-  return true;
-}
 
 const HOUR = 3_600_000;
 const brief = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e)).split("\n")[0]!.slice(0, 200);
