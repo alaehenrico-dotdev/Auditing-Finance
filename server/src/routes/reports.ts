@@ -14,6 +14,7 @@ import { removeFiles, writeProof } from "../lib/proofStore.js";
 import { formatSlip, parseSlipNumber } from "../lib/slipNumber.js";
 import { adjustProblem, decideStarting, previousSheet, startingAudit, startingFor, type StartingChoice } from "../lib/cashCarry.js";
 import { notifySheetSubmitted } from "../lib/mailer.js";
+import { removeExpenseLines } from "../lib/expenseRemoval.js";
 import { overspendProblem } from "../lib/reimbursement.js";
 import { dateRange, sheetSearch } from "../lib/sheetSearch.js";
 import { varianceNote } from "../lib/variance.js";
@@ -83,12 +84,8 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, userId:
   const dayOf = (d?: string) => (d ? toDate(d) : sheet.reportDate);
   const existing = await tx.expenseLine.findMany({ where: { reportId } });
   const plan = planExpenseSave(existing, b.expenses);
-  if (plan.deleteIds.length && (await tx.proofFile.count({ where: { expenseLineId: { in: plan.deleteIds } } })) > 0) {
-    throw new LineError("A line with attached receipts cannot be removed.");
-  }
-  // A phone-upload link made for a line dies with it (it is only a short-lived key; the photos are ProofFile rows, checked above).
-  await tx.captureToken.deleteMany({ where: { expenseLineId: { in: plan.deleteIds } } });
-  await tx.expenseLine.deleteMany({ where: { id: { in: plan.deleteIds } } });
+  // A Pending expense removed from the sheet takes its receipts with it (a wrong encode); the files are unlinked once the transaction commits.
+  const staleFiles = await removeExpenseLines(tx, userId, reportId, existing.filter((l) => plan.deleteIds.includes(l.id)));
   // Park the survivors out of the way first: lineNo is unique per sheet, so renumbering
   // them one by one could otherwise collide with a line that has not moved yet.
   await tx.expenseLine.updateMany({ where: { reportId }, data: { lineNo: { increment: 100000 } } });
@@ -133,7 +130,6 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, userId:
   // A sale removed together with its receipts (the wrong sale, or the wrong attachment): the encoder's choice is that the
   // receipts go with it. The rows are deleted inside this transaction and the files are unlinked once it has committed
   // (staleFiles). The audit log keeps what was removed: sale name, amount, and each file's name and checksum.
-  const staleFiles: string[] = [];
   if (incPlan.deleteIds.length) {
     const receipts = await tx.proofFile.findMany({ where: { incomeLineId: { in: incPlan.deleteIds } }, select: { id: true, incomeLineId: true, originalName: true, storedName: true, sha256: true } });
     if (receipts.length) {
