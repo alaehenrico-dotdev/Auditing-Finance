@@ -169,6 +169,8 @@ export interface FlowReport {
   totals: { cashBenta: string; cashIn: string; gastos: string; sukli: string; withdrawn: string; variance: string };
   issues: { id: number; date: string; text: string }[];
   exceptions: { id: number; date: string; at: string; text: string }[];
+  /** Days in the period with no submitted sheet. */
+  missing: string[];
   opening: string;
   closing: string | null;
 }
@@ -243,6 +245,13 @@ export interface DashboardData {
 
 export interface StorageUsage { database: number; receipts: number; backups: number; total: number }
 export interface BackupFile { name: string; kind: "manual" | "auto" | "pre-deploy" | "pre-restore"; scope: "full" | "no-accounts"; withReceipts: boolean; size: number; createdAt: string }
+export interface BackupStatus {
+  autoOn: boolean;
+  newestAuto: string | null;
+  overdue: boolean;
+  offsiteOn: boolean;
+  last: { at: string; kind: BackupFile["kind"]; ok: boolean; error: string | null; offsite: "off" | "ok" | "failed" } | null;
+}
 export interface RestoreResult { counts: Record<string, number>; safetyBackup: string; fromOlderVersion: string | null; restoredReceipts: number; missingReceipts: number }
 
 export interface DeviceSession { id: string; device: string; ip: string | null; createdAt: string; lastSeenAt: string; current: boolean }

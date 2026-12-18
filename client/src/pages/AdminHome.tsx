@@ -7,6 +7,7 @@ import { PendingList } from "./PendingList";
 import { SETTLE_ENABLED } from "../lib/features";
 import { ReportTable } from "./ReportTable";
 import { ListSkeleton } from "../Loader";
+import { NO_QUERY, SheetSearch, isSearching, type SheetQuery } from "../SheetSearch";
 
 const FILTERS = [
   { key: "", label: "All" },
@@ -17,9 +18,10 @@ const FILTERS = [
 
 export function AdminHome() {
   const [filter, setFilter] = useState<string>("PUBLISHED");
+  const [query, setQuery] = useState<SheetQuery>(NO_QUERY);
   const [waiting, setWaiting] = useState<number | null>(null);
 
-  const fetchPage = useCallback((offset: number, limit: number) => api.list({ status: filter || undefined, offset, limit }), [filter]);
+  const fetchPage = useCallback((offset: number, limit: number) => api.list({ status: filter || undefined, ...query, offset, limit }), [filter, query]);
   const list = usePagedList(fetchPage, 10);
   const rows = list.data?.reports ?? null;
 
@@ -54,8 +56,9 @@ export function AdminHome() {
             </button>
           ))}
         </div>
+        <SheetSearch value={query} onChange={setQuery} />
         {list.error && <p className="form-error" role="alert">{list.error}</p>}
-        {rows === null ? list.error ? null : <ListSkeleton /> : <ReportTable rows={rows} base="/admin/reports" showPreparer />}
+        {rows === null ? list.error ? null : <ListSkeleton /> : rows.length === 0 && isSearching(query) ? <p className="empty">No sheets match your search.</p> : <ReportTable rows={rows} base="/admin/reports" showPreparer />}
         <Pager page={list.page} pageSize={list.pageSize} total={list.total} loading={list.loading} onPage={list.goToPage} onPageSize={list.setPageSize} label="Sheets pages" />
       </section>
     </main>

@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { resolve } from "node:path";
+import { parseWeekdays } from "./lib/missingDays.js";
 
 function required(name: string): string {
   const v = process.env[name];
@@ -29,12 +30,24 @@ function backupDir(): string {
   return process.env.NODE_ENV === "production" ? resolve(uploadDir(), "..", "app-backups") : resolve(process.cwd(), "backups");
 }
 
+function digestHour(): number {
+  const h = Number(process.env.DIGEST_HOUR ?? 9);
+  return Number.isInteger(h) && h >= 0 && h <= 23 ? h : 9;
+}
+
 export const config = {
   uploadDir: uploadDir(),
   backupDir: backupDir(),
   /** A full backup is made by itself when the newest one is older than this many hours. AUTO_BACKUP=false turns it off. */
   autoBackup: process.env.AUTO_BACKUP !== "false",
   autoBackupHours: Math.max(1, Number(process.env.AUTO_BACKUP_HOURS) || 24),
+  /** A second folder (another disk, a synced or mounted drive) each new backup is copied to. Unset = no copy. */
+  offsiteBackupDir: process.env.OFFSITE_BACKUP_DIR ? resolve(process.env.OFFSITE_BACKUP_DIR) : null,
+  /** Days of the week with no sheet expected (0 = Sunday), so they are not reported as missing. Example: CLOSED_WEEKDAYS=0 */
+  closedWeekdays: parseWeekdays(process.env.CLOSED_WEEKDAYS),
+  /** The morning email lists missing and long-waiting sheets. DAILY_DIGEST=false turns it off; DIGEST_HOUR is the Manila hour (0-23) it goes out from. */
+  dailyDigest: process.env.DAILY_DIGEST !== "false",
+  digestHour: digestHour(),
   /** Marking an expense Done (remit, sukli, receipts) is on unless ENABLE_SETTLE=false. */
   enableSettle: process.env.ENABLE_SETTLE !== "false",
   port: Number(process.env.PORT ?? 4100),

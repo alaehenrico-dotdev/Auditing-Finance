@@ -14,6 +14,7 @@ import { removeFiles, writeProof } from "../lib/proofStore.js";
 import { formatSlip, parseSlipNumber } from "../lib/slipNumber.js";
 import { adjustProblem, decideStarting, previousSheet, startingAudit, startingFor, type StartingChoice } from "../lib/cashCarry.js";
 import { notifySheetSubmitted } from "../lib/mailer.js";
+import { dateRange, sheetSearch } from "../lib/sheetSearch.js";
 import { varianceNote } from "../lib/variance.js";
 import { approveBody, cashInBody, createBody, incomeDoneBody, dropBlankLines, isRealDate, liquidateBody, publishProblems, reasonBody, saveBody, settleBody, type SaveBody } from "../lib/schemas.js";
 import { canApprove, canEdit, canPublish, canReopen, canReturn, type Check } from "../lib/workflow.js";
@@ -214,10 +215,13 @@ reportsRouter.get("/", wrap(async (req, res) => {
   const status = typeof req.query.status === "string" ? req.query.status : undefined;
   const valid = ["DRAFT", "PUBLISHED", "APPROVED", "RETURNED"] as const;
   const filter = valid.find((s) => s === status);
-  const where: Prisma.ReportWhereInput =
+  const text = (v: unknown) => (typeof v === "string" ? v : undefined);
+  const narrowing = [sheetSearch(text(req.query.q)), dateRange(text(req.query.from), text(req.query.to))].filter((x): x is Prisma.ReportWhereInput => x !== null);
+  const base: Prisma.ReportWhereInput =
     u.role === "ADMIN"
       ? { status: filter && filter !== "DRAFT" ? filter : { not: "DRAFT" } }
       : { preparedById: u.id, ...(filter ? { status: filter } : {}), NOT: untouchedDraft };
+  const where: Prisma.ReportWhereInput = narrowing.length ? { AND: [base, ...narrowing] } : base;
   const { skip, take } = pageParams(req);
   const [rows, total, approved, returned] = await Promise.all([
     prisma.report.findMany({ where, include: reportInclude, orderBy: { reportDate: "desc" }, skip, take }),

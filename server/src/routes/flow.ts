@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";
+import { findMissingDays } from "../lib/missingSheets.js";
 import { buildFlow } from "../lib/cashFlow.js";
 import { previousClosing } from "../lib/cashCarry.js";
 import { flowExceptions, type ExceptionEvent } from "../lib/flowExceptions.js";
@@ -52,5 +53,5 @@ flowRouter.get("/", wrap(async (req, res) => {
   });
   const parsed: ExceptionEvent[] = events.map((a) => ({ action: a.action, sheetId: a.entityId, userId: a.userId, userName: a.user.name, at: a.createdAt, detail: safeJson(a.detail) }));
   const exceptions = flowExceptions(sheets.map((x) => ({ id: x.id, date: x.reportDate.toISOString().slice(0, 10), approvedById: x.approvedById })), parsed);
-  res.json({ ...flow, exceptions, rows: flow.rows.map((r) => ({ ...r, ...detail.get(r.id)! })) });
+  res.json({ ...flow, exceptions, missing: await findMissingDays(q.data.from, q.data.to), rows: flow.rows.map((r) => ({ ...r, ...detail.get(r.id)! })) });
 }));

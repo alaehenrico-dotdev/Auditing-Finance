@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { esc, peso, sheetSubmittedEmail } from "./mailTemplate.js";
+import { alertEmail, esc, peso, sheetSubmittedEmail } from "./mailTemplate.js";
 
 const sheet = { id: 7, no: 12, date: "2026-12-12", preparedBy: "Ana <b>Cruz</b>", submittedAt: new Date("2026-12-12T09:30:00Z"), totalBenta: "15234.5", totalGastos: "1200", moneyRemit: "14034.50", appUrl: "https://finance.example.com" };
 
@@ -17,5 +17,18 @@ describe("mail template", () => {
     expect(m.html).toContain('href="https://finance.example.com/admin/reports/7"');
     for (const part of ["₱ 15,234.50", "₱ 1,200.00", "₱ 14,034.50"]) { expect(m.html).toContain(part); expect(m.text).toContain(part); }
     expect(m.text).toContain("https://finance.example.com/admin/reports/7");
+  });
+});
+
+describe("alertEmail", () => {
+  const mail = alertEmail({ badge: "Missing", tone: "warn", title: "2 days have no sheet", intro: "Check <them>.", items: [{ text: "Mon 7 Dec", path: "/admin/monitoring" }, { text: "Tue <8 Dec>" }], appUrl: "https://finance.example.com" });
+  it("escapes text and links the lines that have a path", () => {
+    expect(mail.html).not.toContain("<them>");
+    expect(mail.html).toContain("Tue &lt;8 Dec&gt;");
+    expect(mail.html).toContain('href="https://finance.example.com/admin/monitoring"');
+  });
+  it("has a subject and a plain-text twin", () => {
+    expect(mail.subject).toBe("Finance: 2 days have no sheet");
+    expect(mail.text).toContain("- Mon 7 Dec (https://finance.example.com/admin/monitoring)");
   });
 });

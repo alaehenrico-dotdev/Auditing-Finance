@@ -13,6 +13,7 @@ import { BgIcon, Icon } from "../Icon";
 import { ListSkeleton, Spinner } from "../Loader";
 import { CalendarPopover } from "../CalendarPopover";
 import { ReturnHistory } from "../ReturnHistory";
+import { NO_QUERY, SheetSearch, isSearching, type SheetQuery } from "../SheetSearch";
 import { useDialog } from "../Dialogs";
 
 const today = () => {
@@ -24,6 +25,7 @@ const STATUS_FILTERS = [["", "All"], ["DRAFT", "Draft"], ["RETURNED", "Returned"
 
 export function EncoderHome() {
   const [status, setStatus] = useState("");
+  const [query, setQuery] = useState<SheetQuery>(NO_QUERY);
   const nav = useNavigate();
   const [date, setDate] = useState(today);
   const [error, setError] = useState("");
@@ -38,18 +40,20 @@ export function EncoderHome() {
   // One page at a time. No connection: the same page as last seen on this device, so sheets can still be opened.
   const fetchPage = useCallback(async (offset: number, limit: number): Promise<ReportPage> => {
     const key = `sheets:${status}:${offset}:${limit}`;
+    // Only the plain list is kept for offline use; a search is not.
+    const keep = !isSearching(query);
     try {
-      const r = await api.list({ status: status || undefined, offset, limit });
-      rememberList(uid, key, r);
+      const r = await api.list({ status: status || undefined, ...query, offset, limit });
+      if (keep) rememberList(uid, key, r);
       setOffline(false);
       return r;
     } catch (err) {
-      const last = err instanceof NetworkError ? recallList<ReportPage>(uid, key) : null;
+      const last = keep && err instanceof NetworkError ? recallList<ReportPage>(uid, key) : null;
       if (!last) throw err;
       setOffline(true);
       return last;
     }
-  }, [uid, status]);
+  }, [uid, status, query]);
   const list = usePagedList(fetchPage, 10);
   const rows = list.data?.reports ?? null;
 
@@ -129,8 +133,9 @@ export function EncoderHome() {
             {STATUS_FILTERS.map(([id, label]) => <button key={id} type="button" className={`hist-chip ${status === id ? "on" : ""}`} aria-pressed={status === id} onClick={() => setStatus(id)}>{label}</button>)}
           </div>
         </div>
+        <SheetSearch value={query} onChange={setQuery} />
         {list.error && <p className="form-error" role="alert">{list.error}</p>}
-        {rows === null ? list.error ? null : <ListSkeleton /> : rows.length === 0 && status ? <p className="empty">No {status.toLowerCase()} sheets.</p> : <ReportTable rows={rows} base="/reports" onRemove={(r) => void remove(r)} />}
+        {rows === null ? list.error ? null : <ListSkeleton /> : rows.length === 0 && isSearching(query) ? <p className="empty">No sheets match your search.</p> : rows.length === 0 && status ? <p className="empty">No {status.toLowerCase()} sheets.</p> : <ReportTable rows={rows} base="/reports" onRemove={(r) => void remove(r)} />}
         <Pager page={list.page} pageSize={list.pageSize} total={list.total} loading={list.loading} onPage={list.goToPage} onPageSize={list.setPageSize} label="My sheets pages" />
       </section>
       </div>

@@ -4,11 +4,12 @@ import { useDialog } from "./Dialogs";
 import { Icon } from "./Icon";
 import { ListSkeleton, Spinner } from "./Loader";
 import { useAuth } from "./auth";
+import { BackupHealth } from "./BackupHealth";
 import { useToast } from "./Toaster";
 import { usePcCopyDue } from "./hooks/usePcCopy";
 import { backupToPc } from "./lib/pcBackup";
 import { canPickFolder, copyWithReceipts, lastPcCopy, setCopyWithReceipts } from "./lib/pcCopy";
-import type { BackupFile, RestoreResult, StorageUsage } from "./types";
+import type { BackupFile, BackupStatus, RestoreResult, StorageUsage } from "./types";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" });
 const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
@@ -28,6 +29,7 @@ export function BackupsPanel() {
   const dialog = useDialog();
   const [files, setFiles] = useState<BackupFile[] | null>(null);
   const [usage, setUsage] = useState<StorageUsage | null>(null);
+  const [status, setStatus] = useState<BackupStatus | null>(null);
   const [error, setError] = useState("");
   const [making, setMaking] = useState(false);
   const [withReceipts, setWithReceipts] = useState(copyWithReceipts);
@@ -61,7 +63,7 @@ export function BackupsPanel() {
   };
 
   const load = useCallback(() => {
-    api.backups().then((r) => { setFiles(r.backups); setUsage(r.usage); setError(""); }).catch((e) => setError(e instanceof Error ? e.message : "Could not load backups."));
+    api.backups().then((r) => { setFiles(r.backups); setUsage(r.usage); setStatus(r.status); setError(""); }).catch((e) => setError(e instanceof Error ? e.message : "Could not load backups."));
   }, []);
   useEffect(load, [load]);
 
@@ -116,6 +118,7 @@ export function BackupsPanel() {
       <section className="settings-group">
         <h3 className="bk-h">Backups <small>{isAdmin ? "a full copy of the database, kept on the server" : "a copy of all sheets and receipts, without accounts"}</small></h3>
         <p className="muted small">Each backup is one .zip with the database (as JSON and as a readable SQL file) and every receipt photo or PDF. {isAdmin ? "Restoring puts back any receipt files the server is missing and never deletes any." : "Accounts and passwords are not included. An admin restores a backup when one is needed."}</p>
+        {status && <BackupHealth status={status} />}
         {usage && (() => {
           const parts = [{ cls: "s-db", label: "Database", n: usage.database }, { cls: "s-rc", label: "Receipts", n: usage.receipts }, { cls: "s-bk", label: "Backups", n: usage.backups }];
           return (

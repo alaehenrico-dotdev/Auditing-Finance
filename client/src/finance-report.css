@@ -1271,6 +1271,10 @@ button.mini .bg-ico .ico { width: 34px; height: 34px; } /* beats the 13px size s
 .backups { display: grid; gap: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .bk-h { margin: 0 0 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
 .bk-h small { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
+.bk-health { margin: 10px 0 4px; padding: 8px 12px; border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; font-size: 13px; }
+.bk-health p { margin: 2px 0; }
+.bk-health.ok { border-left-color: #2e7d32; }
+.bk-health.bad { border-left-color: var(--red, #c62828); }
 .storage { margin: 10px 0 4px; }
 .storage-total { margin: 0 0 8px; font-size: 14px; }
 .storage-bar { display: flex; height: 14px; gap: 2px; border-radius: 999px; overflow: hidden; background: rgba(120, 100, 60, .12); }
@@ -1413,6 +1417,13 @@ dl.sum .dep dt, dl.sum .dep dd { font-weight: 700; }
 .deck-totals .dt-stat em::before { content: "· "; }
 .deck-totals .dt-count { align-self: baseline; }
 .sheet-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
+.sheet-search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; }
+.ss-box { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; min-width: 0; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper, transparent); color: var(--muted); }
+.ss-box:focus-within { border-color: var(--gold); }
+.ss-box input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; color: var(--ink); height: 34px; font-size: 13px; }
+.ss-range { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.ss-range input { height: 34px; }
+.ss-range i { font-style: normal; }
 
 /* Side drawers (History, Return history) open below the header bar, never under it. */
 .drawer-back { top: var(--shell-h, 64px); }
