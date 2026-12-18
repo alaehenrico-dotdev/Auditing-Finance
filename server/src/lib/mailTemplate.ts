@@ -27,7 +27,7 @@ function shell(preheader: string, inner: string): string {
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;background:#ffffff;border:1px solid #e6e1d3;">
 <tr><td style="background-color:${INK};background-image:linear-gradient(90deg,#1f1d16 0%,#2b2618 55%,#4a3a14 100%);padding:14px 28px;border-bottom:2px solid ${GOLD};"><span style="color:${GOLD};font-size:13px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;">Auditing &amp; Finance</span></td></tr>
 ${inner}
-<tr><td style="padding:18px 28px;background:#faf8f2;border-top:1px solid #eee9da;color:#8a8470;font-size:12px;line-height:1.5;">You get this because your address is set for submitted-sheet notifications. An admin can change or turn it off in Settings &gt; Notifications.</td></tr>
+<tr><td style="padding:18px 28px;background:#faf8f2;border-top:1px solid #eee9da;color:#8a8470;font-size:12px;line-height:1.5;">You get this because your address is set for notifications. An admin can change or turn it off in Settings &gt; Notifications.</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -68,4 +68,32 @@ export function testEmail(): { subject: string; text: string; html: string } {
 <h1 style="margin:12px 0 6px;font-size:22px;">Email notifications work</h1>
 <p style="margin:0;color:#6b6552;font-size:14px;line-height:1.5;">You will get a message like this, with the sheet's totals and a button to review it, whenever an encoder submits a sheet.</p></td></tr>`);
   return { subject: "Finance: test notification", text, html };
+}
+
+export interface AlertMail {
+  /** Short label in the coloured tag, e.g. "Backup failed". */
+  badge: string;
+  tone: "warn" | "bad";
+  title: string;
+  intro: string;
+  /** Plain text lines; each is escaped. A line may end in a path that becomes a link under appUrl: {text, path}. */
+  items: { text: string; path?: string }[];
+  appUrl: string;
+}
+
+const TONES = { warn: { bg: "#fff3cd", fg: "#7a5a00" }, bad: { bg: "#fde2e0", fg: "#9b1c13" } };
+
+/** A short notice for the admin: a tag, a title, a few lines. Used by the morning digest and the system alerts. */
+export function alertEmail(a: AlertMail): { subject: string; text: string; html: string } {
+  const tone = TONES[a.tone];
+  const link = (i: AlertMail["items"][number]) => (i.path ? `${a.appUrl}${i.path}` : "");
+  const text = [a.title, "", a.intro, "", ...a.items.map((i) => `- ${i.text}${i.path ? ` (${link(i)})` : ""}`)].join("\n");
+  const list = a.items.map((i) => `<li style="margin:4px 0;">${i.path ? `<a href="${esc(link(i))}" style="color:#7a5a00;">${esc(i.text)}</a>` : esc(i.text)}</li>`).join("");
+  const html = shell(a.title, `
+<tr><td style="padding:28px 28px 8px;">
+<span style="display:inline-block;background:${tone.bg};color:${tone.fg};font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;padding:4px 10px;">${esc(a.badge)}</span>
+<h1 style="margin:12px 0 6px;font-size:22px;line-height:1.25;">${esc(a.title)}</h1>
+<p style="margin:0;color:#6b6552;font-size:14px;line-height:1.5;">${esc(a.intro)}</p></td></tr>
+<tr><td style="padding:8px 28px 24px;"><ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.5;">${list}</ul></td></tr>`);
+  return { subject: `Finance: ${a.title}`, text, html };
 }

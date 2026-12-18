@@ -68,6 +68,12 @@ export function Monitoring() {
             {data.issues.length > 0 && (
               <ul className="flow-issues">{data.issues.map((i, n) => <li key={n}><Link to={`/admin/reports/${i.id}`}>{longDate(i.date)}</Link> {i.text}</li>)}</ul>
             )}
+            {data.missing.length > 0 && (
+              <div className="flow-exceptions">
+                <h3>No sheet submitted <small>{data.missing.length} day{data.missing.length > 1 ? "s" : ""} in this period</small></h3>
+                <ul>{data.missing.map((d) => <li key={d}>{longDate(d)}</li>)}</ul>
+              </div>
+            )}
             {data.exceptions.length > 0 && (
               <div className="flow-exceptions">
                 <h3>To review <small>{data.exceptions.length} item{data.exceptions.length > 1 ? "s" : ""} from the audit trail</small></h3>

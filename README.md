@@ -43,8 +43,10 @@ Starting cash = chosen on the Starting cash slip each day: the previous day's ca
 ## Email when a sheet is submitted
 An admin sets the address in **Settings > Notifications** (Send test email checks it; empty turns it off). The server needs `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` in its `.env` (see `.env.example`); without `SMTP_HOST` nothing is sent. A mail failure never blocks a submit.
 
+The same address also gets a **morning email** (once a day from `DIGEST_HOUR`, Philippine time) listing days with no submitted sheet and sheets waiting over a day for approval, nothing on a quiet day (`DAILY_DIGEST=false` turns it off; `CLOSED_WEEKDAYS=0` keeps Sundays from counting as missing).
+
 ## Search
-Both sheet lists (My sheets, and the admin list) have a search box and a date range: it finds a person, a sale or expense name, a reference or receipt number, a receipt photo’s file name, a slip number (`SL-000123`, `PN-000123` or just `123`) or an exact date (`2026-12-18`). Admins still never see drafts.
+Both sheet lists (My sheets, and the admin list) have a search box and a date range: it finds a person, a sale or expense name, a reference or receipt number, a receipt photo’s file name, a slip number (`SL-000123`, `PN-000123` or just `123`) or an exact date (`2026-12-18`). Admins still never see drafts. Monitoring lists the days with no sheet submitted.
 
 ## Withdraw and passcode
 

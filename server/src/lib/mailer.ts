@@ -2,7 +2,7 @@ import nodemailer from "nodemailer";
 import type { Prisma } from "@prisma/client";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
-import { sheetSubmittedEmail, testEmail, type SubmittedSheet } from "./mailTemplate.js";
+import { alertEmail, sheetSubmittedEmail, testEmail, type AlertMail, type SubmittedSheet } from "./mailTemplate.js";
 
 const KEY = "notify_email";
 
@@ -31,15 +31,24 @@ async function send(to: string, mail: { subject: string; text: string; html: str
 
 export const sendTestEmail = (to: string) => send(to, testEmail());
 
-/** Best effort, after the publish has committed: a mail problem must never fail or delay the publish. */
-export function notifySheetSubmitted(s: Omit<SubmittedSheet, "appUrl">): void {
-  void (async () => {
-    try {
-      const to = await getNotifyEmail();
-      if (!to || !smtpConfigured()) return;
-      await send(to, sheetSubmittedEmail({ ...s, appUrl: (process.env.APP_URL || config.corsOrigin).replace(/\/+$/, "") }));
-    } catch (e) {
-      console.error("Could not send the submitted-sheet email:", e instanceof Error ? e.message : e);
-    }
-  })();
+const appUrl = () => (process.env.APP_URL || config.corsOrigin).replace(/\/+$/, "");
+
+/** Best effort: a mail problem must never fail or delay what triggered it. Nothing is sent without an address and SMTP_HOST. Resolves to whether it was sent. */
+async function notifyAdmin(build: (appUrl: string) => { subject: string; text: string; html: string }, what: string): Promise<boolean> {
+  try {
+    const to = await getNotifyEmail();
+    if (!to || !smtpConfigured()) return false;
+    await send(to, build(appUrl()));
+    return true;
+  } catch (e) {
+    console.error(`Could not send the ${what} email:`, e instanceof Error ? e.message : e);
+    return false;
+  }
 }
+
+/** After the publish has committed. */
+export function notifySheetSubmitted(s: Omit<SubmittedSheet, "appUrl">): void {
+  void notifyAdmin((url) => sheetSubmittedEmail({ ...s, appUrl: url }), "submitted-sheet");
+}
+
+export const sendAlert = (build: (appUrl: string) => AlertMail, what: string) => notifyAdmin((url) => alertEmail(build(url)), what);
