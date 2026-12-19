@@ -50,7 +50,7 @@
 
 /* Slips: the same tab shape as the admin tabs, as one stand-alone pill beside the user. */
 .shell-bar .slips-tab {
-  display: flex; align-items: center; align-self: stretch; margin: -8px 0; padding: 0 22px 0 30px; border-radius: 0 999px 999px 0;
+  display: flex; align-items: center; align-self: stretch; margin: -8px 0; padding: 0 16px 0 20px; border-radius: 0 999px 999px 0;
   color: #d9d2c3; font-size: 14px; font-weight: 500; text-decoration: none; outline: none; transition: color .25s, background .15s;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .05) 36px); box-shadow: 4px 0 8px -3px rgba(0, 0, 0, .35);
 }

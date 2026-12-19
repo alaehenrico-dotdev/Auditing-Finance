@@ -32,7 +32,7 @@ owedRouter.get("/owed/expenses", wrap(async (req, res) => {
 
 /**
  * Every overspend ever recorded, open or paid, with its payouts (cancelled ones marked), newest first.
- * `status` = open | paid | all, `q` matches the expense name. Same visibility as the open list.
+ * `status` = open | paid | all, `q` matches the expense name, `from`/`to` bound the sheet date. Same visibility as the open list.
  */
 owedRouter.get("/owed/history", wrap(async (req, res) => {
   const u = req.user!;
@@ -40,10 +40,16 @@ owedRouter.get("/owed/history", wrap(async (req, res) => {
   const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 60) : "";
   const offset = Math.max(0, Number.parseInt(String(req.query.offset ?? "0"), 10) || 0);
   const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit ?? "10"), 10) || 10));
+  // Sheet date range (YYYY-MM-DD, both ends included); anything else is ignored.
+  const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? new Date(`${v}T00:00:00.000Z`) : null);
+  const from = day(req.query.from), to = day(req.query.to);
   const lines = await prisma.expenseLine.findMany({
     where: {
       status: "DONE", owedAmount: { gt: 0 }, ...(q ? { name: { contains: q } } : {}),
-      report: u.role === "ADMIN" ? { status: { not: "DRAFT" } } : { preparedById: u.id },
+      report: {
+        ...(u.role === "ADMIN" ? { status: { not: "DRAFT" as const } } : { preparedById: u.id }),
+        ...(from || to ? { reportDate: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
+      },
     },
     include: {
       report: { select: { id: true, reportDate: true } },
