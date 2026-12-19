@@ -15,8 +15,10 @@ const peso = (v: string) => `₱ ${formatPeso(toCents(v))}`;
 export function Reimbursements() {
   const [status, setStatus] = useState<"all" | "open" | "paid">("all");
   const [q, setQ] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [open, setOpen] = useState<Record<number, boolean>>({});
-  const fetchPage = useCallback((offset: number, limit: number) => api.reimbursements(status, q.trim(), offset, limit), [status, q]);
+  const fetchPage = useCallback((offset: number, limit: number) => api.reimbursements(status, q.trim(), from, to, offset, limit), [status, q, from, to]);
   const list = usePagedList(fetchPage, 10);
   const lines = list.data?.lines ?? null;
 
@@ -29,6 +31,9 @@ export function Reimbursements() {
             <option value="all">All</option><option value="open">Still owed</option><option value="paid">Paid back</option>
           </select>
           <input type="search" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search by name" />
+          <label>From <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
+          <label>To <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
+          {(from || to) && <button className="mini link" onClick={() => { setFrom(""); setTo(""); }}>Clear dates</button>}
         </div>
         {list.error && <p className="form-error" role="alert">{list.error}</p>}
         {lines === null ? <ListSkeleton rows={5} /> : lines.length === 0 ? (
