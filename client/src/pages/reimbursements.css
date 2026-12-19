@@ -1,0 +1,53 @@
+/* Reimbursements: quiet cards, no table, no accent stripes. Colours come from the shared theme tokens (light and dark). */
+.reimb { display: grid; gap: 18px; border: 0; box-shadow: none; }
+.reimb h2 { margin: 0; }
+
+.reimb-stats { display: flex; flex-wrap: wrap; gap: 8px 40px; margin: 0; }
+.reimb-stats > div { display: grid; gap: 2px; }
+.reimb-stats dt { font-size: 11px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
+.reimb-stats dd { margin: 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.reimb-stats .owed dd { color: var(--red); }
+
+.reimb-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.reimb-filters .hist-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.reimb-filters .hist-search { flex: 1 1 200px; width: auto; min-width: 0; box-sizing: border-box; color: var(--ink); }
+
+.reimb-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+/* One line per overspend: name and sheet date, figures, status. Payouts open underneath. */
+.reimb-item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; min-width: 0; padding: 12px 16px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.reimb-top { display: contents; }
+.reimb-who { order: 1; flex: 1 1 14rem; display: flex; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.reimb-figs { order: 2; display: flex; gap: 0 24px; margin: 0; }
+.reimb-badge { order: 3; min-width: 5.5rem; text-align: right; }
+.reimb-item > button.mini.link { order: 4; margin-left: 0; padding: 0; }
+.reimb-payouts { order: 5; flex: 0 0 100%; }
+.reimb-figs > div { display: flex; align-items: baseline; gap: 6px; }
+.reimb-who strong { font-size: 15px; overflow-wrap: anywhere; }
+.reimb-who a { font-size: 12px; color: var(--muted); text-decoration: none; }
+.reimb-who a:hover { text-decoration: underline; }
+
+/* Status is plain text, no pill. */
+.reimb-badge { font-size: 12px; font-weight: 600; color: var(--red); }
+.reimb-badge.partly { color: var(--gold); }
+.reimb-badge.paid { color: var(--green); }
+
+.reimb-figs dt { font-size: 11px; color: var(--muted); }
+.reimb-figs dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.reimb-figs .bal dd { font-weight: 600; }
+
+.reimb-payouts { list-style: none; margin: 0; padding: 0; display: grid; }
+.reimb-payouts li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 6px 0; font-size: 12px; border-top: 1px solid var(--line); }
+.reimb-payouts .what { color: var(--muted); }
+.reimb-payouts .how { grid-column: 1; overflow-wrap: anywhere; }
+.reimb-payouts .amt { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.reimb-payouts .cancel { grid-column: 1 / -1; color: var(--red); }
+.reimb-payouts .void { opacity: .75; }
+
+.reimb-date { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.reimb-date input { height: 34px; padding: 0 10px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font: inherit; color-scheme: light dark; }
+.reimb-date input:focus { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 55%, transparent); }
+
+@media (max-width: 520px) {
+  .reimb-stats { gap: 8px 24px; }
+  .reimb-stats dd { font-size: 18px; }
+}
