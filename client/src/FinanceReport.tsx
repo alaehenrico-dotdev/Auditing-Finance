@@ -339,7 +339,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   /** A sale with no estimate counts at once; Mark done is still offered to confirm it, attach the receipt and freeze the line. */
   const canConfirmInc = (r: IncomeLine) => (r.estimated ?? "").trim() === "" && r.id !== undefined && r.status === "DONE" && !r.settledAt && toCents(r.amount) > 0;
   const incomeDoneBtn = (r: IncomeLine, i: number) => ((isPendingIncome(r) || canConfirmInc(r)) && onIncomeDone ? (
-    <button className="mini done-btn" disabled={!r.id || dirty || busy} title={!r.id || dirty ? "Saving first…" : canConfirmInc(r) ? "Confirm this sale and freeze it" : "The slip is back: count the money"} onClick={() => setDoneInc(i)}><BgIcon name="check" size={44} /><Icon name="check" />Mark done</button>
+    <button className="mini done-btn" disabled={!r.id || dirty || busy} title={!r.id || dirty ? "Saving first…" : canConfirmInc(r) ? "Confirm this sale and freeze it" : "The slip is back: count the money"} onClick={() => setDoneInc(i)}><BgIcon name="check" size={44} /><Icon name="check" /><span className="btn-text">Mark done</span></button>
   ) : null);
   const [summary, setSummary] = useState<number | null>(null);
   const apply = async (line: ExpenseLine, input: SettleInput, payback?: { source: string; passcode: string }) => {
@@ -428,6 +428,8 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     window.print();
   };
   const layout = useLayout();
+  /* Classic layout: which of the two ledgers is on show (one full-width table at a time) */
+  const [ledgerTab, setLedgerTab] = useState<"expenses" | "incomes">("expenses");
   useEffect(() => {
     if (layout !== "cards") return;
     setDeck(buildDeck(expenses, incomes));
@@ -475,9 +477,16 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
                   <td><SlipInput value={r.status === "DONE" && r.slip ? r.slip.number : r.receiptNo} disabled available={slips.available} taken={takenBy(i)} label={`Expense ${i + 1} slip number`} onChange={(v) => patch(setExpenses, i, { receiptNo: v })} /></td>
                   <td><input className="num" inputMode="decimal" value={r.amount} disabled={locked} onChange={(e) => patch(setExpenses, i, { amount: cleanAmount(e.target.value) })} aria-label={`Expense ${i + 1} amount`} onKeyDown={enterAdds(i === expenses.length - 1, r.amount, addExpense)} /></td>
                   {showStatus && <td className="status-cell">
-                    <span className="sr-only">{r.status === "DONE" ? "Done" : "Pending"}</span>
-                    {r.status === "PENDING" && toCents(r.amount) !== 0 && <DueBadge date={r.date || report.reportDate} />}
-                    {r.status === "DONE" && <Receipts line={r} />}
+                    {r.status === "DONE" ? (
+                      <span className="st-ico st-done" role="img" aria-label="Done" title={r.slip ? `Done, slip ${r.slip.number}` : "Done"}><Icon name="approve" size={18} /></span>
+                    ) : (() => {
+                      const due = toCents(r.amount) !== 0 ? dueState(r.date || report.reportDate) : null;
+                      const label = due ? `Pending, ${due.text}` : "Pending";
+                      return <span className={`st-ico st-${due ? due.kind : "pending"}`} role="img" aria-label={label} title={label}><Icon name="clock" size={18} /></span>;
+                    })()}
+                    {r.status === "DONE" && (
+                      <button className="mini link no-print" onClick={() => setSummary(i)} title="Liquidation summary: preview this Done slip" aria-label={`Liquidation summary of expense ${i + 1}`}><Icon name="file" /><span className="btn-text">Liquidation summary</span></button>
+                    )}
                     {canMarkDone && r.status === "PENDING" && toCents(r.amount) !== 0 && (
                       <button className="mini no-print" disabled={busy || dirty || !r.id} title={!r.id || dirty ? "Saving first…" : "They have remitted"} onClick={() => settle(i, true)} aria-label={`Mark expense ${i + 1} done`}><BgIcon name="check" size={34} /><Icon name="check" /><span className="btn-text">Mark done</span></button>
                     )}
@@ -517,7 +526,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       <div className="scroll">
         <table className="ledger wider">
           <colgroup>
-            <col className="c-no" /><col className="c-date" /><col /><col className="c-area" /><col className="c-vehicle" /><col className="c-pay" /><col className="c-refr" /><col className="c-amt" /><col className="c-x" />
+            <col className="c-no" /><col className="c-date" /><col /><col className="c-area" /><col className="c-vehicle" /><col className="c-pay" /><col className="c-ref" /><col className="c-refr" /><col className="c-est" /><col className="c-amt" /><col className="c-x" />
           </colgroup>
           <thead>
             <tr><th className="ctr">#</th><th title="The day this sale happened">Date</th><th>Name</th><th>Area</th><th>Vehicle</th><th>Payment</th><th title="The Pumasok na Pera slip that went out with this sale">Slip #</th><th title="Receipt for this sale">Receipt</th><th className="num" title="What was expected back with the slip (optional)">Est. ₱</th><th className="num">Amount</th><th className="no-print" /></tr>
@@ -1010,11 +1019,17 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
         ) : (
           <>
             {/* Side by side on wide screens, stacked on narrow ones (see .ledgers in the CSS) */}
-            <div className="ledgers">
-              {expensesCard}
-              {incomesCard}
+            <div className="ledger-tabs" data-active={ledgerTab} role="tablist" aria-label="Sheet tables">
+              {([["expenses", "Nagastos", expenses.length], ["incomes", "Pumasok na Pera", incomes.length]] as const).map(([id, label, n]) => (
+                <button key={id} type="button" role="tab" id={`ledger-tab-${id}`} aria-selected={ledgerTab === id} aria-controls="ledger-panel" className={ledgerTab === id ? "on" : ""} onClick={() => setLedgerTab(id)}>
+                  {label} <span className="ledger-tab-n">{n}</span>
+                </button>
+              ))}
             </div>
-            <div className="ledgers">
+            <div className="ledgers single" id="ledger-panel" role="tabpanel" aria-labelledby={`ledger-tab-${ledgerTab}`}>
+              {ledgerTab === "expenses" ? expensesCard : incomesCard}
+            </div>
+            <div className="ledgers pair">
               {startCard}
               {cashInCard}
             </div>

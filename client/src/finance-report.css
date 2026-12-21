@@ -1544,3 +1544,127 @@ button.liq-add:hover:not(:disabled) { color: var(--gold); background: transparen
 .hist-card::before { box-shadow: 0 0 6px 1px color-mix(in srgb, var(--k) 70%, transparent), 0 0 14px color-mix(in srgb, var(--k) 35%, transparent); transition: box-shadow .2s ease; }
 .hist-card.on::before, .hist-card:hover::before { box-shadow: 0 0 8px 2px color-mix(in srgb, var(--k) 85%, transparent), 0 0 20px color-mix(in srgb, var(--k) 50%, transparent); }
 @media (prefers-reduced-motion: reduce) { .hist-card::before { transition: none; } }
+
+/* ---------- Classic layout: clean data-table look (above 820px; narrow screens keep the stacked rows) ----------
+   Soft rounded outline, no column lines, one hairline between rows, quiet muted headers, roomy rows,
+   a calm hover tint, state tints kept very light, a quiet remove icon. Scoped to the classic wrappers
+   (.ledgers, .bottom) so Cards is untouched; the :root prefix beats the older light/dark table rules. */
+@media screen and (min-width: 821px) {
+  :root .fr-sheet .ledgers > .card, :root .fr-sheet .bottom .card { border: 1px solid var(--line); border-radius: 14px; box-shadow: none; }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger { border: 0; border-collapse: separate; border-spacing: 0; }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger th {
+    background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none;
+    padding: 10px 8px; border-right: 0; border-bottom: 1px solid var(--line);
+  }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger td { border-right: 0; border-bottom: 1px solid var(--line); height: 48px; background: transparent; }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger tbody tr:last-child td { border-bottom: 0; }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger tbody tr:hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+  /* state tints stay, but whisper-light */
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger tr.settled td { background: color-mix(in srgb, var(--gold) 8%, transparent); }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger tr.noncash td { background: color-mix(in srgb, #4a7bd8 8%, transparent); }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger tr.warn td { background: color-mix(in srgb, var(--red) 8%, transparent); }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger input,
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger select { height: 48px; padding: 0 8px; border-radius: 6px; }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger input:focus,
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger select:focus { background: transparent; box-shadow: inset 0 0 0 2px var(--gold); }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger tfoot td { background: transparent; border-top: 1px solid var(--line); border-bottom: 0; padding: 12px 8px; font-weight: 600; }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger td.no { color: var(--muted); }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger td.x button { color: var(--muted); border-radius: 6px; }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger td.x button:hover:not(:disabled) { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
+}
+
+/* Classic: one segmented bar switches between the Nagastos and Pumasok tables; the highlight slides */
+.ledger-tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; width: min(100%, 440px); padding: 4px; margin: 0 0 -4px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--ink) 4%, transparent); isolation: isolate; }
+.ledger-tabs::before { content: ""; position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 999px; background: var(--gold); transform: translateX(0); transition: transform .28s cubic-bezier(.16, 1, .3, 1); }
+.ledger-tabs[data-active="incomes"]::before { transform: translateX(100%); }
+.ledger-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 14px; min-height: 0; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: none; white-space: nowrap; transition: color .2s ease; }
+.ledger-tabs button:hover { color: var(--ink); background: transparent; }
+.ledger-tabs button.on, .ledger-tabs button.on:hover { color: #1a1a1a; background: transparent; }
+.ledger-tabs button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.ledger-tab-n { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 10%, transparent); transition: background-color .2s ease; }
+.ledger-tabs button.on .ledger-tab-n { background: rgba(0, 0, 0, .15); }
+@media (prefers-reduced-motion: reduce) { .ledger-tabs::before, .ledger-tabs button, .ledger-tab-n { transition: none; } }
+:root .fr-sheet .ledgers.single { grid-template-columns: minmax(0, 1fr); }
+@media print { .ledger-tabs { display: none; } }
+
+/* Classic: column lines are back, and every row stays on one line (long text is cut with an ellipsis) */
+@media screen and (min-width: 821px) {
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger th,
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger td { border-right: 1px solid var(--line); }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger th:last-child,
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger td:last-child,
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger td.x { border-right: 0; }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger tbody td { height: 48px; max-height: 48px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger td > * { max-width: 100%; }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger td input,
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger td select { text-overflow: ellipsis; white-space: nowrap; }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger td.status-cell,
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger td .ref-cell { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
+  :root .fr-sheet :is(.ledgers, .bottom) table.ledger td.status-cell { height: 48px; }
+}
+
+/* Classic: the Nagastos Status column shows icons only (state in the tooltip); buttons lose their words */
+.st-ico { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 999px; flex: none; color: var(--muted); }
+.st-ico.st-done, .st-ico.st-ok { color: var(--green); background: color-mix(in srgb, var(--green) 16%, transparent); }
+.st-ico.st-pending { color: var(--muted); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.st-ico.st-soon, .st-ico.st-due { color: var(--gold); background: color-mix(in srgb, var(--gold) 20%, transparent); }
+.st-ico.st-late { color: var(--red); background: color-mix(in srgb, var(--red) 16%, transparent); }
+.status-cell button.mini .btn-text { display: none; }
+.status-cell button.mini { width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+@media screen and (min-width: 821px) { :root .fr-sheet .ledgers .c-status { width: 96px; } }
+
+/* Classic, one table at a time: give every column room for its whole content (Name takes what is left) */
+@media screen and (min-width: 821px) {
+  :root .fr-sheet .ledgers.single table.ledger { min-width: 0; table-layout: fixed; }
+  :root .fr-sheet .ledgers.single .c-no { width: 40px; }
+  :root .fr-sheet .ledgers.single .c-date { width: 132px; }
+  :root .fr-sheet .ledgers.single .c-cat { width: 150px; }
+  :root .fr-sheet .ledgers.single .c-ref { width: 128px; }
+  :root .fr-sheet .ledgers.single .c-amt { width: 124px; }
+  :root .fr-sheet .ledgers.single .c-est { width: 112px; }
+  :root .fr-sheet .ledgers.single .c-pay { width: 116px; }
+  :root .fr-sheet .ledgers.single .c-area { width: 170px; }
+  :root .fr-sheet .ledgers.single .c-vehicle { width: 120px; }
+  :root .fr-sheet .ledgers.single .c-refr { width: 104px; }
+  :root .fr-sheet .ledgers.single .c-status { width: 112px; }
+  :root .fr-sheet .ledgers.single .c-x { width: 40px; }
+}
+@media screen and (min-width: 821px) and (max-width: 1279px) {
+  :root .fr-sheet .ledgers.single table.ledger { min-width: 1000px; }
+  :root .fr-sheet .ledgers.single > .card { overflow-x: auto; }
+}
+
+/* Status cell: both slots are the same 32px circle, centred, so the icons line up row after row */
+:root .fr-sheet .ledgers table.ledger td.status-cell { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 6px; }
+:root .fr-sheet .status-cell .st-ico { width: 32px; height: 32px; }
+:root .fr-sheet .status-cell button.mini { width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; line-height: 0; flex: none; }
+:root .fr-sheet .status-cell button.mini svg { display: block; margin: 0; }
+:root .fr-sheet .status-cell button.mini.link { border: 1px solid var(--line); background: transparent; color: var(--muted); }
+:root .fr-sheet .status-cell button.mini.link:hover:not(:disabled) { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+
+/* Classic: Starting cash and Deposit sit side by side at exactly the same width */
+@media screen and (min-width: 821px) {
+  :root .fr-sheet .ledgers.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  :root .fr-sheet .ledgers.pair > .card { min-width: 0; width: auto; max-width: none; }
+}
+
+/* Classic: the buttons the cards have are here too, as icons. Liquidation summary sits in the Nagastos status cell;
+   Mark done / Confirm sits beside the amount in the Pumasok table. */
+@media screen and (min-width: 821px) {
+  :root .fr-sheet .ledgers.single .c-status { width: 156px; }
+  :root .fr-sheet .ledgers.single .c-amt { width: 164px; }
+  :root .fr-sheet .ledgers table.ledger tbody td:has(> input.num + .done-btn),
+  :root .fr-sheet .ledgers table.ledger tbody td:has(> input.num + .mini) { display: flex; align-items: center; gap: 6px; padding-right: 6px; }
+  :root .fr-sheet .ledgers table.ledger td > input.num { flex: 1 1 auto; min-width: 0; width: auto; }
+  :root .fr-sheet .ledgers table.ledger td > button.done-btn { flex: none; width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; line-height: 0; }
+  :root .fr-sheet .ledgers table.ledger td > button.done-btn .btn-text { display: none; }
+  :root .fr-sheet .ledgers table.ledger td > button.done-btn svg { display: block; margin: 0; }
+}
+
+/* Classic: Receipt buttons are centred in their cell, same 32px circle as the status icons */
+@media screen and (min-width: 821px) {
+  :root .fr-sheet .ledgers table.ledger td .ref-cell { display: flex; align-items: center; justify-content: center; gap: 6px; height: 100%; min-height: 48px; padding: 0; }
+  :root .fr-sheet .ledgers table.ledger td .ref-cell button.mini { width: 32px; height: 32px; min-height: 0; padding: 0; margin: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; line-height: 0; flex: none; }
+  :root .fr-sheet .ledgers table.ledger td .ref-cell button.mini svg { display: block; margin: 0; }
+  :root .fr-sheet .ledgers table.ledger th:nth-child(8) { text-align: center; }
+}
