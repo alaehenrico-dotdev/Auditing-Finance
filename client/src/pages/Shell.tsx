@@ -4,6 +4,7 @@ import { BgIcon, Icon } from "../Icon";
 import { ThemeToggle } from "../ThemeToggle";
 import { SettingsDialog } from "../SettingsDialog";
 import { AppFooter } from "../AppFooter";
+import { FlowGuide } from "../FlowGuide";
 import { useDialog } from "../Dialogs";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -109,6 +110,7 @@ export function Shell({ role }: { role: Role }) {
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       <Outlet />
       <AppFooter />
+      <FlowGuide role={role} />
     </>
   );
 }
