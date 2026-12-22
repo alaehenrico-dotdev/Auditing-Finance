@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type Report } from "@prisma/client";
 import { varianceNote } from "./variance.js";
 import { formatSlip } from "./slipNumber.js";
 
@@ -75,6 +75,17 @@ function receivedFigures(r: FullReport) {
   };
 }
 
+const totalsDto = (r: Report) => ({
+  totalBenta: money(r.totalBenta),
+  cashBenta: money(r.cashBenta),
+  nonCashBenta: money(r.nonCashBenta),
+  totalGastos: money(r.totalGastos),
+  cashIn: money(r.cashIn),
+  moneyRemit: money(r.moneyRemit),
+  totalRemitted: money(r.totalRemitted),
+  totalWithdrawn: money(r.totalWithdrawn),
+});
+
 export function toDto(r: FullReport) {
   return {
     id: r.id,
@@ -90,16 +101,7 @@ export function toDto(r: FullReport) {
     startingNote: r.startingNote ?? "",
     ...receivedFigures(r),
     remarks: r.remarks ?? "",
-    totals: {
-      totalBenta: money(r.totalBenta),
-      cashBenta: money(r.cashBenta),
-      nonCashBenta: money(r.nonCashBenta),
-      totalGastos: money(r.totalGastos),
-      cashIn: money(r.cashIn),
-      moneyRemit: money(r.moneyRemit),
-      totalRemitted: money(r.totalRemitted),
-      totalWithdrawn: money(r.totalWithdrawn),
-    },
+    totals: totalsDto(r),
     expenses: r.expenses.map((l) => expenseDto(l, r.reportDate)),
     incomes: r.incomes.map((l) => incomeDto(l, r.reportDate)),
     cashIns: r.cashIns.map((c) => ({ id: c.id, name: c.source, note: c.note ?? "", amount: money(c.amount), at: iso(c.addedAt), by: c.addedBy?.name ?? null })),
@@ -122,8 +124,16 @@ export function toDto(r: FullReport) {
 
 export type ReportDto = ReturnType<typeof toDto>;
 
+/** A list row needs no lines or receipts, so they are not read. */
+export const summaryInclude = {
+  preparedBy: reportInclude.preparedBy,
+  approvedBy: reportInclude.approvedBy,
+} satisfies Prisma.ReportInclude;
+
 /** Slim row for lists. */
-export function toSummary(r: FullReport) {
-  const { id, reportDate, status, totals, preparedBy, publishedAt, approvedBy, approvedAt, returnReason, updatedAt } = toDto(r);
-  return { id, reportDate, status, totals, preparedBy, publishedAt, approvedBy, approvedAt, returnReason, updatedAt };
+export function toSummary(r: Prisma.ReportGetPayload<{ include: typeof summaryInclude }>) {
+  return {
+    id: r.id, reportDate: day(r.reportDate), status: r.status, totals: totalsDto(r), preparedBy: r.preparedBy, publishedAt: iso(r.publishedAt),
+    approvedBy: r.approvedBy, approvedAt: iso(r.approvedAt), returnReason: r.returnReason ?? "", updatedAt: r.updatedAt.toISOString(),
+  };
 }

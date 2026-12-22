@@ -74,6 +74,15 @@ export const rememberList = (uid: number, name: string, value: unknown) => write
 
 export const recallList = <T,>(uid: number, name: string): T | null => read<{ value: T }>(`${CACHE}${uid}:${name}`)?.value ?? null;
 
+/** On sign-out: the sheets and lists kept for offline use go, so the next person at this computer cannot read them. Unsaved drafts stay. */
+export function forgetCopies(): void {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(COPY) || k.startsWith(CACHE)) localStorage.removeItem(k);
+  } catch {
+    /* ignore */
+  }
+}
+
 /** Drop copies nobody has touched for two weeks, so storage does not grow forever. */
 export function pruneOldCopies(): void {
   try {

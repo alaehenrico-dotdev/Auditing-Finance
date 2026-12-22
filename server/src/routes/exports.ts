@@ -4,6 +4,7 @@ import { prisma } from "../db.js";
 import { buildRows, EXPORT_KINDS, exportFileName, toCsv } from "../lib/exportCsv.js";
 import { sheetsPdf } from "../lib/exportPdf.js";
 import { reportInclude, toDto } from "../lib/reportDto.js";
+import { securityLog } from "../lib/securityLog.js";
 import { requireAuth, requireRole, wrap } from "../middleware/auth.js";
 import { requirePasswordChanged } from "../middleware/passwordGate.js";
 
@@ -69,6 +70,7 @@ exportsRouter.get("/:id/download", wrap(async (req, res) => {
   const id = Number(req.params.id);
   const file = Number.isInteger(id) && id > 0 && id <= 2147483647 ? await prisma.exportFile.findUnique({ where: { id } }) : null;
   if (!file) return void res.status(404).json({ error: "Export not found." });
+  await securityLog(prisma, req.user!.id, "EXPORT_DOWNLOAD", "Export", file.id, { name: file.fileName });
   res.setHeader("Content-Disposition", `attachment; filename="${file.fileName}"`);
   if (file.kind === "pdf") return void res.type("application/pdf").send(Buffer.from(file.content, "base64"));
   res.setHeader("Content-Type", "text/csv; charset=utf-8");

@@ -1411,8 +1411,8 @@ dl.sum .dep dt, dl.sum .dep dd { font-weight: 700; }
 .deck-totals .dt-count strong, .deck-totals .dt-count b { color: var(--ink); margin: 0; }
 
 /* Totals as one row of plain floating text: no cards, no bars. */
-.deck-totals { flex-wrap: nowrap; gap: 4px 20px; align-items: baseline; padding: 8px 2px 0; overflow-x: auto; white-space: nowrap; }
-.deck-totals .dt-stat, .deck-totals .dt-stat.gastos, .deck-totals .dt-stat.benta { display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 0; background: none; border-radius: 0; }
+.deck-totals { flex-wrap: wrap; gap: 4px 20px; align-items: baseline; padding: 8px 2px 0; white-space: nowrap; }
+.deck-totals .dt-stat, .deck-totals .dt-stat.gastos, .deck-totals .dt-stat.benta { display: flex; align-items: baseline; gap: 6px; flex: none; min-width: 0; padding: 0; background: none; border-radius: 0; }
 .deck-totals .dt-stat::before { display: none; }
 .deck-totals .dt-stat small { font-size: 11px; letter-spacing: .4px; }
 .deck-totals .dt-stat strong { font-size: 14px; }

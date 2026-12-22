@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { ApiError, api, getToken, setToken } from "./api";
+import { forgetCopies } from "./lib/draftStore";
 import type { User } from "./types";
 
 interface AuthState {
@@ -34,6 +35,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (getToken()) void api.serverLogout().catch(() => {});
     setToken(null);
     localStorage.removeItem(USER_KEY);
+    forgetCopies();
     setUser(null);
   }, []);
 

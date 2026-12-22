@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router-dom";
 import { BgIcon, Icon } from "../Icon";
 import { ThemeToggle } from "../ThemeToggle";
@@ -108,7 +108,7 @@ export function Shell({ role }: { role: Role }) {
         </div>
       </header>
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
-      <Outlet />
+      <Suspense fallback={<PageLoader />}><Outlet /></Suspense>
       <AppFooter />
       <FlowGuide role={role} />
     </>

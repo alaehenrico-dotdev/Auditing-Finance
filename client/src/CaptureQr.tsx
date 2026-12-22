@@ -71,7 +71,6 @@ export function CaptureQr({ reportId, kind, lineId, initial = [], onProofs }: {
   const notify = useRef(onProofs);
   notify.current = onProofs;
   useEffect(() => {
-    if (!live) return;
     let stop = false;
     const tick = async () => {
       try {
@@ -80,7 +79,8 @@ export function CaptureQr({ reportId, kind, lineId, initial = [], onProofs }: {
         if (now.length !== known.current) { known.current = now.length; setProofs(now); notify.current?.(now); }
       } catch { /* a missed check is fine, the next one runs in 2.5 seconds */ }
     };
-    const t = setInterval(tick, POLL_MS);
+    void tick(); // once even without a QR code: the caller may not know which receipts the line already has
+    const t = live ? setInterval(tick, POLL_MS) : undefined;
     return () => { stop = true; clearInterval(t); };
   }, [live, reportId, kind, lineId]);
 

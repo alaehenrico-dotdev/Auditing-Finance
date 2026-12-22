@@ -1,0 +1,2 @@
+# False alarm: a made-up signing key used only by a unit test. Never a real secret.
+e9d93f34061e5bbb76c86a5d17ae496bc7cca7b5:server/src/middleware/auth.test.ts:generic-api-key:7

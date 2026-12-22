@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 
 const KEY = "withdraw_passcode";
@@ -12,7 +13,9 @@ export async function checkPasscode(given: string): Promise<"ok" | "wrong" | "un
   return (await bcrypt.compare(given, row.value)) ? "ok" : "wrong";
 }
 
-export async function savePasscode(newPasscode: string, userId: number) {
-  const value = await bcrypt.hash(newPasscode, 10);
-  await prisma.setting.upsert({ where: { key: KEY }, create: { key: KEY, value, updatedById: userId }, update: { value, updatedById: userId } });
+export const hashPasscode = (passcode: string) => bcrypt.hash(passcode, 10);
+
+/** Takes the caller's transaction, so the passcode and its audit row are saved together or not at all. */
+export async function savePasscode(tx: Prisma.TransactionClient, value: string, userId: number) {
+  await tx.setting.upsert({ where: { key: KEY }, create: { key: KEY, value, updatedById: userId }, update: { value, updatedById: userId } });
 }

@@ -21,17 +21,24 @@ export function signToken(user: AuthUser, passwordHash: string, sid: string): st
 
 /** Verifies the bearer token, then re-reads the user so a deactivated account stops working at once. */
 export const requireAuth: RequestHandler = async (req, res, next) => {
+  const header = req.headers.authorization ?? "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  if (!token) return void res.status(401).json({ error: "Not signed in." });
+  let payload: { sub: string; pv?: string; sid?: string };
   try {
-    const header = req.headers.authorization ?? "";
-    const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-    if (!token) return void res.status(401).json({ error: "Not signed in." });
-    const payload = jwt.verify(token, config.jwtSecret, { algorithms: ["HS256"] }) as { sub: string; pv?: string; sid?: string };
-    const user = await prisma.user.findUnique({ where: { id: Number(payload.sub) } });
+    payload = jwt.verify(token, config.jwtSecret, { algorithms: ["HS256"] }) as typeof payload;
+  } catch {
+    return void res.status(401).json({ error: "Session expired. Please sign in again." });
+  }
+  try {
+    const [user, s] = await Promise.all([
+      prisma.user.findUnique({ where: { id: Number(payload.sub) } }),
+      payload.sid ? prisma.session.findUnique({ where: { id: payload.sid } }) : null,
+    ]);
     if (!user || !user.active) return void res.status(401).json({ error: "Account is not active." });
     if (payload.pv !== passwordVersion(user.passwordHash)) return void res.status(401).json({ error: "Session expired. Please sign in again." });
     // A token from before devices were tracked has no sid and lives out its 12 hours; every newer one must match a live session.
     if (payload.sid) {
-      const s = await prisma.session.findUnique({ where: { id: payload.sid } });
       if (!s || s.userId !== user.id || s.revokedAt) return void res.status(401).json({ error: "This device was signed out. Please sign in again." });
       // At most one write a minute per device.
       if (Date.now() - s.lastSeenAt.getTime() > 60_000) await prisma.session.update({ where: { id: s.id }, data: { lastSeenAt: new Date() } });
@@ -39,8 +46,9 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
     }
     req.user = { id: user.id, name: user.name, username: user.username, role: user.role, mustChangePassword: user.mustChangePassword };
     next();
-  } catch {
-    res.status(401).json({ error: "Session expired. Please sign in again." });
+  } catch (e) {
+    // A database problem is not a bad sign-in: a 401 here would sign everyone out.
+    next(e);
   }
 };
 

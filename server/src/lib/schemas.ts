@@ -134,11 +134,15 @@ export function dropBlankLines(b: SaveBody): SaveBody {
   return { ...b, expenses: b.expenses.filter((l) => !isBlank(l)), incomes: b.incomes.filter((l) => !isBlank(l) || l.estimated !== ""), cashIns: b.cashIns.filter((l) => !isBlank(l)) };
 }
 
-/** What must be true before a sheet can be handed to the admin. Returns human-readable problems. */
-export function publishProblems(b: SaveBody): string[] {
+/**
+ * What must be true before a sheet can be handed to the admin. Returns human-readable problems.
+ * `waiting`: ids of sales not marked Done yet. Their money has not come back, so there is no short or over to explain.
+ */
+export function publishProblems(b: SaveBody, waiting: number[] = []): string[] {
   const p: string[] = [];
   if (b.expenses.length === 0 && b.incomes.length === 0 && b.cashIns.length === 0) p.push("The sheet is empty.");
   for (const l of b.incomes) {
+    if (l.id !== undefined && waiting.includes(l.id)) continue;
     if (l.estimated !== "" && Number(l.estimated) !== Number(l.amount) && l.gapNote.trim().length < 3) {
       p.push(`${l.name || "A sales line"}: the money is ${Number(l.amount) < Number(l.estimated) ? "short" : "over"} the estimate. Say why in the note.`);
     }

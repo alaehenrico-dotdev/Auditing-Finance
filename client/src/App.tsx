@@ -1,25 +1,29 @@
+import { Suspense, lazy } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth";
 import { DialogProvider } from "./Dialogs";
 import { ToastProvider } from "./Toaster";
 import { UpdateNotice } from "./UpdateNotice";
 import { AdminHome } from "./pages/AdminHome";
-import { AdminDashboard } from "./pages/AdminDashboard";
-import { Exports } from "./pages/Exports";
-import { Monitoring } from "./pages/Monitoring";
-import { AuditLog } from "./pages/AuditLog";
 import { EncoderHome } from "./pages/EncoderHome";
 import { ChangePassword } from "./pages/ChangePassword";
 import { Login } from "./pages/Login";
 import { Shell } from "./pages/Shell";
-import { SlipPrint } from "./pages/SlipPrint";
-import { Slips } from "./pages/Slips";
-import { Reimbursements } from "./pages/Reimbursements";
-import { Forms } from "./pages/Forms";
-import { FormPrint } from "./pages/FormPrint";
-import { MobileCapture } from "./pages/MobileCapture";
-import { SheetPage } from "./pages/SheetPage";
 import { PageLoader, TopProgress } from "./Loader";
+
+// Loaded when first opened, so signing in (and the phone's receipt page) does not download every screen.
+// Their styles stay in the first load (main.tsx): some of them are shared.
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard").then((m) => ({ default: m.AdminDashboard })));
+const Exports = lazy(() => import("./pages/Exports").then((m) => ({ default: m.Exports })));
+const Monitoring = lazy(() => import("./pages/Monitoring").then((m) => ({ default: m.Monitoring })));
+const AuditLog = lazy(() => import("./pages/AuditLog").then((m) => ({ default: m.AuditLog })));
+const SlipPrint = lazy(() => import("./pages/SlipPrint").then((m) => ({ default: m.SlipPrint })));
+const Slips = lazy(() => import("./pages/Slips").then((m) => ({ default: m.Slips })));
+const Reimbursements = lazy(() => import("./pages/Reimbursements").then((m) => ({ default: m.Reimbursements })));
+const Forms = lazy(() => import("./pages/Forms").then((m) => ({ default: m.Forms })));
+const FormPrint = lazy(() => import("./pages/FormPrint").then((m) => ({ default: m.FormPrint })));
+const MobileCapture = lazy(() => import("./pages/MobileCapture").then((m) => ({ default: m.MobileCapture })));
+const SheetPage = lazy(() => import("./pages/SheetPage").then((m) => ({ default: m.SheetPage })));
 
 /** "/" sends each person to their own home. */
 function Home() {
@@ -34,6 +38,7 @@ function AppRoutes() {
   const { user } = useAuth();
   if (user?.mustChangePassword) return <ChangePassword />;
   return (
+        <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/" element={<Home />} />
@@ -58,6 +63,7 @@ function AppRoutes() {
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
   );
 }
 

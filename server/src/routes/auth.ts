@@ -4,7 +4,8 @@ import rateLimit from "express-rate-limit";
 import { prisma } from "../db.js";
 import { passwordProblem } from "../lib/password.js";
 import { changePasswordBody, loginBody } from "../lib/schemas.js";
-import { createSession, sessionCutoff } from "../lib/sessions.js";
+import { securityLog } from "../lib/securityLog.js";
+import { createSession, deviceLabel, sessionCutoff } from "../lib/sessions.js";
 import { requireAuth, signToken, wrap } from "../middleware/auth.js";
 
 export const authRouter = Router();
@@ -27,9 +28,18 @@ authRouter.post("/login", limiter, byUsername, wrap(async (req, res) => {
   if (!body.success) return void res.status(400).json({ error: "Enter your username and password." });
   const user = await prisma.user.findUnique({ where: { username: body.data.username } });
   const ok = await bcrypt.compare(body.data.password, user?.passwordHash ?? DUMMY_HASH);
-  if (!user || !user.active || !ok) return void res.status(401).json({ error: "Wrong username or password." });
+  const device = deviceLabel(String(req.headers["user-agent"] ?? ""));
+  if (!user || !user.active || !ok) {
+    console.warn(`Failed sign-in from ${req.ip ?? "unknown"}`);
+    // Not awaited: a slower answer for a real username would reveal that it exists.
+    if (user) securityLog(prisma, user.id, "LOGIN_FAILED", "User", user.id, { device }).catch((e) => console.error("Could not record a failed sign-in:", e));
+    return void res.status(401).json({ error: "Wrong username or password." });
+  }
   const u = { id: user.id, name: user.name, username: user.username, role: user.role, mustChangePassword: user.mustChangePassword };
-  const sid = await createSession(prisma, user.id, req);
+  const sid = await prisma.$transaction(async (tx) => {
+    await securityLog(tx, user.id, "LOGIN", "User", user.id, { device });
+    return createSession(tx, user.id, req);
+  });
   res.json({ token: signToken(u, user.passwordHash, sid), user: u });
 }));
 

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { backupStatus, createBackup, dropUpload, isRestoring, listBackups, newUploadName, restoreFromFile, storageUsage, storedBackupPath, uploadPath } from "../lib/backup.js";
+import { securityLog } from "../lib/securityLog.js";
 import { BACKUP_MAX_BYTES, BackupError } from "../lib/snapshot.js";
 import type { BackupFile } from "../lib/backup.js";
 import { requireAuth, requireRole, wrap } from "../middleware/auth.js";
@@ -47,6 +48,8 @@ backupsRouter.get("/:name/download", wrap(async (req, res) => {
   const visible = (await listBackups()).some((b: BackupFile) => b.name === name && (isAdmin(req) || b.scope === "no-accounts"));
   const path = visible ? await storedBackupPath(name) : null;
   if (!path) return void res.status(404).json({ error: "Backup not found." });
+  // Recorded before anything is sent: a backup holds the whole system.
+  await securityLog(prisma, req.user!.id, "BACKUP_DOWNLOAD", "System", 0, { name });
   res.download(path, name, (err) => {
     if (err && !res.headersSent) res.status(404).json({ error: "Backup not found." });
   });

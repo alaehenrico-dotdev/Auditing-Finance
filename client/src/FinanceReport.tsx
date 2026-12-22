@@ -5,7 +5,7 @@ import { BgIcon, Icon } from "./Icon";
 import { Sign } from "./SheetParts";
 import { HistoryCards, type HistItem } from "./HistoryCards";
 import { dayValue, longDate, shortDate } from "./lib/dates";
-import { buildDeck, buildPayload, isBlankLine, newCashIn, isPendingIncome, newExpense, newIncome, seedFields, shown, startMode, type Fields, type Slot } from "./lib/sheetFields";
+import { buildDeck, buildPayload, isBlankLine, newCashIn, isPendingIncome, newExpense, newIncome, seedFields, shown, startMode, startProblem, type Fields, type Slot } from "./lib/sheetFields";
 import { StartingCashChoice } from "./StartingCashChoice";
 import {
   EXPENSE_CATEGORIES,
@@ -23,6 +23,7 @@ import { RowPeek } from "./RowPeek";
 import { useLayout } from "./lib/layout";
 import { useLocalPage } from "./hooks/useLocalPage";
 import { useAvailableSlips } from "./hooks/useAvailableSlips";
+import { searchWords, slipDigits } from "./lib/cardSearch";
 import { formatSlip, parseSlip, slipState } from "./lib/slips";
 import { SettleDialog } from "./SettleDialog";
 import { depositLabel, depositWhen } from "./lib/deposits";
@@ -64,8 +65,8 @@ interface Props {
   problems: string[];
   /** Saves quietly in the background; never shows banners. */
   onAutosave: (p: SavePayload) => Promise<AutosaveReply>;
-  /** Saves, then publishes. Resolves to the published report, or null if the server refused. */
-  onPublish: (p: SavePayload) => Promise<ReportDto | null>;
+  /** Publishes what is saved (the sheet flushes its autosave first). Resolves to the published report, or null if the server refused. */
+  onPublish: () => Promise<ReportDto | null>;
   /** Present only for people allowed to mark expenses Done (the encoder). */
   onSettle?: (lineId: number, input: SettleInput) => Promise<ExpenseLine | null>;
   /** Present only while the encoder can still add receipts to sales lines. Resolves to the updated line. */
@@ -82,6 +83,9 @@ interface Props {
   back?: React.ReactNode;
 }
 
+/** The Pumasok slips a set of sales lines uses. */
+const heldSlips = (lines: { slip?: string }[]): ReadonlySet<number> => new Set(lines.map((l) => parseSlip(l.slip ?? "")).filter((n): n is number => n !== null));
+
 export function FinanceReport({ report, readOnly, busy, problems, onAutosave, onPublish, onSettle, onAttach, onWithdraw, onCashIn, onVoidWithdrawal, onHistory, onIncomeDone, back }: Props) {
   const { user } = useAuth();
   const dialog = useDialog();
@@ -89,7 +93,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const slips = useAvailableSlips(!readOnly);
   const pumasokSlips = useAvailableSlips(!readOnly, "PUMASOK");
   /** Pumasok slips the saved lines of this sheet already hold. The server no longer lists them as unused, but they are valid here. */
-  const [mineSlips, setMineSlips] = useState<ReadonlySet<number>>(() => new Set(report.incomes.map((l) => parseSlip(l.slip ?? "")).filter((n): n is number => n !== null)));
+  const [mineSlips, setMineSlips] = useState<ReadonlySet<number>>(() => heldSlips(report.incomes));
   const uid = user?.id ?? 0;
   // Anything typed earlier and never confirmed by the server (tab closed, no internet) comes back.
   const [found] = useState(() => (readOnly ? null : loadDraft(uid, report.id)));
@@ -173,8 +177,11 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
     Array.from(sent.incomes.keys()).filter((i) => !isBlankLine(sent.incomes[i])).forEach((i, k) => { if (savedInc[k]) incWithIds[i].id = savedInc[k].id; });
     lastSaved.current = JSON.stringify({ ...sent, expenses: withIds, incomes: incWithIds });
     baseRef.current = r.report.updatedAt;
-    pumasokSlips.reload(); // a Pumasok slip was just taken or let go
-    setMineSlips(new Set(sent.incomes.map((l) => parseSlip(l.slip ?? "")).filter((n): n is number => n !== null)));
+    const held = heldSlips(sent.incomes);
+    if (held.size !== mineSlips.size || [...held].some((n) => !mineSlips.has(n))) { // a Pumasok slip was just taken or let go
+      pumasokSlips.reload();
+      setMineSlips(held);
+    }
     setExpenses((prev) => prev.map((row, i) => {
       const was = sent.expenses[i];
       const id = withIds[i]?.id;
@@ -200,6 +207,11 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   };
 
   const startingMode = startMode(report.startingFrom, startChoice);
+  // The previous sheet's cash can change while this one is open; the server already uses the new figure.
+  const carried = !readOnly && startChoice === "PREVIOUS" ? report.startingFrom?.amount : undefined;
+  useEffect(() => {
+    if (carried !== undefined) setAllowance(startingMode === "CHOOSE" ? "" : shown(carried));
+  }, [carried]); // eslint-disable-line react-hooks/exhaustive-deps
   const startReady = readOnly || startingMode === "CARRIED" || startingMode === "PROVISIONAL" || (startingMode === "MANUAL" ? toCents(allowance) !== 0 && startNote.trim().length >= 3 : startingMode === "OPEN" && toCents(allowance) !== 0);
   const chooseStart = (c: StartingChoice | null) => {
     const from = report.startingFrom;
@@ -252,12 +264,12 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   // Smart search on the Remitted cards: every word must match somewhere (name, slip #, item, note, amount, receipts).
   const [remQ, setRemQ] = useState("");
   const remRows = useMemo(() => {
-    const words = remQ.toLowerCase().split(/s+/).filter(Boolean);
+    const words = searchWords(remQ);
     return doneLines.flatMap((l, i) => {
       if (!words.length) return [{ l, i }];
       const q = liquidationOf(l);
       const slip = String(l.slip?.number ?? l.receiptNo ?? "");
-      const hay = [l.name, slip, slip.replace(/D/g, "").replace(/^0+/, ""), q.text, ...q.items.map((it) => it.label + " " + money(it.cents) + " " + (it.cents / 100)),
+      const hay = [l.name, slip, slipDigits(slip), q.text, ...q.items.map((it) => it.label + " " + money(it.cents) + " " + (it.cents / 100)),
         money(q.given), String(q.given / 100), money(q.spent), String(q.spent / 100), money(q.sukli), String(q.sukli / 100),
         q.sukli === 0 ? "exact no sukli zero" : "sukli returned", (l.proofs ?? []).length ? "receipt" : "no receipt", `#${i + 1}`].join(" ").toLowerCase();
       return words.every((w) => hay.includes(w)) ? [{ l, i }] : [];
@@ -296,6 +308,8 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const expNoSlip = expenses.filter((r) => toCents(r.amount) !== 0 && !r.receiptNo.trim()).length;
 
   const issues: string[] = [];
+  const startIssue = readOnly ? "" : startProblem(startingMode, startNote);
+  if (startIssue) issues.push(startIssue);
   if (expNoName) issues.push(`${expNoName} expense line(s) have an amount but no name.`);
   if (incNoName) issues.push(`${incNoName} sales line(s) have an amount but no name.`);
   const incPending = incomes.filter((l) => isPendingIncome(l) && l.name.trim() !== "").length;
@@ -303,6 +317,8 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   if (expNoSlip) issues.push(`${expNoSlip} expense line(s) have no slip number.`);
 
   const publish = async () => {
+    // Unlike the other checks, the server refuses a sheet without this, so "Submit anyway" is not offered.
+    if (startIssue) return void (await dialog.alert({ title: "Starting cash needed", message: startIssue, icon: "wallet" }));
     const go = await dialog.confirm({
       title: "Submit to the admin?",
       message: "You will not be able to edit the sheet unless the admin returns it.",
@@ -319,7 +335,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
       });
       return;
     }
-    await onPublish(payloadRef.current);
+    await onPublish();
   };
 
   const [settling, setSettling] = useState<number | null>(null);
@@ -432,9 +448,16 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   const [ledgerTab, setLedgerTab] = useState<"expenses" | "incomes">("expenses");
   useEffect(() => {
     if (layout !== "cards") return;
-    setDeck(buildDeck(expenses, incomes));
+    setDeck(buildDeck(expenses, incomes, cashIns, toCents(allowance) !== 0 || startChoice !== null));
     setPos(0);
   }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
+  // An admin's deposit lands on a sheet that is already open: show it, and count it in the Money Remit on screen.
+  useEffect(() => {
+    if (!readOnly) return;
+    const next = seedFields(report, null).cashIns;
+    setCashIns(next);
+    setDeck((d) => [...d, ...buildDeck([], [], next).filter((c) => !d.some((x) => x.kind === "c" && x.idx === c.idx))]);
+  }, [report.cashIns]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const expensesCard = (
     <section className="card">
@@ -745,7 +768,7 @@ export function FinanceReport({ report, readOnly, busy, problems, onAutosave, on
   );
   const startSlip = (p: number) => (
     <article key="s" className={`req-slip ${p === cur ? "" : "is-off"}`}>
-      {slipHead("STARTING CASH", startingMode === "CARRIED" ? "Carried" : startingMode === "PROVISIONAL" ? "Provisional" : startingMode === "OPEN" ? "Opening" : "Choose", "")}
+      {slipHead("STARTING CASH", startingMode === "CARRIED" ? "Carried" : startingMode === "PROVISIONAL" ? "Provisional" : startingMode === "OPEN" ? "Opening" : startingMode === "MANUAL" ? "Typed" : "Choose", "")}
       {startPicker}
       {slipNav(startReady, p, readOnly || (startingMode !== "OPEN" && startingMode !== "CHOOSE") ? undefined : () => removeSlot(p))}
     </article>

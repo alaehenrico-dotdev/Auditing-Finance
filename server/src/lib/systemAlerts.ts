@@ -13,12 +13,15 @@ export function alertBackupProblem(what: string, e: unknown): void {
   }), "backup alert");
 }
 
+/** The phone link in an address is a working key, so it is cut out before the address is emailed. */
+export const safePath = (path: string) => path.replace(/(\/capture\/)[^/]+/, "$1…");
+
 /** A 500 on the API. Only the method, path (no query) and the first line of the error go out, never a request body. */
 export function alertServerError(method: string, path: string, e: unknown): void {
   if (!shouldAlert("server-error", HOUR)) return;
   void sendAlert((appUrl) => ({
     badge: "Server error", tone: "bad", title: "The server hit an unexpected error",
     intro: "One request failed with a 500. Further errors in the next hour are not emailed; they are in the server log.",
-    items: [{ text: `${method} ${path}` }, { text: brief(e) }], appUrl,
+    items: [{ text: `${method} ${safePath(path)}` }, { text: brief(e) }], appUrl,
   }), "server-error alert");
 }

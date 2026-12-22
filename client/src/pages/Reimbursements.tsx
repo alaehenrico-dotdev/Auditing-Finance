@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { ListSkeleton } from "../Loader";
@@ -15,11 +15,17 @@ const peso = (v: string) => `₱ ${formatPeso(toCents(v))}`;
 /** Every overspend the person was reimbursed for (or still is owed), with each payout, cancelled ones marked. Read only. */
 export function Reimbursements() {
   const [status, setStatus] = useState<"all" | "open" | "paid">("all");
+  const [text, setText] = useState("");
   const [q, setQ] = useState("");
+  // Typing waits a moment before the list is asked again.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQ(text.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [text]);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [open, setOpen] = useState<Record<number, boolean>>({});
-  const fetchPage = useCallback((offset: number, limit: number) => api.reimbursements(status, q.trim(), from, to, offset, limit), [status, q, from, to]);
+  const fetchPage = useCallback((offset: number, limit: number) => api.reimbursements(status, q, from, to, offset, limit), [status, q, from, to]);
   const list = usePagedList(fetchPage, 10);
   const lines = list.data?.lines ?? null;
 
@@ -39,7 +45,7 @@ export function Reimbursements() {
           <div className="hist-filters" role="group" aria-label="Status">
             {FILTERS.map(([id, label]) => <button key={id} className={`hist-chip ${status === id ? "on" : ""}`} aria-pressed={status === id} onClick={() => setStatus(id)}>{label}</button>)}
           </div>
-          <input className="hist-search" type="search" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search by name" />
+          <input className="hist-search" type="search" placeholder="Search by name" value={text} onChange={(e) => setText(e.target.value)} aria-label="Search by name" />
           <label className="reimb-date"><span>From</span><input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
           <label className="reimb-date"><span>To</span><input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
           {(from || to) && <button className="mini link" onClick={() => { setFrom(""); setTo(""); }}>Clear dates</button>}

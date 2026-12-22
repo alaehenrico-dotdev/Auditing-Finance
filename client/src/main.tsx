@@ -1,4 +1,13 @@
 import "./fonts.css";
+// Every page's styles load up front, in this order: finance-report.css also dresses the sign-in page, and a stylesheet
+// arriving later with a lazy page would override shell.css.
+import "./dashboard.css";
+import "./flow-guide.css";
+import "./slips.css";
+import "./pages/reimbursements.css";
+import "./capture.css";
+import "./print-sheet.css";
+import "./finance-report.css";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";

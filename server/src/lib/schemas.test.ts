@@ -90,6 +90,11 @@ describe("estimated sales", () => {
     expect(publishProblems(sale({ gapNote: "Two stops cancelled" }))).toEqual([]);
     expect(publishProblems(sale({ amount: "5000" }))).toEqual([]);
   });
+  it("does not ask why while the sale is still waiting for its money", () => {
+    const waiting = sale({ id: 9, amount: "0" });
+    expect(publishProblems(waiting, [9])).toEqual([]);
+    expect(publishProblems(waiting)[0]).toMatch(/short/);
+  });
   it("treats a sale without an estimate as before", () => {
     expect(saveBody.parse(base).incomes[0].estimated).toBe("");
   });

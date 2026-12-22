@@ -46,7 +46,8 @@ export async function previousSheet(db: Db, reportDate: Date, exceptId?: number)
 export function decideStarting(previous: Previous | null, wanted: StartingChoice | null, typed: Prisma.Decimal): Starting {
   if (!previous) return { mode: "OPEN", amount: typed, choice: null, previous };
   if (wanted === "MANUAL") return { mode: "MANUAL", amount: typed, choice: "MANUAL", previous };
-  if (wanted === "PREVIOUS") return { mode: previous.kind === "APPROVED" ? "CARRIED" : "PROVISIONAL", amount: previous.amount, choice: "PREVIOUS", previous };
+  // Cash cannot start below zero, so a previous sheet that ended there leaves the choice open (the encoder types a figure).
+  if (wanted === "PREVIOUS" && !previous.amount.isNegative()) return { mode: previous.kind === "APPROVED" ? "CARRIED" : "PROVISIONAL", amount: previous.amount, choice: "PREVIOUS", previous };
   return { mode: "CHOOSE", amount: new Prisma.Decimal(0), choice: null, previous };
 }
 

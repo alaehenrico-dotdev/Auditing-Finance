@@ -5,6 +5,7 @@ import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
 import { adjustProblem } from "../lib/cashCarry.js";
 import { LineError } from "../lib/lineDiff.js";
+import { securityLog } from "../lib/securityLog.js";
 import { lockSheet } from "../lib/sheetLock.js";
 import { checkPasscode } from "../lib/passcode.js";
 import { isCashSource, owedBalance } from "../lib/reimbursement.js";
@@ -21,7 +22,7 @@ export const withdrawalsRouter = Router();
 
 // Wrong guesses must not be possible at speed; counted per signed-in person. Only failures count, so a busy day of real withdrawals never locks anyone out.
 export const guessLimit = rateLimit({
-  windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true,
+  windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true,
   keyGenerator: (req) => `user-${req.user?.id ?? 0}`,
   message: { error: "Too many attempts. Wait a few minutes." },
 });
@@ -30,6 +31,7 @@ export const guessLimit = rateLimit({
 export async function passcodeAccepted(res: Response, given: string): Promise<boolean> {
   const check = await checkPasscode(given);
   if (check === "ok") return true;
+  if (check === "wrong") await securityLog(prisma, res.req.user!.id, "PASSCODE_FAILED", "Setting");
   fail(res, check === "unset" ? 409 : 403, check === "unset" ? "No passcode is set yet. Set one in Settings first." : "That passcode is not correct.");
   return false;
 }

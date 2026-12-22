@@ -33,7 +33,7 @@ auditRouter.get("/", wrap(async (req, res) => {
 auditRouter.get("/facets", wrap(async (_req, res) => {
   const [users, actions] = await Promise.all([
     prisma.user.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    prisma.auditLog.findMany({ select: { action: true }, distinct: ["action"], orderBy: { action: "asc" } }),
+    prisma.auditLog.groupBy({ by: ["action"], orderBy: { action: "asc" } }),
   ]);
   res.json({ users, actions: actions.map((a) => a.action) });
 }));
