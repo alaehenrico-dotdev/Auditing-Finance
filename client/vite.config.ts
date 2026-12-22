@@ -25,7 +25,10 @@ function pwaPrecachePlugin(): Plugin {
         .map((f) => "/" + relative(outDir, f).split("\\").join("/"))
         .filter((f) => f !== "/sw.js" && !f.endsWith(".map"))
         .sort();
-      const version = createHash("sha1").update(files.join(",")).digest("hex").slice(0, 10);
+      // Contents too: files in public/ keep their name when they change, and would otherwise stay cached forever.
+      const hash = createHash("sha1");
+      for (const f of files) hash.update(f).update(readFileSync(join(outDir, f)));
+      const version = hash.digest("hex").slice(0, 10);
       const swPath = join(outDir, "sw.js");
       const sw = readFileSync(swPath, "utf8").replace("__SW_VERSION__", version).replace("self.__PRECACHE__ || []", JSON.stringify(files));
       writeFileSync(swPath, sw);
