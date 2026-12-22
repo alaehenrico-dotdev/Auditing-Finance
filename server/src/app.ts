@@ -65,6 +65,8 @@ export function createApp() {
     }
     if (type === "entity.parse.failed") return void res.status(400).json({ error: "The request was not valid JSON." });
     if (type === "entity.too.large" || status === 413) return void res.status(413).json({ error: "The request is too large." });
+    // Anything else Express itself refused (a malformed address, an unknown charset, a cut-off upload).
+    if (status !== undefined && status >= 400 && status < 500) return void res.status(status).json({ error: "The request could not be read." });
     console.error(err);
     alertServerError(req.method, req.path, err);
     res.status(500).json({ error: "Something went wrong on the server." });

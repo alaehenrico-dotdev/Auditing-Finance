@@ -6,6 +6,9 @@ import { audit } from "../lib/audit.js";
 import { displayName, sniffProof, type ProofKind } from "../lib/proofFile.js";
 import { BadImage, optimizeProof } from "../lib/proofImage.js";
 import { removeFiles, writeProof } from "../lib/proofStore.js";
+import { LineError } from "../lib/lineDiff.js";
+import { owner, takesReceipts } from "../lib/receiptLine.js";
+import { lockSheet } from "../lib/sheetLock.js";
 import { formatSlip } from "../lib/slipNumber.js";
 import { wrap } from "../middleware/auth.js";
 import { proofUpload } from "../middleware/upload.js";
@@ -26,6 +29,8 @@ export const hashToken = (t: string) => createHash("sha256").update(t).digest("h
 captureRouter.use(rateLimit({ windowMs: 5 * 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, message: { error: "Too many attempts. Try again in a few minutes." } }));
 
 const INVALID = "This link is not valid or has expired. Make a new QR code on the computer.";
+
+const FULL = "That is the most photos this receipt can take.";
 
 async function findLink(token: string) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
@@ -66,7 +71,7 @@ captureRouter.post("/:token", proofUpload, wrap(async (req, res) => {
   const s = lineState(t);
   if (!s.ok) return void res.status(409).json({ error: s.why });
   if (files.length < 1) return void res.status(400).json({ error: "No photo was received." });
-  if (t.photos + files.length > CAPTURE_MAX_PHOTOS || s.have + files.length > LINE_MAX_RECEIPTS) return void res.status(400).json({ error: "That is the most photos this receipt can take." });
+  if (t.photos + files.length > CAPTURE_MAX_PHOTOS || s.have + files.length > LINE_MAX_RECEIPTS) return void res.status(400).json({ error: FULL });
   const kinds: ProofKind[] = [];
   for (const f of files) {
     const k = sniffProof(f.buffer);
@@ -84,30 +89,33 @@ captureRouter.post("/:token", proofUpload, wrap(async (req, res) => {
       stored.push({ ...w, file, kind: prep.kind, size: prep.buf.length });
     }
     const sent = await prisma.$transaction(async (tx) => {
-      // Re-checked inside the transaction: the line may have been marked Done or the sheet submitted meanwhile.
-      const reportId = t.expenseLine ? t.expenseLine.report.id : t.incomeLine!.report.id;
-      const open = t.expenseLine
-        ? await tx.expenseLine.count({ where: { id: t.expenseLine.id, status: "PENDING" } })
-        : await tx.report.count({ where: { id: reportId, status: { in: ["DRAFT", "RETURNED"] } } });
-      if (open !== 1) throw new Error("CLOSED");
+      // Re-checked under the lock: the line may have been marked Done or removed, the sheet submitted, or other photos added meanwhile.
+      const line = t.expenseLine ?? t.incomeLine!;
+      const kind = t.expenseLine ? "expenses" : "incomes";
+      const reportId = line.report.id;
+      await lockSheet(tx, reportId);
+      if (!(await takesReceipts(tx, kind, line.id))) throw new LineError(s.why);
+      const link = await tx.captureToken.findUnique({ where: { id: t.id }, select: { photos: true } });
+      if (!link) throw new LineError(INVALID);
+      const have = await tx.proofFile.count({ where: { ...owner(kind, line.id), removedAt: null } });
+      if (link.photos + stored.length > CAPTURE_MAX_PHOTOS || have + stored.length > LINE_MAX_RECEIPTS) throw new LineError(FULL, 400);
       for (const p of stored) {
         await tx.proofFile.create({
           data: {
-            ...(t.expenseLine ? { expenseLineId: t.expenseLine.id } : { incomeLineId: t.incomeLine!.id }),
+            ...owner(kind, line.id),
             originalName: `phone-${Date.now()}.${p.kind.ext}`, storedName: p.storedName, mime: p.kind.mime, size: p.size, sha256: p.sha256, uploadedById: t.createdById,
           },
         });
       }
       const upd = await tx.captureToken.update({ where: { id: t.id }, data: { photos: { increment: stored.length } } });
-      const line = t.expenseLine ?? t.incomeLine!;
-      await audit(tx, t.createdById, "RECEIPT", reportId, { lineNo: line.lineNo, name: line.name, kind: s.kind, added: stored.length, receipts: s.have + stored.length, source: "phone" });
-      return upd.photos;
+      await audit(tx, t.createdById, "RECEIPT", reportId, { lineNo: line.lineNo, name: line.name, kind: s.kind, added: stored.length, receipts: have + stored.length, source: "phone" });
+      return { photos: upd.photos, have: have + stored.length };
     });
-    res.json({ sent, remaining: Math.max(0, Math.min(CAPTURE_MAX_PHOTOS - sent, LINE_MAX_RECEIPTS - s.have - stored.length)) });
+    res.json({ sent: sent.photos, remaining: Math.max(0, Math.min(CAPTURE_MAX_PHOTOS - sent.photos, LINE_MAX_RECEIPTS - sent.have)) });
   } catch (e) {
     await removeFiles(written);
     if (e instanceof BadImage) return void res.status(400).json({ error: e.message });
-    if (e instanceof Error && e.message === "CLOSED") return void res.status(409).json({ error: s.why });
+    if (e instanceof LineError) return void res.status(e.status).json({ error: e.message });
     throw e;
   }
 }));
