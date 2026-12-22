@@ -44,7 +44,9 @@ function ReviewBar({ report, busy, run }: { report: ReportDto; busy: boolean; ru
   const { user } = useAuth();
   const dialog = useDialog();
   const [reason, setReason] = useState("");
-  const [received, setReceived] = useState(report.totals.moneyRemit);
+  // Follows the expected amount (a deposit or withdrawal moves it) until the admin types what was counted.
+  const [typed, setReceived] = useState<string | null>(null);
+  const received = typed ?? report.totals.moneyRemit;
   // Which button was pressed, so only that one shows the spinner while the sheet is busy.
   const [acting, setActing] = useState<"approve" | "return" | "reopen" | null>(null);
   const spin = (which: NonNullable<typeof acting>, icon: "approve" | "back" | "reopen") => (busy && acting === which ? <Spinner /> : <Icon name={icon} />);
@@ -106,15 +108,20 @@ export function SheetPage() {
   const base = isAdmin ? "/admin" : "/reports";
 
   useEffect(() => {
+    let live = true; // a slow answer for a sheet already left must not replace the one on screen
     setReport(null);
+    setError("");
+    setProblems([]);
     const uid = user?.id ?? 0;
     api.get(Number(id))
-      .then((r) => { setReport(r.report); setOfflineCopy(false); rememberReport(uid, r.report); })
+      .then((r) => { if (!live) return; setReport(r.report); setOfflineCopy(false); rememberReport(uid, r.report); })
       .catch((e: Error) => {
+        if (!live) return;
         // No connection: open the last copy kept on this device, so work can carry on.
         const copy = e instanceof NetworkError ? recallReport(uid, Number(id)) : null;
         if (copy) { setReport(copy); setOfflineCopy(true); } else setError(e.message);
       });
+    return () => { live = false; };
   }, [id, user?.id]);
 
   const guarded = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | null> => {
@@ -145,12 +152,9 @@ export function SheetPage() {
     }
   };
 
-  const onPublish = async (p: SavePayload): Promise<ReportDto | null> => {
+  const onPublish = async (): Promise<ReportDto | null> => {
     if (!report) return null;
-    const r = await guarded(async () => {
-      await api.save(report.id, p);
-      return api.publish(report.id);
-    });
+    const r = await guarded(() => api.publish(report.id));
     if (!r) return null;
     setProblems([]);
     setReport(r.report);

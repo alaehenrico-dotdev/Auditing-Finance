@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Icon } from "./Icon";
 import { shortDate } from "./lib/dates";
+import { searchWords, slipDigits } from "./lib/cardSearch";
 
 export interface HistItem { date: string; p: number; kind: "e" | "i" | "c" | "s"; status: "pending" | "done" | "sale" | "cash"; late: boolean; name: string; slip: string; amount: string; sub: string; extra: string; canRemove?: boolean; /** A sale sent out with an estimate, not marked Done yet. */ pend?: boolean }
 type HistFilter = "all" | "pending" | "overdue" | "done" | "nagastos" | "pumasok" | "cash";
@@ -14,7 +15,7 @@ export function HistoryCards({ withStatus, items, current, onPick, onAudit, onRe
   const [filter, setFilter] = useState<HistFilter>("all");
   const [q, setQ] = useState("");
   const count = (f: HistFilter) => items.filter((i) => (f === "all" ? true : f === "pending" ? isPend(i) : f === "overdue" ? i.late : f === "done" ? i.status === "done" : f === "nagastos" ? i.kind === "e" : f === "cash" ? i.kind === "c" || i.kind === "s" : i.kind === "i")).length;
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = searchWords(q);
   const shownItems = items.filter((i) => {
     if (filter === "pending" && !isPend(i)) return false;
     if (filter === "overdue" && !i.late) return false;
@@ -23,7 +24,7 @@ export function HistoryCards({ withStatus, items, current, onPick, onAudit, onRe
     if (filter === "nagastos" && i.kind !== "e") return false;
     if (filter === "cash" && i.kind !== "c" && i.kind !== "s") return false;
     if (!words.length) return true;
-    const hay = [i.kind === "e" ? "nagastos expense" : i.kind === "c" ? "cash in deposit" : i.kind === "s" ? "starting cash opening" : "pumasok sale", i.status, i.late ? "overdue late" : "", i.name, i.slip, i.slip.replace(/\D/g, "").replace(/^0+/, ""), i.amount, i.sub, i.extra, i.date, shortDate(i.date), `card ${i.p + 1}`].join(" ").toLowerCase();
+    const hay = [i.kind === "e" ? "nagastos expense" : i.kind === "c" ? "cash in deposit" : i.kind === "s" ? "starting cash opening" : "pumasok sale", i.status, i.late ? "overdue late" : "", i.name, i.slip, slipDigits(i.slip), i.amount, i.sub, i.extra, i.date, shortDate(i.date), `card ${i.p + 1}`].join(" ").toLowerCase();
     return words.every((w) => hay.includes(w));
   });
   return (

@@ -52,8 +52,8 @@ export function seedFields(report: ReportDto, draft: SavePayload | null): Fields
     branch: draft.branch, timeStart: draft.timeStart, timeEnd: draft.timeEnd, otApproved: draft.otApproved,
     otBy: draft.otApprovedBy, allowance: draft.allowance === "0" ? "" : draft.allowance, startingChoice: draft.startingChoice ?? report.startingChoice, startingNote: draft.startingNote ?? report.startingNote, remarks: draft.remarks,
     expenses: expenses.length ? expenses : [newExpense()],
-    cashIns: draft.cashIns ?? [],
-    incomes: draft.incomes.length ? draft.incomes.map((l): IncomeLine => { const srv = l.id !== undefined ? knownIncomes.get(l.id) : undefined; return srv ? { ...l, ...(srv.status === "DONE" && !!srv.settledAt && srv.estimated !== "" ? { amount: shown(srv.amount), estimated: srv.estimated, gapNote: srv.gapNote } : {}), status: srv.status, settledAt: srv.settledAt, date: l.date ?? srv.date, proofs: srv.proofs } : { ...l, estimated: l.estimated ?? "", gapNote: l.gapNote ?? "", status: "DONE", date: l.date ?? "", id: undefined }; }) : [newIncome()],
+    cashIns: server.cashIns, // deposits are the admin's records: a draft never holds a newer copy
+    incomes: draft.incomes.length ? draft.incomes.map((l): IncomeLine => { const srv = l.id !== undefined ? knownIncomes.get(l.id) : undefined; return srv ? { ...l, ...(srv.status === "DONE" && !!srv.settledAt ? { amount: shown(srv.amount), estimated: srv.estimated ?? "", gapNote: srv.gapNote ?? "" } : {}), status: srv.status, settledAt: srv.settledAt, date: l.date ?? srv.date, proofs: srv.proofs } : { ...l, estimated: l.estimated ?? "", gapNote: l.gapNote ?? "", status: "DONE", date: l.date ?? "", id: undefined }; }) : [newIncome()],
   };
 }
 
@@ -72,10 +72,17 @@ export const buildDeck = (exps: ExpenseLine[], incs: IncomeLine[], cashIns: Cash
 ];
 
 export type StartMode = "CARRIED" | "PROVISIONAL" | "MANUAL" | "CHOOSE" | "OPEN";
+/** What still stops a submit about the starting cash (the server refuses it too), or "". */
+export function startProblem(mode: StartMode, note: string): string {
+  if (mode === "CHOOSE") return "Choose the starting cash: use the previous remit, or enter a new one.";
+  if (mode === "MANUAL" && note.trim().length < 3) return "Say why the starting cash is different from the previous sheet.";
+  return "";
+}
+
 /** The same rule the server applies (cashCarry.decideStarting), so the slip changes the moment a choice is made. */
 export function startMode(from: ReportDto["startingFrom"], choice: StartingChoice | null): StartMode {
   if (!from) return "OPEN";
   if (choice === "MANUAL") return "MANUAL";
-  if (choice === "PREVIOUS") return from.approved ? "CARRIED" : "PROVISIONAL";
+  if (choice === "PREVIOUS" && toCents(from.amount) >= 0) return from.approved ? "CARRIED" : "PROVISIONAL";
   return "CHOOSE";
 }
