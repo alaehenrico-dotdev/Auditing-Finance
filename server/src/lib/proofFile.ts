@@ -19,7 +19,6 @@ export function sniffProof(b: Buffer): ProofKind | null {
 /** The uploader's filename, only for showing back to people. Never used as a path. */
 export function displayName(original: string): string {
   const base = original.replace(/[\\]/g, "/").split("/").pop() ?? "";
-  // eslint-disable-next-line no-control-regex
   const clean = base.replace(/[\u0000-\u001f\u007f<>:"|?*]/g, "").trim();
   return (clean || "receipt").slice(0, 120);
 }

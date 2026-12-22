@@ -14,7 +14,7 @@ async function run(token: string) {
   const next = vi.fn();
   const status = vi.fn(() => ({ json: vi.fn() }));
   const req = { headers: { authorization: `Bearer ${token}` } } as Request;
-  await requireAuth(req, { status } as unknown as Response, next);
+  await (requireAuth(req, { status } as unknown as Response, next) as unknown as Promise<void>);
   return { next, status, req };
 }
 

@@ -14,6 +14,8 @@ cp .env.example server/.env      # then set DATABASE_URL (a MySQL database you c
 npm run db:migrate               # creates the schema
 SEED_ADMIN_PASSWORD=... SEED_ENCODER_PASSWORD=... npm run seed   # users "admin" and "encoder"
 npm run dev                      # API :4100, client :5174
+npm run lint                     # finds bugs without running the code (CI runs it)
+npm run test:api                 # money rules through the live API; needs an EMPTY seeded database (CI runs it)
 npm run seed:dev                 # optional: demo sheets for a LOCAL database only (refuses anything else)
 ```
 

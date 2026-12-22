@@ -39,7 +39,7 @@ export function Slips({ canGenerate }: { canGenerate: boolean }) {
     setError("");
     try {
       const { batch } = await api.createBatch(sheets * 8, kind);
-      nav(`/slips/print/${batch.id}`);
+      void nav(`/slips/print/${batch.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not generate the slips.");
       setBusy(false);
