@@ -5,6 +5,7 @@ import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
 import { adjustProblem } from "../lib/cashCarry.js";
 import { LineError } from "../lib/lineDiff.js";
+import { alreadyRecorded } from "../lib/requestKey.js";
 import { securityLog } from "../lib/securityLog.js";
 import { lockSheet } from "../lib/sheetLock.js";
 import { checkPasscode } from "../lib/passcode.js";
@@ -78,7 +79,9 @@ withdrawalsRouter.post("/:id/withdrawals", guessLimit, wrap(async (req, res) => 
   if (!body.success) return fail(res, 400, body.error.issues[0]!.message);
   if (!(await passcodeAccepted(res, body.data.passcode))) return;
   const amount = new Prisma.Decimal(body.data.amount);
+  const { requestKey } = body.data;
   const done = await handle(req, res, async (tx, sheetId, approved) => {
+    if (await alreadyRecorded(tx, req.user!.id, sheetId, ["WITHDRAW", "PAYBACK"], requestKey, amount)) return;
     const sheet = await tx.report.findUniqueOrThrow({ where: { id: sheetId }, select: { moneyRemit: true, totalWithdrawn: true, receivedCash: true } });
     const cash = isCashSource(body.data.source);
     const available = approved ? sheet.receivedCash ?? sheet.moneyRemit : sheet.moneyRemit;
@@ -89,7 +92,7 @@ withdrawalsRouter.post("/:id/withdrawals", guessLimit, wrap(async (req, res) => 
     const after = cash ? sheet.moneyRemit.minus(amount) : sheet.moneyRemit;
     if (cash) await tx.report.update({ where: { id: sheetId }, data: { totalWithdrawn: sheet.totalWithdrawn.plus(amount), moneyRemit: after, ...(approved && sheet.receivedCash ? { receivedCash: sheet.receivedCash.minus(amount) } : {}) } });
     const reimbursement = paysBack ? { expenseLineId: paysBack.id, lineNo: paysBack.lineNo, name: paysBack.name, stillOwed: paysBack.left.minus(amount).toFixed(2) } : undefined;
-    await audit(tx, req.user!.id, cash ? "WITHDRAW" : "PAYBACK", sheetId, { withdrawalId: w.id, amount: amount.toFixed(2), reason: body.data.reason, source: body.data.source, ...(cash ? { moneyRemitAfter: after.toFixed(2) } : {}), ...(reimbursement ? { reimbursement } : {}), ...(approved ? { afterApproval: true } : {}) });
+    await audit(tx, req.user!.id, cash ? "WITHDRAW" : "PAYBACK", sheetId, { withdrawalId: w.id, amount: amount.toFixed(2), reason: body.data.reason, source: body.data.source, ...(cash ? { moneyRemitAfter: after.toFixed(2) } : {}), ...(reimbursement ? { reimbursement } : {}), ...(requestKey ? { requestKey } : {}), ...(approved ? { afterApproval: true } : {}) });
   });
   if (done) res.status(201).json({ ok: true });
 }));

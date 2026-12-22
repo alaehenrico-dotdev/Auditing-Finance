@@ -1,7 +1,7 @@
 {
   "name": "ala-eh-finance-report",
   "private": true,
-  "version": "0.40.3",
+  "version": "0.42.2",
   "description": "Ala Eh Product Ventures - Auditing & Finance System (monorepo root)",
   "workspaces": [
     "server",
@@ -14,6 +14,8 @@
     "build": "npm run build --workspace server && npm run build --workspace client",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
+    "test:api": "npm run test:api --workspace server",
+    "lint": "eslint .",
     "db:migrate": "npm run prisma:migrate --workspace server",
     "db:deploy": "npm run prisma:migrate:deploy --workspace server",
     "seed": "npm run seed --workspace server",
@@ -22,7 +24,10 @@
     "db:down": "docker compose down"
   },
   "devDependencies": {
-    "concurrently": "^9.0.1"
+    "concurrently": "^9.0.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "typescript-eslint": "^8.77.0"
   },
   "overrides": {
     "deepmerge-ts": "^8.0.0",

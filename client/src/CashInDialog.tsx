@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Icon } from "./Icon";
 import { Spinner } from "./Loader";
+import { newRequestKey } from "./lib/http";
 import { toCents } from "./lib/money";
 
-export type CashInInput = { name: string; note: string; amount: string; passcode: string };
+export type CashInInput = { name: string; note: string; amount: string; passcode: string; requestKey: string };
 
 interface Props {
   /** Resolves to an error message to show, or null when it worked. */
@@ -19,6 +20,8 @@ export function CashInDialog({ onSubmit, onClose }: Props) {
   const [passcode, setPasscode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // One per opened dialog: pressing the button again after a lost reply is recognised as the same deposit.
+  const [requestKey] = useState(newRequestKey);
   const ready = name.trim().length >= 2 && toCents(amount) > 0 && passcode.length > 0 && !busy;
 
   useEffect(() => {
@@ -32,7 +35,7 @@ export function CashInDialog({ onSubmit, onClose }: Props) {
     if (!ready) return;
     setBusy(true);
     setError("");
-    const problem = await onSubmit({ name: name.trim(), note: note.trim(), amount, passcode });
+    const problem = await onSubmit({ name: name.trim(), note: note.trim(), amount, passcode, requestKey });
     setBusy(false);
     if (problem) { setError(problem); setPasscode(""); } else onClose();
   };

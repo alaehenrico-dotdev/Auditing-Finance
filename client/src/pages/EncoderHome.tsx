@@ -69,7 +69,7 @@ export function EncoderHome() {
     setError("");
     try {
       const { report } = await api.open(date);
-      nav(`/reports/${report.id}`);
+      void nav(`/reports/${report.id}`);
     } catch (e) {
       // Offline: a sheet that already exists for that day can still be opened from this device.
       const have = e instanceof NetworkError ? rows?.find((r) => r.reportDate === date) : undefined;

@@ -73,7 +73,7 @@ export function useAutosave({ enabled, dirty, snapshot, run, delay = 1200 }: {
     }
     let retry: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
-      attempt().then((r) => {
+      void attempt().then((r) => {
         if (!r.ok && r.offline) retry = setTimeout(() => setTick((t) => t + 1), RETRY_MS);
       });
     }, delay);

@@ -202,18 +202,20 @@ export function SheetPage() {
     if (!report) return null;
     try {
       await fn();
-      setReport((await api.get(report.id)).report);
+      // It is recorded now: a failed refresh must not read as a failed withdrawal.
+      await api.get(report.id).then((fresh) => setReport(fresh.report)).catch(() => toast.error("Recorded, but the new totals did not load. Reload the page."));
       toast.ok(done);
       return null;
     } catch (e) {
+      if (e instanceof NetworkError) return `${e.message} Press the button again: it will not be recorded twice. If you close this first, reload the sheet and check before doing it again.`;
       return e instanceof Error ? e.message : "Something went wrong.";
     }
   };
   // An approved sheet is final except the latest one, where cash can still be withdrawn or deposited.
   const canWithdraw = !!report && (report.status !== "APPROVED" || report.canAdjust);
-  const onWithdraw = canWithdraw ? (v: { amount: string; reason: string; passcode: string; expenseLineId?: number; source?: string }) => withdrawalCall(() => api.withdraw(report!.id, v), "Withdrawal recorded.") : undefined;
+  const onWithdraw = canWithdraw ? (v: { amount: string; reason: string; passcode: string; expenseLineId?: number; source?: string; requestKey?: string }) => withdrawalCall(() => api.withdraw(report!.id, v), "Withdrawal recorded.") : undefined;
   // Only the admin adds a deposit: while the sheet waits for approval, or on the latest approved sheet.
-  const onCashIn = isAdmin && (report?.status === "PUBLISHED" || report?.canAdjust) ? (v: { name: string; note: string; amount: string; passcode: string }) => withdrawalCall(() => api.addCashIn(report.id, v), "Deposit added.") : undefined;
+  const onCashIn = isAdmin && (report?.status === "PUBLISHED" || report?.canAdjust) ? (v: { name: string; note: string; amount: string; passcode: string; requestKey?: string }) => withdrawalCall(() => api.addCashIn(report.id, v), "Deposit added.") : undefined;
   const onVoidWithdrawal = canWithdraw ? (id: number, v: { amount: string; reason: string; passcode: string }) => withdrawalCall(() => api.voidWithdrawal(report!.id, id, { reason: v.reason, passcode: v.passcode }), "Withdrawal cancelled.") : undefined;
 
   const review = async (fn: () => Promise<ReportDto>) => {

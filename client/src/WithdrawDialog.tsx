@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Icon } from "./Icon";
 import { Spinner } from "./Loader";
 import { PAYOUT_SOURCE_LABEL } from "./lib/labels";
+import { newRequestKey } from "./lib/http";
 import { formatPeso, toCents } from "./lib/money";
 
 interface Props {
@@ -14,7 +15,7 @@ interface Props {
   /** Paying back an expense the person overspent: the amount and reason start filled in, and the most is what is still owed. */
   payback?: { name: string; balanceCents: number };
   /** Resolves to an error message to show, or null when it worked. */
-  onSubmit: (v: { amount: string; reason: string; passcode: string; source?: string }) => Promise<string | null>;
+  onSubmit: (v: { amount: string; reason: string; passcode: string; source?: string; requestKey: string }) => Promise<string | null>;
   onClose: () => void;
 }
 
@@ -34,6 +35,8 @@ export function WithdrawDialog({ mode, maxCents = 0, summary, payback, onSubmit,
   const [passcode, setPasscode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // One per opened dialog: pressing the button again after a lost reply is recognised as the same withdrawal.
+  const [requestKey] = useState(newRequestKey);
   const isVoid = mode === "void";
   const over = !isVoid && toCents(amount) > cap;
   const ready = (isVoid || toCents(amount) > 0) && !over && reason.trim().length >= 3 && passcode.length > 0 && !busy;
@@ -49,7 +52,7 @@ export function WithdrawDialog({ mode, maxCents = 0, summary, payback, onSubmit,
     if (!ready) return;
     setBusy(true);
     setError("");
-    const problem = await onSubmit({ amount, reason: reason.trim(), passcode, ...(payback ? { source } : {}) });
+    const problem = await onSubmit({ amount, reason: reason.trim(), passcode, requestKey, ...(payback ? { source } : {}) });
     setBusy(false);
     if (problem) {
       setError(problem);

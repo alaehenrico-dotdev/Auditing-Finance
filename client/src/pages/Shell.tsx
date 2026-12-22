@@ -57,7 +57,7 @@ export function Shell({ role }: { role: Role }) {
   useEffect(() => {
     if (!shown || role !== "ADMIN") return;
     const load = () => api.list({ status: "PUBLISHED", limit: 1 }).then((r) => setWaiting(r.total)).catch(() => undefined);
-    load();
+    void load();
     const timer = window.setInterval(load, 60_000);
     window.addEventListener("focus", load);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", load); };

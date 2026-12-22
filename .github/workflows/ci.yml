@@ -27,6 +27,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
       - run: npm run build
       - name: Prisma schema is valid
@@ -69,6 +70,11 @@ jobs:
       - name: Seed runs
         working-directory: server
         run: npm run seed
+        env:
+          SEED_ADMIN_PASSWORD: ci-admin-password
+          SEED_ENCODER_PASSWORD: ci-encoder-password
+      - name: Money rules through the live API
+        run: npm run test:api
         env:
           SEED_ADMIN_PASSWORD: ci-admin-password
           SEED_ENCODER_PASSWORD: ci-encoder-password
