@@ -3,6 +3,7 @@ import { Router, type Request, type Response } from "express";
 import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
 import { computeReport, countsAsCash, expectedRemit } from "../lib/reportMath.js";
+import { alreadyRecorded } from "../lib/requestKey.js";
 import { lockSheet } from "../lib/sheetLock.js";
 import { diffSave } from "../lib/saveDiff.js";
 import { resolveIncomeSlips } from "../lib/incomeSlips.js";
@@ -302,6 +303,7 @@ reportsRouter.post("/:id/cash-ins", requireRole("ADMIN"), guessLimit, wrap(async
   if (!body.success) return fail(res, 400, body.error.issues[0].message);
   if (!(await passcodeAccepted(res, body.data.passcode))) return;
   const add = new Prisma.Decimal(body.data.amount);
+  const { requestKey } = body.data;
   try {
     await prisma.$transaction(async (tx) => {
       await lockSheet(tx, r.id);
@@ -309,13 +311,14 @@ reportsRouter.post("/:id/cash-ins", requireRole("ADMIN"), guessLimit, wrap(async
       if (sheet.status !== r.status) throw new LineError("The sheet changed. Reload.");
       const problem = await adjustProblem(tx, { id: r.id, status: sheet.status, reportDate: sheet.reportDate });
       if (problem) throw new LineError(problem);
+      if (await alreadyRecorded(tx, req.user!.id, r.id, ["CASH_IN"], requestKey, add)) return;
       const last = await tx.cashInLine.aggregate({ where: { reportId: r.id }, _max: { lineNo: true } });
       await tx.cashInLine.create({ data: { reportId: r.id, lineNo: (last._max.lineNo ?? 0) + 1, source: body.data.name, note: body.data.note || null, amount: add, addedAt: new Date(), addedById: req.user!.id } });
       const cashIn = sheet.cashIn.plus(add);
       const moneyRemit = expectedRemit({ ...sheet, cashIn });
       const approved = sheet.status === "APPROVED";
       await tx.report.update({ where: { id: r.id }, data: { cashIn, moneyRemit, ...(approved && sheet.receivedCash ? { receivedCash: sheet.receivedCash.plus(add) } : {}) } });
-      await audit(tx, req.user!.id, "CASH_IN", r.id, { name: body.data.name, note: body.data.note, amount: add.toFixed(2), moneyRemitAfter: moneyRemit.toFixed(2), ...(approved ? { afterApproval: true } : {}) });
+      await audit(tx, req.user!.id, "CASH_IN", r.id, { name: body.data.name, note: body.data.note, amount: add.toFixed(2), moneyRemitAfter: moneyRemit.toFixed(2), ...(requestKey ? { requestKey } : {}), ...(approved ? { afterApproval: true } : {}) });
     });
     res.status(201).json({ ok: true });
   } catch (e) {

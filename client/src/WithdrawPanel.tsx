@@ -7,7 +7,7 @@ import { PAYOUT_SOURCE_LABEL } from "./lib/labels";
 import { formatPeso, toCents } from "./lib/money";
 import type { OwedLine, Withdrawal } from "./types";
 
-export type WithdrawInput = { amount: string; reason: string; passcode: string; /** Set when the payout pays back an overspent expense. */ expenseLineId?: number; /** DRAWER (default) takes cash off the sheet; other sources only record a payout. */ source?: string };
+export type WithdrawInput = { amount: string; reason: string; passcode: string; /** Set when the payout pays back an overspent expense. */ expenseLineId?: number; /** DRAWER (default) takes cash off the sheet; other sources only record a payout. */ source?: string; /** Recognises the same withdrawal sent twice. */ requestKey?: string };
 
 interface Props {
   withdrawals: Withdrawal[];

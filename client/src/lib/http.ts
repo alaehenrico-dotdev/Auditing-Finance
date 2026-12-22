@@ -32,3 +32,6 @@ export async function retryingGet(url: string, init: RequestInit, limitMs = LIMI
   }
   return timedFetch(url, init, limitMs);
 }
+
+/** Identifies one withdrawal or deposit, so sending it again after a lost reply is not recorded twice. randomUUID needs https; this does not. */
+export const newRequestKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");

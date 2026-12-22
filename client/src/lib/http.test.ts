@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { UnreachableError, retryingGet, timedFetch } from "./http";
+import { UnreachableError, newRequestKey, retryingGet, timedFetch } from "./http";
 
 const answer = (status: number) => new Response("{}", { status });
 const online = (onLine: boolean) => vi.stubGlobal("navigator", { onLine });
@@ -34,4 +34,9 @@ describe("retryingGet", () => {
     await expect(retryingGet("/x", {}, 1000, [1, 1])).rejects.toBeInstanceOf(UnreachableError);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+});
+
+it("makes a new key each time, in the form the server accepts", () => {
+  expect(newRequestKey()).toMatch(/^[a-f0-9]{32}$/);
+  expect(newRequestKey()).not.toBe(newRequestKey());
 });

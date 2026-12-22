@@ -87,7 +87,11 @@ export const approveBody = z.object({ received: amount.optional() });
 
 /** Mark a sale with an estimate done: the money that actually came back, and why it differs from the estimate. */
 /** An admin adds money to a published sheet: where it came from, an optional note, and a positive amount. */
+/** Made once per withdrawal or deposit by the app, so a repeat of the same one is recognised (`lib/requestKey.ts`). */
+const requestKey = z.string().regex(/^[a-f0-9]{32}$/, "Bad request key.").optional();
+
 export const cashInBody = z.object({
+  requestKey,
   name: text(191).refine((v) => v.length >= 2, "Say where the money came from."),
   note: text(191).default(""),
   amount: amount.refine((v) => Number(v) > 0, "Enter the amount."),
@@ -156,6 +160,7 @@ const positive = amount.refine((v) => Number(v) > 0, "Enter an amount above zero
 
 /** Take cash out of a sheet's expected Money Remit. The shared passcode is what authorises it. */
 export const withdrawBody = z.object({
+  requestKey,
   amount: positive, reason: text(191).min(3, "Say what the money is for."), passcode: z.string().min(1, "Enter the passcode."),
   /** Set when the payout pays back an expense the person overspent. */
   expenseLineId: z.number().int().positive().optional(),
