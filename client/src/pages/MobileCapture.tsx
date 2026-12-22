@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import "../capture.css";
+import { LIMIT_MS, retryingGet, timedFetch } from "../lib/http";
 import { PageLoader, Spinner } from "../Loader";
 
 interface Info { kind: "expense" | "sale"; name: string; amount: string; slip: string; expiresAt: string; sent: number; remaining: number; closed: string | null }
@@ -42,7 +43,7 @@ export function MobileCapture() {
 
   useEffect(() => {
     document.title = "Receipt photo";
-    fetch(`/api/capture/${encodeURIComponent(token)}`)
+    retryingGet(`/api/capture/${encodeURIComponent(token)}`, {})
       .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error ?? "This link is not valid."); setInfo(j as Info); })
       .catch((e) => setError(e instanceof Error ? e.message : "Cannot reach the server."));
   }, [token]);
@@ -56,7 +57,7 @@ export function MobileCapture() {
       const file = await shrink(raw);
       const form = new FormData();
       form.append("proofs", file);
-      const r = await fetch(`/api/capture/${encodeURIComponent(token)}`, { method: "POST", body: form });
+      const r = await timedFetch(`/api/capture/${encodeURIComponent(token)}`, { method: "POST", body: form }, LIMIT_MS.file);
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error ?? "The photo could not be sent.");
       setThumbs((t) => [...t, URL.createObjectURL(file)]);

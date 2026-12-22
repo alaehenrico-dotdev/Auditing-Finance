@@ -1,4 +1,5 @@
 import { overdueBefore } from "./lib/overdue";
+import { LIMIT_MS, retryingGet, timedFetch } from "./lib/http";
 import { browserSave } from "./lib/pcCopy";
 import type { FlowReport, AuditEvent, BatchDetail, DashboardData, BatchPage, ExpenseLine, IncomeLine, ReportDto, SavePayload, User, SettleInput, ReportPage, OwedPage, ReimbursementPage, PendingPage, SlipPage, ProofRef, BackupFile, BackupStatus, StorageUsage, RestoreResult, AuditEntry, AuditFacets, ExportEntry, FormPrintPage, DeviceSession } from "./types";
 
@@ -25,12 +26,30 @@ export class ApiError extends Error {
   }
 }
 
-/** The server could not be reached at all (offline, server down). Not the same as the server saying no. */
+/** The server gave no real answer (offline, down, restarting, too slow). Not the same as the server saying no. */
 export class NetworkError extends ApiError {
-  constructor() {
-    super("Cannot reach the server. Check the connection.", 0);
+  constructor(message = "Cannot reach the server. Check the connection.") {
+    super(message, 0);
   }
 }
+
+const noAnswer = (e: unknown) => new NetworkError(e instanceof Error ? e.message : undefined);
+
+/** Fetches a file made by the server (a PDF, a backup, an export) with the sign-in token. `fallback` is the message when the server gives none. */
+async function fetchFile(path: string, fallback: string, body?: unknown): Promise<Blob> {
+  const token = getToken();
+  const headers = { ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  try {
+    const res = await timedFetch(`/api${path}`, body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) }, LIMIT_MS.file);
+    if (!res.ok) throw new ApiError(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? fallback, res.status);
+    return await res.blob();
+  } catch (e) {
+    throw e instanceof ApiError ? e : noAnswer(e);
+  }
+}
+
+// These copy, restore or clear everything, so they may rightly take minutes.
+const isLong = (path: string, body: unknown) => body instanceof FormData || path === "/backups" || path === "/reset";
 
 // How many requests are in flight, so the top progress bar can follow real network activity.
 let pending = 0;
@@ -58,19 +77,24 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
   const token = getToken();
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, {
+    const init: RequestInit = {
       method,
       headers: { ...(body !== undefined && !(body instanceof FormData) ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
-    });
-  } catch {
-    throw new NetworkError();
+    };
+    res = method === "GET" ? await retryingGet(`/api${path}`, init) : await timedFetch(`/api${path}`, init, isLong(path, body) ? LIMIT_MS.file : LIMIT_MS.write);
+  } catch (e) {
+    throw noAnswer(e);
   }
-  const data = (await res.json().catch(() => ({}))) as { error?: string; problems?: string[] };
+  const data = (await res.json().catch(() => null)) as { error?: string; problems?: string[] } | null;
+  if (res.status === 503 || (!data && (res.ok || res.status === 502 || res.status === 504))) {
+    // Busy, restarting (the proxy answers, not the app), or an answer cut off half way.
+    throw new NetworkError(data?.error ?? "The server is restarting or busy. Try again in a moment.");
+  }
   if (!res.ok) {
     // A 401 on anything but the login call means the session ended: let the app send the user to sign in.
     if (res.status === 401 && path !== "/auth/login") window.dispatchEvent(new Event("auth:expired"));
-    throw new ApiError(data.error ?? `Request failed (${res.status})`, res.status, data.problems);
+    throw new ApiError(data?.error ?? `Request failed (${res.status})`, res.status, data?.problems);
   }
   return data as T;
 }
@@ -139,41 +163,17 @@ export const api = {
   exportsList: (offset: number, limit: number) => request<{ total: number; exports: ExportEntry[] }>("GET", `/exports?offset=${offset}&limit=${limit}`),
   createExport: (o: { kind: string; from: string; to: string }) => request<{ export: ExportEntry }>("POST", "/exports", o),
   /** Fetches a stored export with the sign-in token (a plain link cannot send it). */
-  downloadExport: async (e: { id: number; fileName: string }) => {
-    const token = getToken();
-    let res: Response;
-    try { res = await fetch(`/api/exports/${e.id}/download`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }); } catch { throw new NetworkError(); }
-    if (!res.ok) throw new ApiError("Could not download that export.", res.status);
-    browserSave(await res.blob(), e.fileName);
-  },
+  downloadExport: async (e: { id: number; fileName: string }) => browserSave(await fetchFile(`/exports/${e.id}/download`, "Could not download that export."), e.fileName),
   /** The caller's published and approved sheets between two dates (a week or a month), for printing as one document. */
   sheetsInPeriod: (from: string, to: string) => request<{ reports: ReportDto[] }>("GET", `/reports/period?from=${from}&to=${to}`),
   /** A week or month of sheets as one PDF, kept in the Exports history. */
-  exportPeriodPdf: async (from: string, to: string, preparedBy: string) => {
-    const token = getToken();
-    let res: Response;
-    try { res = await fetch("/api/reports/period/pdf", { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ from, to, preparedBy }) }); } catch { throw new NetworkError(); }
-    if (!res.ok) throw new ApiError(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "Could not export the PDF.", res.status);
-    return res.blob();
-  },
+  exportPeriodPdf: (from: string, to: string, preparedBy: string) => fetchFile("/reports/period/pdf", "Could not export the PDF.", { from, to, preparedBy }),
   /** Builds the sheet as a PDF on the server, which also records the export in the history. */
-  exportSheetPdf: async (id: number, preparedBy: string) => {
-    const token = getToken();
-    let res: Response;
-    try { res = await fetch(`/api/reports/${id}/pdf`, { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ preparedBy }) }); } catch { throw new NetworkError(); }
-    if (!res.ok) throw new ApiError("Could not export the PDF.", res.status);
-    return res.blob();
-  },
+  exportSheetPdf: (id: number, preparedBy: string) => fetchFile(`/reports/${id}/pdf`, "Could not export the PDF.", { preparedBy }),
   backups: () => request<{ backups: BackupFile[]; restoring: boolean; usage: StorageUsage; status: BackupStatus | null }>("GET", "/backups"),
   createBackup: (receipts = true) => request<{ backup: BackupFile & { receipts: number; missingReceipts: number } }>("POST", "/backups", { receipts }),
   /** Fetches a stored backup with the sign-in token (a plain link cannot send it). */
-  fetchBackup: async (name: string) => {
-    const token = getToken();
-    let res: Response;
-    try { res = await fetch(`/api/backups/${encodeURIComponent(name)}/download`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }); } catch { throw new NetworkError(); }
-    if (!res.ok) throw new ApiError("Could not download that backup.", res.status);
-    return res.blob();
-  },
+  fetchBackup: (name: string) => fetchFile(`/backups/${encodeURIComponent(name)}/download`, "Could not download that backup."),
   downloadBackup: async (name: string) => browserSave(await api.fetchBackup(name), name),
   /** Restores from a stored backup (name) or an uploaded file. Needs the admin password and the word RESTORE. */
   restoreBackup: (o: { password: string; file?: File; name?: string }) => {
@@ -221,7 +221,7 @@ export const api = {
 /** Fetches a receipt as a blob. The file is behind login, so it is requested with the token. */
 export async function fetchProof(id: number): Promise<Blob> {
   const token = getToken();
-  const res = await fetch(`/api/proofs/${id}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const res = await retryingGet(`/api/proofs/${id}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!res.ok) throw new Error(res.status === 404 ? "That receipt is not available." : "Could not open the receipt.");
   return res.blob();
 }
