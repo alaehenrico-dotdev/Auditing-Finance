@@ -251,6 +251,7 @@ model AuditLog {
 
   @@index([entity, entityId])
   @@index([createdAt])
+  @@index([action])
 }
 
 /// One print run of cash advance slips (8 per A4 sheet). Never deleted.

@@ -6,7 +6,7 @@ import { computeReport, countsAsCash, expectedRemit } from "../lib/reportMath.js
 import { lockSheet } from "../lib/sheetLock.js";
 import { diffSave } from "../lib/saveDiff.js";
 import { resolveIncomeSlips } from "../lib/incomeSlips.js";
-import { expenseDto, incomeDto, reportInclude, toDto, toSummary } from "../lib/reportDto.js";
+import { expenseDto, incomeDto, reportInclude, summaryInclude, toDto, toSummary } from "../lib/reportDto.js";
 import { LineError, planExpenseSave, planIncomeSave } from "../lib/lineDiff.js";
 import { displayName, sniffProof, type ProofKind } from "../lib/proofFile.js";
 import { BadImage, optimizeProof } from "../lib/proofImage.js";
@@ -222,7 +222,7 @@ reportsRouter.get("/", wrap(async (req, res) => {
   const where: Prisma.ReportWhereInput = narrowing.length ? { AND: [base, ...narrowing] } : base;
   const { skip, take } = pageParams(req);
   const [rows, total, approved, returned] = await Promise.all([
-    prisma.report.findMany({ where, include: reportInclude, orderBy: { reportDate: "desc" }, skip, take }),
+    prisma.report.findMany({ where, include: summaryInclude, orderBy: { reportDate: "desc" }, skip, take }),
     prisma.report.count({ where }),
     // Over the whole filtered list, not just this page.
     prisma.report.aggregate({ where: { AND: [where, { status: "APPROVED" }] }, _sum: { moneyRemit: true } }),
