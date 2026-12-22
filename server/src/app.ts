@@ -35,6 +35,8 @@ export function createApp() {
   app.use("/health", health);
   // A generous ceiling per address for everything else; login has its own, stricter limits.
   app.use("/api", rateLimit({ windowMs: 5 * 60 * 1000, limit: 1500, standardHeaders: true, legacyHeaders: false, message: { error: "Too many requests. Slow down and try again." } }));
+  // Money figures and receipts must not stay in the browser's cache on a shared computer.
+  app.use("/api", (_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
   app.use("/api/auth", authRouter);
   // The phone side of QR receipt capture: no login, one random expiring token per line.
   app.use("/api/capture", captureRouter);

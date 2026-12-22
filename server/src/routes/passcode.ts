@@ -4,6 +4,7 @@ import rateLimit from "express-rate-limit";
 import { prisma } from "../db.js";
 import { checkPasscode, hashPasscode, isPasscodeSet, savePasscode } from "../lib/passcode.js";
 import { changePasscodeBody } from "../lib/schemas.js";
+import { securityLog } from "../lib/securityLog.js";
 import { requireAuth, requireRole, wrap } from "../middleware/auth.js";
 import { requirePasswordChanged } from "../middleware/passwordGate.js";
 import { fail } from "./sheetAccess.js";
@@ -37,6 +38,7 @@ passcodeRouter.put("/", guessLimit, wrap(async (req, res) => {
     ? (!!currentPasscode && (await checkPasscode(currentPasscode)) === "ok") || (me.role === "ADMIN" && passwordOk)
     : passwordOk;
   if (!allowed) {
+    await securityLog(prisma, me.id, "PASSCODE_FAILED", "Setting");
     return fail(res, 403, set ? "Enter the current passcode (an admin can use their account password instead)." : "Enter your account password to set the first passcode.");
   }
   const hash = await hashPasscode(newPasscode);
@@ -52,7 +54,10 @@ passcodeRouter.post("/reset", requireRole("ADMIN"), guessLimit, wrap(async (req,
   const body = changePasscodeBody.safeParse(req.body);
   if (!body.success) return fail(res, 400, body.error.issues[0]!.message);
   const me = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
-  if (!body.data.password || !(await bcrypt.compare(body.data.password, me.passwordHash))) return fail(res, 403, "Your account password is not correct.");
+  if (!body.data.password || !(await bcrypt.compare(body.data.password, me.passwordHash))) {
+    await securityLog(prisma, me.id, "PASSCODE_FAILED", "Setting");
+    return fail(res, 403, "Your account password is not correct.");
+  }
   const hash = await hashPasscode(body.data.newPasscode);
   await prisma.$transaction(async (tx) => {
     await savePasscode(tx, hash, me.id);

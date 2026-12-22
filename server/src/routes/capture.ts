@@ -64,7 +64,13 @@ captureRouter.get("/:token", wrap(async (req, res) => {
   });
 }));
 
-captureRouter.post("/:token", proofUpload, wrap(async (req, res) => {
+/** Before the photos are read: a made-up link must not make the server take in up to 50 MB. */
+const knownLink = wrap(async (req, res, next) => {
+  if (!(await findLink(String(req.params.token)))) return void res.status(404).json({ error: INVALID });
+  next();
+});
+
+captureRouter.post("/:token", knownLink, proofUpload, wrap(async (req, res) => {
   const files: Express.Multer.File[] = Array.isArray(req.files) ? req.files : [];
   const t = await findLink(String(req.params.token));
   if (!t) return void res.status(404).json({ error: INVALID });

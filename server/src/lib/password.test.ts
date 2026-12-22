@@ -15,4 +15,8 @@ describe("passwordProblem", () => {
     expect(passwordProblem("x1".repeat(40), "a", "u")).not.toBeNull();
     expect(passwordProblem("é".repeat(40), "a", "u")).not.toBeNull(); // 80 bytes
   });
+  it("rejects the passwords everyone tries first, but not longer phrases that contain one", () => {
+    for (const p of ["Password123!", "1234567890", "qwertyuiop1", "Alaeh-2026", "finance2026", "Welcome@2026"]) expect(passwordProblem(p, "x", "ana"), p).toMatch(/easy to guess/);
+    for (const p of ["finance-river-lamp", "mango77-kalesa"]) expect(passwordProblem(p, "x", "ana"), p).toBeNull();
+  });
 });
