@@ -37,6 +37,11 @@ describe("decideStarting: where the starting cash comes from", () => {
   it("uses an unapproved sheet's Money Remit, provisionally, when chosen", () => {
     expect(decideStarting(unapproved, "PREVIOUS", dec("0"))).toMatchObject({ mode: "PROVISIONAL", amount: dec("1200"), choice: "PREVIOUS" });
   });
+  it("does not start a day below zero: the choice stays open when the previous remit is negative", () => {
+    const short = { ...unapproved, amount: dec("-2500") };
+    expect(decideStarting(short, "PREVIOUS", dec("0"))).toMatchObject({ mode: "CHOOSE", amount: dec("0"), choice: null });
+    expect(decideStarting(short, "MANUAL", dec("5"))).toMatchObject({ mode: "MANUAL", amount: dec("5") });
+  });
   it("takes a typed figure when chosen, whether or not the previous sheet is approved", () => {
     expect(decideStarting(approved, "MANUAL", dec("1000"))).toMatchObject({ mode: "MANUAL", amount: dec("1000"), choice: "MANUAL" });
     expect(decideStarting(unapproved, "MANUAL", dec("1000"))).toMatchObject({ mode: "MANUAL", amount: dec("1000") });

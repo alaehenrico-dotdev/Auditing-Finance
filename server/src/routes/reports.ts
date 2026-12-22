@@ -170,7 +170,8 @@ async function applySave(tx: Prisma.TransactionClient, reportId: number, userId:
   const withdrawals = await tx.withdrawal.findMany({ where: { reportId, voidedAt: null, source: "DRAWER" }, select: { amount: true } });
   const t = computeReport({
     withdrawals,
-    allowance: b.allowance,
+    // What the sheet stores, never the browser's copy: it may be older than the previous sheet's cash.
+    allowance: opening,
     incomes: b.incomes.filter((l) => incomeStatus(l) === "DONE").map((l) => ({ paymentType: l.paymentType, chequeInRemit: l.chequeInRemit, amount: l.amount })),
     expenses: b.expenses.map((l) => ({ amount: l.amount })),
     cashIns: deposits,
@@ -276,11 +277,16 @@ reportsRouter.get("/pending/expenses", wrap(async (req, res) => {
   });
 }));
 
+/** Checked under the sheet lock: an approval may have landed after the sheet was loaded, and its totals must not move. */
+async function refuseApproved(tx: Prisma.TransactionClient, id: number) {
+  const { status } = await tx.report.findUniqueOrThrow({ where: { id }, select: { status: true } });
+  if (status === "APPROVED") throw new LineError("Approved sheets are final. Reopen it first.");
+}
+
 /** What is still unaccounted for: given, less what was spent, less the excess handed back. */
 const balanceOf = (l: { amount: Prisma.Decimal; liquidatedAmount: Prisma.Decimal; returnedExcess: Prisma.Decimal }) =>
   l.amount.minus(l.liquidatedAmount).minus(l.returnedExcess);
 
-/** Saves how much of a Pending expense is accounted for so far (spent and excess handed back), so the list shows what is still unbalanced. */
 /**
  * An admin adds cash to a published sheet (a float or top-up, not a sale). The encoder cannot add cash in. The sheet is locked,
  * the line is appended, and Total Cash In and Money Remit are recomputed in the same transaction. Published only: the encoder is
@@ -334,6 +340,7 @@ reportsRouter.post("/:id/incomes/:lineId/done", requireRole("ENCODER"), wrap(asy
   try {
     const line = await prisma.$transaction(async (tx) => {
       await lockSheet(tx, r.id);
+      await refuseApproved(tx, r.id);
       const cur = await tx.incomeLine.findFirst({ where: { id: lineId, reportId: r.id } });
       if (!cur) throw new LineError("Sales line not found on this sheet.", 409);
       if (cur.estimatedAmount === null) {
@@ -373,28 +380,36 @@ reportsRouter.post("/:id/incomes/:lineId/done", requireRole("ENCODER"), wrap(asy
   }
 }));
 
+/** Saves how much of a Pending expense is accounted for so far (spent and excess handed back), so the list shows what is still unbalanced. */
 reportsRouter.post("/:id/expenses/:lineId/liquidated", requireRole("ENCODER"), wrap(async (req, res) => {
   const r = await loadVisible(req, res);
   if (!r) return;
-  const line = r.expenses.find((l) => l.id === Number(req.params.lineId));
-  if (!line) return fail(res, 404, "Expense line not found on this sheet.");
+  const lineId = Number(req.params.lineId);
+  if (!r.expenses.some((l) => l.id === lineId)) return fail(res, 404, "Expense line not found on this sheet.");
   const body = liquidateBody.safeParse(req.body);
   if (!body.success) return fail(res, 400, body.error.issues[0].message);
   const spent = new Prisma.Decimal(body.data.amount);
-  if (line.status !== "PENDING") return fail(res, 409, "This line is already marked Done.");
-  // The sukli is worked out when the line is marked Done, so progress only keeps any excess already recorded.
-  const returnedExcess = body.data.returned === undefined ? line.returnedExcess : new Prisma.Decimal(body.data.returned);
-  if (spent.plus(returnedExcess).gt(line.amount)) return fail(res, 400, `Spent plus returned cannot be more than the ${line.amount.toFixed(2)} given.`);
-  const balance = balanceOf({ amount: line.amount, liquidatedAmount: spent, returnedExcess }).toFixed(2);
-  await prisma.$transaction(async (tx) => {
-    const n = await tx.expenseLine.updateMany({ where: { id: line.id, status: "PENDING" }, data: { liquidatedAmount: spent, returnedExcess, returnNote: body.data.note || null, liquidationRemarks: body.data.remarks || null, progressAt: new Date(), progressById: req.user!.id } });
-    if (n.count !== 1) throw new LineError("Someone else just changed this line. Reload.");
-    await audit(tx, req.user!.id, "LIQUIDATE", r.id, {
-      lineNo: line.lineNo, name: line.name, amount: line.amount.toFixed(2),
-      liquidated: spent.toFixed(2), returnedExcess: returnedExcess.toFixed(2), note: body.data.note, balance,
+  try {
+    const saved = await prisma.$transaction(async (tx) => {
+      // Checked against the line as it is now: a save may have changed its amount since the page loaded.
+      await lockSheet(tx, r.id);
+      const line = await tx.expenseLine.findFirst({ where: { id: lineId, reportId: r.id } });
+      if (!line) throw new LineError("This line was just removed from the sheet. Reload.");
+      if (line.status !== "PENDING") throw new LineError("This line is already marked Done.");
+      // The sukli is worked out when the line is marked Done, so progress only keeps any excess already recorded.
+      const returnedExcess = body.data.returned === undefined ? line.returnedExcess : new Prisma.Decimal(body.data.returned);
+      if (spent.plus(returnedExcess).gt(line.amount)) throw new LineError(`Spent plus returned cannot be more than the ${line.amount.toFixed(2)} given.`, 400);
+      const balance = balanceOf({ amount: line.amount, liquidatedAmount: spent, returnedExcess }).toFixed(2);
+      await tx.expenseLine.update({ where: { id: line.id }, data: { liquidatedAmount: spent, returnedExcess, returnNote: body.data.note || null, liquidationRemarks: body.data.remarks || null, progressAt: new Date(), progressById: req.user!.id } });
+      const figures = { liquidated: spent.toFixed(2), returnedExcess: returnedExcess.toFixed(2), balance };
+      await audit(tx, req.user!.id, "LIQUIDATE", r.id, { lineNo: line.lineNo, name: line.name, amount: line.amount.toFixed(2), note: body.data.note, ...figures });
+      return figures;
     });
-  });
-  res.json({ liquidated: spent.toFixed(2), returnedExcess: returnedExcess.toFixed(2), balance });
+    res.json(saved);
+  } catch (e) {
+    if (e instanceof LineError) return fail(res, e.status, e.message);
+    throw e;
+  }
 }));
 
 /**
@@ -455,12 +470,17 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
     }
     const updated = await prisma.$transaction(async (tx) => {
       await lockSheet(tx, r.id);
+      // The line as it is now: a save or a removed receipt may have landed while the files were uploading.
+      const cur = await tx.expenseLine.findFirst({ where: { id: line.id, reportId: r.id }, include: { proofs: livePhotos } });
+      if (!cur) throw new LineError("This line was just removed from the sheet. Reload.");
+      if (done && new Prisma.Decimal(returned).gt(cur.amount)) throw new LineError(`The returned sukli cannot be more than the ${cur.amount.toFixed(2)} given.`, 400);
+      if (done && cur.proofs.length + stored.length < 1) throw new LineError("Attach a photo or PDF of the receipt (where the money was spent).", 400);
       if (!done && (await tx.withdrawal.count({ where: { expenseLineId: line.id, voidedAt: null } })) > 0) throw new LineError("Cash was already paid back for this expense. Cancel that withdrawal first.");
       // The status in the filter means a double click (or two tabs) can only settle it once.
       const n = await tx.expenseLine.updateMany({
         where: { id: line.id, status: line.status },
         data: done
-          ? { status: "DONE", settledAt: new Date(), settledById: req.user!.id, returnedAmount: returned, liquidatedAmount: line.amount.minus(returned).plus(overspent), owedAmount: overspent, returnedExcess: returned, returnNote: note || null, liquidationRemarks: body.data.remarks || null, slipId }
+          ? { status: "DONE", settledAt: new Date(), settledById: req.user!.id, returnedAmount: returned, liquidatedAmount: cur.amount.minus(returned).plus(overspent), owedAmount: overspent, returnedExcess: returned, returnNote: note || null, liquidationRemarks: body.data.remarks || null, slipId }
           : { status: "PENDING", settledAt: null, settledById: null, returnedAmount: 0, liquidatedAmount: 0, owedAmount: 0, returnedExcess: 0, returnNote: null, liquidationRemarks: null, progressAt: null, progressById: null, slipId: null },
       });
       if (n.count !== 1) throw new LineError("Someone else just changed this line. Reload.");
@@ -473,10 +493,10 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
         });
       }
       await audit(tx, req.user!.id, done ? "SETTLE" : "UNSETTLE", r.id, {
-        lineNo: line.lineNo, name: line.name, amount: line.amount.toFixed(2),
+        lineNo: cur.lineNo, name: cur.name, amount: cur.amount.toFixed(2),
         ...(done
-          ? { returned: new Prisma.Decimal(returned).toFixed(2), ...(overspent.gt(0) ? { overspent: overspent.toFixed(2) } : {}), note, slip: formatSlip(slipId!), receipts: line.proofs.length + stored.length }
-          : { reason, slipReleased: line.slipId ? formatSlip(line.slipId) : null }),
+          ? { returned: new Prisma.Decimal(returned).toFixed(2), ...(overspent.gt(0) ? { overspent: overspent.toFixed(2) } : {}), note, slip: formatSlip(slipId!), receipts: cur.proofs.length + stored.length }
+          : { reason, slipReleased: cur.slipId ? formatSlip(cur.slipId) : null }),
       });
       // Sukli is part of the expected Money Remit, so the sheet's stored figures follow it.
       const sukli = (await tx.expenseLine.aggregate({ where: { reportId: r.id }, _sum: { returnedAmount: true } }))._sum.returnedAmount ?? new Prisma.Decimal(0);
@@ -548,6 +568,8 @@ reportsRouter.delete("/:id", requireRole("ENCODER"), wrap(async (req, res) => {
   let staleFiles: string[] = [];
   try {
     await prisma.$transaction(async (tx) => {
+      await lockSheet(tx, r.id);
+      if ((await tx.report.count({ where: { id: r.id, status: "DRAFT" } })) !== 1) throw new LineError("This sheet was just submitted or removed. Reload.");
       let dropped = 0;
       if (withExpenses) {
         // The encoder confirmed: expenses (even Done ones) go with the draft, freeing their slips; receipts are deleted like for a removed line.
@@ -626,7 +648,8 @@ reportsRouter.post("/:id/publish", requireRole("ENCODER"), wrap(async (req, res)
       await tx.report.update({ where: { id: r.id }, data: { allowance: opening, moneyRemit: expectedRemit({ ...live, allowance: opening }) } });
       // Validate what is stored (not what the browser thinks it saved).
       const stored = toDto((await tx.report.findUniqueOrThrow({ where: { id: r.id }, include: reportInclude })));
-      const problems = publishProblems(saveBody.parse(stored));
+      const waiting = stored.incomes.filter((l) => l.status === "PENDING").map((l) => l.id);
+      const problems = publishProblems(saveBody.parse(stored), waiting);
       if (problems.length) throw new NotReady(problems);
       // The snapshot is the evidence of exactly what the admin was shown.
       await audit(tx, req.user!.id, "PUBLISH", r.id, { totals: stored.totals, expenses: stored.expenses, incomes: stored.incomes });
