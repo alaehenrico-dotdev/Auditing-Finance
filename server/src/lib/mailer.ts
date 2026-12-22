@@ -2,6 +2,7 @@ import nodemailer from "nodemailer";
 import type { Prisma } from "@prisma/client";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
+import { withRetry } from "./retry.js";
 import { alertEmail, sheetSubmittedEmail, testEmail, type AlertMail, type SubmittedSheet } from "./mailTemplate.js";
 
 const KEY = "notify_email";
@@ -33,12 +34,16 @@ export const sendTestEmail = (to: string) => send(to, testEmail());
 
 const appUrl = () => (process.env.APP_URL || config.corsOrigin).replace(/\/+$/, "");
 
+const MAIL_RETRY_MS = [5_000, 60_000];
+/** A 5xx answer is the mail server's final no (wrong password, no such address); anything else may pass. */
+const mayPass = (e: unknown) => ((e as { responseCode?: number }).responseCode ?? 0) < 500;
+
 /** Best effort: a mail problem must never fail or delay what triggered it. Nothing is sent without an address and SMTP_HOST. Resolves to whether it was sent. */
 async function notifyAdmin(build: (appUrl: string) => { subject: string; text: string; html: string }, what: string): Promise<boolean> {
   try {
     const to = await getNotifyEmail();
     if (!to || !smtpConfigured()) return false;
-    await send(to, build(appUrl()));
+    await withRetry(() => send(to, build(appUrl())), MAIL_RETRY_MS, mayPass);
     return true;
   } catch (e) {
     console.error(`Could not send the ${what} email:`, e instanceof Error ? e.message : e);

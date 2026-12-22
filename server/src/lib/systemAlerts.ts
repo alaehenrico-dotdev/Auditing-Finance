@@ -17,11 +17,11 @@ export function alertBackupProblem(what: string, e: unknown): void {
 export const safePath = (path: string) => path.replace(/(\/capture\/)[^/]+/, "$1…");
 
 /** A 500 on the API. Only the method, path (no query) and the first line of the error go out, never a request body. */
-export function alertServerError(method: string, path: string, e: unknown): void {
+export function alertServerError(method: string, path: string, e: unknown, ref = ""): void {
   if (!shouldAlert("server-error", HOUR)) return;
   void sendAlert((appUrl) => ({
     badge: "Server error", tone: "bad", title: "The server hit an unexpected error",
-    intro: "One request failed with a 500. Further errors in the next hour are not emailed; they are in the server log.",
-    items: [{ text: `${method} ${safePath(path)}` }, { text: brief(e) }], appUrl,
+    intro: "One request failed. Further errors in the next hour are not emailed; they are in the server log.",
+    items: [{ text: `${method} ${safePath(path)}` }, { text: brief(e) }, ...(ref ? [{ text: `Reference in the server log: ${ref}` }] : [])], appUrl,
   }), "server-error alert");
 }

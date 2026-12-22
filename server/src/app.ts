@@ -4,7 +4,9 @@ import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { config } from "./config.js";
 import type { NextFunction, Request, Response } from "express";
+import { isDbBusy } from "./lib/dbBusy.js";
 import { alertServerError } from "./lib/systemAlerts.js";
+import { requestTrace } from "./middleware/requestTrace.js";
 import { auditRouter } from "./routes/audit.js";
 import { backupsRouter } from "./routes/backups.js";
 import { resetRouter } from "./routes/reset.js";
@@ -28,6 +30,7 @@ import multer from "multer";
 export function createApp() {
   const app = express();
   if (config.trustProxy) app.set("trust proxy", /^\d+$/.test(config.trustProxy) ? Number(config.trustProxy) : config.trustProxy);
+  app.use(requestTrace);
   app.use(helmet());
   app.use(cors({ origin: config.corsOrigin, credentials: true }));
   app.use(express.json({ limit: "1mb" }));
@@ -69,9 +72,10 @@ export function createApp() {
     if (type === "entity.too.large" || status === 413) return void res.status(413).json({ error: "The request is too large." });
     // Anything else Express itself refused (a malformed address, an unknown charset, a cut-off upload).
     if (status !== undefined && status >= 400 && status < 500) return void res.status(status).json({ error: "The request could not be read." });
-    console.error(err);
-    alertServerError(req.method, req.path, err);
-    res.status(500).json({ error: "Something went wrong on the server." });
+    console.error(`[${req.ref}]`, err);
+    alertServerError(req.method, req.path, err, req.ref);
+    if (isDbBusy(err)) return void res.status(503).setHeader("Retry-After", "5").json({ error: "The system is busy right now. Wait a moment and try again." });
+    res.status(500).json({ error: `Something went wrong on the server. Reference: ${req.ref}` });
   });
 
   return app;
