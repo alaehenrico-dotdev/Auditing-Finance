@@ -1,7 +1,11 @@
-import { writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { UPLOAD_TMP_DIR, acquireProcessing, newTempName, readUpload, removeTempFiles, sniffUpload } from "./uploadTemp.js";
+
+// The real config needs JWT_SECRET and friends, which CI does not have; only the receipts folder matters here.
+vi.mock("../config.js", () => ({ config: { uploadDir: mkdtempSync(join(tmpdir(), "finance-test-")) } }));
 
 const fake = (bytes: Buffer) => {
   const path = join(UPLOAD_TMP_DIR, newTempName());
