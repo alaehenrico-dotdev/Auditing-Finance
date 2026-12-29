@@ -66,7 +66,7 @@ export function createApp() {
     const { status, type } = err as { status?: number; type?: string };
     if (err instanceof multer.MulterError) {
       if (err.code === "LIMIT_FILE_SIZE") return void res.status(413).json({ error: "A receipt is too large. The limit is 5 MB per file." });
-      return void res.status(400).json({ error: "You can attach up to 10 photos or PDFs at a time." });
+      return void res.status(400).json({ error: "The upload could not be read. Attach photos or PDFs only." });
     }
     if (type === "entity.parse.failed") return void res.status(400).json({ error: "The request was not valid JSON." });
     if (type === "entity.too.large" || status === 413) return void res.status(413).json({ error: "The request is too large." });

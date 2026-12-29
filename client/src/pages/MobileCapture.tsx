@@ -4,7 +4,7 @@ import "../capture.css";
 import { LIMIT_MS, retryingGet, timedFetch } from "../lib/http";
 import { PageLoader, Spinner } from "../Loader";
 
-interface Info { kind: "expense" | "sale"; name: string; amount: string; slip: string; expiresAt: string; sent: number; remaining: number; closed: string | null }
+interface Info { kind: "expense" | "sale"; name: string; amount: string; slip: string; expiresAt: string; sent: number; closed: string | null }
 
 const MAX_SIDE = 1600;
 
@@ -61,7 +61,7 @@ export function MobileCapture() {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error ?? "The photo could not be sent.");
       setThumbs((t) => [...t, URL.createObjectURL(file)]);
-      setInfo((i) => (i ? { ...i, sent: j.sent, remaining: j.remaining } : i));
+      setInfo((i) => (i ? { ...i, sent: j.sent } : i));
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "The photo could not be sent. Check the connection and try again.");
@@ -72,7 +72,7 @@ export function MobileCapture() {
   };
 
   if (!info) return <main className="cap"><div className="cap-card">{error || <PageLoader />}</div></main>;
-  const can = !info.closed && info.remaining > 0;
+  const can = !info.closed;
   return (
     <main className="cap">
       <section className="cap-card">
@@ -82,13 +82,12 @@ export function MobileCapture() {
         {info.slip && <span className="cap-slip">{info.slip}</span>}
         <small>{info.kind === "expense" ? "Nagastos slip" : "Pumasok na Pera"}</small>
         <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void send(f); }} />
-        <input ref={gallery} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = Array.from(e.target.files ?? []).slice(0, Math.max(0, info.remaining)); e.target.value = ""; if (f.length) void sendAll(f); }} />
+        <input ref={gallery} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ""; if (f.length) void sendAll(f); }} />
         <button className="cap-btn" disabled={busy || !can} onClick={() => camera.current?.click()}>
           {busy ? <><Spinner />Sending…</> : info.sent > 0 || thumbs.length > 0 ? "Take another photo" : "Take photo"}
         </button>
         <button className="cap-btn cap-alt" disabled={busy || !can} onClick={() => gallery.current?.click()}>Upload photo</button>
         {info.closed && <p className="cap-err">{info.closed}</p>}
-        {!info.closed && info.remaining === 0 && <p className="cap-note">That is the most photos this receipt can take.</p>}
         {error && <p className="cap-err" role="alert">{error}</p>}
         {thumbs.length > 0 && (
           <>

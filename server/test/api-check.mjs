@@ -106,7 +106,7 @@ check("mark done works, spent = given - sukli", r.s === 200 && r.b.line.liquidat
 const up = () => call(E, "POST", `/reports/${d5.id}/expenses/${x3.id}/proofs`, form(6, {}, (i) => `Niño ${i}.png`));
 const both = await Promise.all([up(), up()]);
 const have = await db.proofFile.findMany({ where: { expenseLineId: x3.id } });
-check("two uploads at once stay within 10 receipts", have.length === 6 && both.map((x) => x.s).sort().join() === "200,400", [both.map((x) => x.s), have.length]);
+check("two uploads at once both go through (no limit on how many receipts)", have.length === 12 && both.map((x) => x.s).join() === "200,200", [both.map((x) => x.s), have.length]);
 check("receipt names keep their accents", have[0]?.originalName.startsWith("Niño"), have[0]?.originalName);
 r = await race(d5.id, (tx) => tx.expenseLine.update({ where: { id: x3.id }, data: { status: "DONE" } }), () => call(E, "DELETE", `/reports/${d5.id}/expenses/${x3.id}/proofs/${have[0].id}`));
 check("a receipt cannot be taken off a line just marked Done", r.s === 409 && (await db.proofFile.findUnique({ where: { id: have[0].id } })).removedAt === null, r);

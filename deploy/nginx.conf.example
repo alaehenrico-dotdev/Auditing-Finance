@@ -10,7 +10,7 @@ server {
     server_name alaehfinance.jampongcorp.tech;
 
     server_tokens off;
-    client_max_body_size 52m; # receipts: up to 10 files of 5 MB in one upload
+    client_max_body_size 0; # no cap on upload size per request (receipts are 5 MB per file, any number of files)
 
     # Without this the app and the API answers go out uncompressed.
     gzip on;

@@ -4,15 +4,16 @@ import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
 import { incomeDto, livePhotos } from "../lib/reportDto.js";
 import { LineError } from "../lib/lineDiff.js";
-import { displayName, sniffProof, type ProofKind } from "../lib/proofFile.js";
+import { displayName, type ProofKind } from "../lib/proofFile.js";
 import { BadImage, optimizeProof } from "../lib/proofImage.js";
 import { removeFiles, writeProof } from "../lib/proofStore.js";
+import { readUpload, sniffUpload } from "../lib/uploadTemp.js";
 import { canEdit } from "../lib/workflow.js";
 import { requireRole, wrap } from "../middleware/auth.js";
 import { proofUpload } from "../middleware/upload.js";
 import { owner, takesReceipts } from "../lib/receiptLine.js";
 import { lockSheet } from "../lib/sheetLock.js";
-import { CAPTURE_MINUTES, LINE_MAX_RECEIPTS, hashToken } from "./capture.js";
+import { CAPTURE_MINUTES, hashToken } from "./capture.js";
 import { denied, fail, loadVisible } from "./sheetAccess.js";
 
 /** Receipts on a sheet's lines: attach to a sales line, list, hide, and the QR link for phone capture. */
@@ -36,10 +37,9 @@ lineProofsRouter.post("/:id/:kind/:lineId/proofs", requireRole("ENCODER"), proof
   if (kind === "expenses" && (line as { status: string }).status !== "PENDING") return fail(res, 409, "This expense is already marked Done, so its receipts are locked.");
   if (kind === "incomes" && denied(res, canEdit(r.status))) return;
   if (files.length < 1) return fail(res, 400, "Choose a photo or PDF to attach.");
-  if (line.proofs.length + files.length > LINE_MAX_RECEIPTS) return fail(res, 400, `A line can have at most ${LINE_MAX_RECEIPTS} receipts.`);
   const kinds: ProofKind[] = [];
   for (const f of files) {
-    const k = sniffProof(f.buffer);
+    const k = await sniffUpload(f);
     if (!k) return fail(res, 400, `"${displayName(f.originalname)}" is not a photo or PDF. Attach a JPG, PNG, WebP or PDF.`);
     kinds.push(k);
   }
@@ -47,7 +47,7 @@ lineProofsRouter.post("/:id/:kind/:lineId/proofs", requireRole("ENCODER"), proof
   try {
     const stored: { storedName: string; sha256: string; file: Express.Multer.File; kind: ProofKind; size: number }[] = [];
     for (const [i, file] of files.entries()) {
-      const prep = await optimizeProof(file.buffer, kinds[i]);
+      const prep = await optimizeProof(await readUpload(file), kinds[i]);
       if (!prep) throw new BadImage(displayName(file.originalname));
       const w = await writeProof(prep.buf, prep.kind);
       written.push(w.storedName);
@@ -58,7 +58,6 @@ lineProofsRouter.post("/:id/:kind/:lineId/proofs", requireRole("ENCODER"), proof
       await lockSheet(tx, r.id);
       if (!(await takesReceipts(tx, kind, line.id))) throw new LineError("This line was just closed or removed, so receipts can no longer be added. Reload.");
       const have = await tx.proofFile.count({ where: { ...owner(kind, line.id), removedAt: null } });
-      if (have + stored.length > LINE_MAX_RECEIPTS) throw new LineError(`A line can have at most ${LINE_MAX_RECEIPTS} receipts.`, 400);
       for (const p of stored) {
         await tx.proofFile.create({
           data: {
@@ -141,7 +140,6 @@ lineProofsRouter.post("/:id/:kind/:lineId/capture", requireRole("ENCODER"), wrap
   if (!line) return fail(res, 404, "Line not found on this sheet. Save the sheet first.");
   if (kind === "expenses" && (line as { status: string }).status !== "PENDING") return fail(res, 409, "This expense is already marked Done.");
   if (kind === "incomes" && denied(res, canEdit(r.status))) return;
-  if (line.proofs.length >= LINE_MAX_RECEIPTS) return fail(res, 400, `A line can have at most ${LINE_MAX_RECEIPTS} receipts.`);
   // Links that ran out are only dead keys; clearing them here keeps the table small.
   await prisma.captureToken.deleteMany({ where: { expiresAt: { lt: new Date() } } });
   const token = randomBytes(32).toString("base64url");
