@@ -21,17 +21,12 @@ import { proofUpload } from "../middleware/upload.js";
 export const captureRouter = Router();
 
 export const CAPTURE_MINUTES = 15;
-export const CAPTURE_MAX_PHOTOS = 10;
-/** A line can hold this many receipts in all (the same limit as uploading from the PC). */
-export const LINE_MAX_RECEIPTS = 10;
 
 export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 
 captureRouter.use(rateLimit({ windowMs: 5 * 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, message: { error: "Too many attempts. Try again in a few minutes." } }));
 
 const INVALID = "This link is not valid or has expired. Make a new QR code on the computer.";
-
-const FULL = "That is the most photos this receipt can take.";
 
 async function findLink(token: string) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
@@ -60,7 +55,7 @@ captureRouter.get("/:token", wrap(async (req, res) => {
   const s = lineState(t);
   res.json({
     kind: s.kind, name: s.name, amount: s.amount, slip: s.slip, expiresAt: t.expiresAt.toISOString(),
-    sent: t.photos, remaining: s.ok ? Math.max(0, Math.min(CAPTURE_MAX_PHOTOS - t.photos, LINE_MAX_RECEIPTS - s.have)) : 0,
+    sent: t.photos,
     closed: s.ok ? null : s.why,
   });
 }));
@@ -78,7 +73,6 @@ captureRouter.post("/:token", knownLink, proofUpload, wrap(async (req, res) => {
   const s = lineState(t);
   if (!s.ok) return void res.status(409).json({ error: s.why });
   if (files.length < 1) return void res.status(400).json({ error: "No photo was received." });
-  if (t.photos + files.length > CAPTURE_MAX_PHOTOS || s.have + files.length > LINE_MAX_RECEIPTS) return void res.status(400).json({ error: FULL });
   const kinds: ProofKind[] = [];
   for (const f of files) {
     const k = await sniffUpload(f);
@@ -105,7 +99,6 @@ captureRouter.post("/:token", knownLink, proofUpload, wrap(async (req, res) => {
       const link = await tx.captureToken.findUnique({ where: { id: t.id }, select: { photos: true } });
       if (!link) throw new LineError(INVALID);
       const have = await tx.proofFile.count({ where: { ...owner(kind, line.id), removedAt: null } });
-      if (link.photos + stored.length > CAPTURE_MAX_PHOTOS || have + stored.length > LINE_MAX_RECEIPTS) throw new LineError(FULL, 400);
       for (const p of stored) {
         await tx.proofFile.create({
           data: {
@@ -118,7 +111,7 @@ captureRouter.post("/:token", knownLink, proofUpload, wrap(async (req, res) => {
       await audit(tx, t.createdById, "RECEIPT", reportId, { lineNo: line.lineNo, name: line.name, kind: s.kind, added: stored.length, receipts: have + stored.length, source: "phone" });
       return { photos: upd.photos, have: have + stored.length };
     });
-    res.json({ sent: sent.photos, remaining: Math.max(0, Math.min(CAPTURE_MAX_PHOTOS - sent.photos, LINE_MAX_RECEIPTS - sent.have)) });
+    res.json({ sent: sent.photos });
   } catch (e) {
     await removeFiles(written);
     if (e instanceof BadImage) return void res.status(400).json({ error: e.message });

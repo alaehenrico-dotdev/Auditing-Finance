@@ -47,7 +47,6 @@ export function ReceiptAttach({ proofs, capture, ready, notReadyReason, busy, co
 }) {
   const [view, setView] = useState<ProofRef | null>(null);
   const [qr, setQr] = useState(false);
-  const full = proofs.length >= 10;
   return (
     <span className="receipts receipt-attach">
       {proofs.map((p, i) => (
@@ -57,8 +56,8 @@ export function ReceiptAttach({ proofs, capture, ready, notReadyReason, busy, co
       ))}
       {proofs.length > 0 && <span className="print-only">{proofs.length} attached</span>}
       {capture && (
-        <button type="button" className="mini no-print" disabled={busy || !ready || full || !capture.lineId} onClick={() => setQr(true)}
-          title={full ? "At most 10 receipts per line" : ready ? "Show a QR code: scan it with your phone to photograph the receipt" : notReadyReason} aria-label={`${label}: add receipt with phone`}>
+        <button type="button" className="mini no-print" disabled={busy || !ready || !capture.lineId} onClick={() => setQr(true)}
+          title={ready ? "Show a QR code: scan it with your phone to photograph the receipt" : notReadyReason} aria-label={`${label}: add receipt with phone`}>
           <Icon name="qr" />{compact ? "" : "Scan receipt"}
         </button>
       )}
