@@ -3,9 +3,10 @@ import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
-import { displayName, sniffProof, type ProofKind } from "../lib/proofFile.js";
+import { displayName, type ProofKind } from "../lib/proofFile.js";
 import { BadImage, optimizeProof } from "../lib/proofImage.js";
 import { removeFiles, writeProof } from "../lib/proofStore.js";
+import { readUpload, sniffUpload } from "../lib/uploadTemp.js";
 import { LineError } from "../lib/lineDiff.js";
 import { owner, takesReceipts } from "../lib/receiptLine.js";
 import { lockSheet } from "../lib/sheetLock.js";
@@ -80,7 +81,7 @@ captureRouter.post("/:token", knownLink, proofUpload, wrap(async (req, res) => {
   if (t.photos + files.length > CAPTURE_MAX_PHOTOS || s.have + files.length > LINE_MAX_RECEIPTS) return void res.status(400).json({ error: FULL });
   const kinds: ProofKind[] = [];
   for (const f of files) {
-    const k = sniffProof(f.buffer);
+    const k = await sniffUpload(f);
     if (!k || !k.mime.startsWith("image/")) return void res.status(400).json({ error: `"${displayName(f.originalname)}" is not a photo.` });
     kinds.push(k);
   }
@@ -88,7 +89,7 @@ captureRouter.post("/:token", knownLink, proofUpload, wrap(async (req, res) => {
   try {
     const stored: { storedName: string; sha256: string; file: Express.Multer.File; kind: ProofKind; size: number }[] = [];
     for (const [i, file] of files.entries()) {
-      const prep = await optimizeProof(file.buffer, kinds[i]);
+      const prep = await optimizeProof(await readUpload(file), kinds[i]);
       if (!prep) throw new BadImage(displayName(file.originalname));
       const w = await writeProof(prep.buf, prep.kind);
       written.push(w.storedName);

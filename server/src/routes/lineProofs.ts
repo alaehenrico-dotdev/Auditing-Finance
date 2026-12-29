@@ -4,9 +4,10 @@ import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
 import { incomeDto, livePhotos } from "../lib/reportDto.js";
 import { LineError } from "../lib/lineDiff.js";
-import { displayName, sniffProof, type ProofKind } from "../lib/proofFile.js";
+import { displayName, type ProofKind } from "../lib/proofFile.js";
 import { BadImage, optimizeProof } from "../lib/proofImage.js";
 import { removeFiles, writeProof } from "../lib/proofStore.js";
+import { readUpload, sniffUpload } from "../lib/uploadTemp.js";
 import { canEdit } from "../lib/workflow.js";
 import { requireRole, wrap } from "../middleware/auth.js";
 import { proofUpload } from "../middleware/upload.js";
@@ -39,7 +40,7 @@ lineProofsRouter.post("/:id/:kind/:lineId/proofs", requireRole("ENCODER"), proof
   if (line.proofs.length + files.length > LINE_MAX_RECEIPTS) return fail(res, 400, `A line can have at most ${LINE_MAX_RECEIPTS} receipts.`);
   const kinds: ProofKind[] = [];
   for (const f of files) {
-    const k = sniffProof(f.buffer);
+    const k = await sniffUpload(f);
     if (!k) return fail(res, 400, `"${displayName(f.originalname)}" is not a photo or PDF. Attach a JPG, PNG, WebP or PDF.`);
     kinds.push(k);
   }
@@ -47,7 +48,7 @@ lineProofsRouter.post("/:id/:kind/:lineId/proofs", requireRole("ENCODER"), proof
   try {
     const stored: { storedName: string; sha256: string; file: Express.Multer.File; kind: ProofKind; size: number }[] = [];
     for (const [i, file] of files.entries()) {
-      const prep = await optimizeProof(file.buffer, kinds[i]);
+      const prep = await optimizeProof(await readUpload(file), kinds[i]);
       if (!prep) throw new BadImage(displayName(file.originalname));
       const w = await writeProof(prep.buf, prep.kind);
       written.push(w.storedName);

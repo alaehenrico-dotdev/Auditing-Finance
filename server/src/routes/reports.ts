@@ -9,9 +9,10 @@ import { diffSave } from "../lib/saveDiff.js";
 import { resolveIncomeSlips } from "../lib/incomeSlips.js";
 import { expenseDto, incomeDto, reportInclude, summaryInclude, toDto, toSummary } from "../lib/reportDto.js";
 import { LineError, planExpenseSave, planIncomeSave } from "../lib/lineDiff.js";
-import { displayName, sniffProof, type ProofKind } from "../lib/proofFile.js";
+import { displayName, type ProofKind } from "../lib/proofFile.js";
 import { BadImage, optimizeProof } from "../lib/proofImage.js";
 import { removeFiles, writeProof } from "../lib/proofStore.js";
+import { readUpload, sniffUpload } from "../lib/uploadTemp.js";
 import { formatSlip, parseSlipNumber } from "../lib/slipNumber.js";
 import { adjustProblem, decideStarting, previousSheet, startingAudit, startingFor, type StartingChoice } from "../lib/cashCarry.js";
 import { notifySheetSubmitted } from "../lib/mailer.js";
@@ -453,7 +454,7 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
     if (slip.batch.kind !== "CASH_ADVANCE") return fail(res, 400, `Slip ${formatSlip(slipId, "PUMASOK")} is a Pumasok na Pera slip. Use a cash advance slip (SL-).`);
     if (slip.expense) return fail(res, 409, `Slip ${formatSlip(slipId)} was already used for another expense.`);
     for (const f of files) {
-      const k = sniffProof(f.buffer);
+      const k = await sniffUpload(f);
       if (!k) return fail(res, 400, `"${displayName(f.originalname)}" is not a photo or PDF. Attach a JPG, PNG, WebP or PDF.`);
       kinds.push(k);
     }
@@ -465,7 +466,7 @@ reportsRouter.post("/:id/expenses/:lineId/settle", requireRole("ENCODER"), proof
   try {
     const stored: { storedName: string; sha256: string; file: Express.Multer.File; kind: ProofKind; size: number }[] = [];
     for (const [i, file] of files.entries()) {
-      const prep = await optimizeProof(file.buffer, kinds[i]);
+      const prep = await optimizeProof(await readUpload(file), kinds[i]);
       if (!prep) throw new BadImage(displayName(file.originalname));
       const w = await writeProof(prep.buf, prep.kind);
       written.push(w.storedName);

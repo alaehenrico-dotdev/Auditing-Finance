@@ -4,6 +4,7 @@ import { prisma } from "./db.js";
 import { startAutoBackup } from "./lib/autoBackup.js";
 import { startDailyDigest } from "./lib/dailyDigest.js";
 import { ensureUploadDir } from "./lib/proofStore.js";
+import { sweepUploadTmp } from "./lib/uploadTemp.js";
 
 // Fail at startup, not at the first upload, if receipts cannot be stored.
 ensureUploadDir()
@@ -11,6 +12,7 @@ ensureUploadDir()
     const server = createApp().listen(config.port, "127.0.0.1", () => {
       console.log(`Finance API listening on http://127.0.0.1:${config.port}`);
     });
+    void sweepUploadTmp();
     startAutoBackup();
     startDailyDigest();
 
